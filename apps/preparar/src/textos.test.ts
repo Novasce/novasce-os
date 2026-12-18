@@ -4,19 +4,27 @@ import { lerRegistro } from "./passos/PassoRegistro";
 
 describe("textos das telas", () => {
   it("a placa NVIDIA na versão com NVIDIA, como no canvas", () => {
-    expect(textoDaPlaca({ nvidia: "NVIDIA GeForce RTX 2060", varianteDaImagem: "nvidia" })).toEqual({
+    expect(textoDaPlaca({ nvidia: "NVIDIA GeForce RTX 2060", nvidiaAntiga: false, varianteDaImagem: "nvidia" })).toEqual({
       texto: "Placa de vídeo encontrada: NVIDIA GeForce RTX 2060. Esta máquina usa a versão com NVIDIA.",
       tom: "ok",
     });
   });
 
   it("sem NVIDIA na versão padrão", () => {
-    expect(textoDaPlaca({ nvidia: null, varianteDaImagem: "padrao" }).tom).toBe("ok");
+    expect(textoDaPlaca({ nvidia: null, nvidiaAntiga: false, varianteDaImagem: "padrao" }).tom).toBe("ok");
   });
 
   it("versão errada para a placa vira alerta", () => {
-    expect(textoDaPlaca({ nvidia: "NVIDIA GeForce RTX 2060", varianteDaImagem: "padrao" }).tom).toBe("alerta");
-    expect(textoDaPlaca({ nvidia: null, varianteDaImagem: "nvidia" }).tom).toBe("alerta");
+    expect(textoDaPlaca({ nvidia: "NVIDIA GeForce RTX 2060", nvidiaAntiga: false, varianteDaImagem: "padrao" }).tom).toBe("alerta");
+    expect(textoDaPlaca({ nvidia: null, nvidiaAntiga: false, varianteDaImagem: "nvidia" }).tom).toBe("alerta");
+  });
+
+  it("NVIDIA antiga (Kepler do iMac de 2012) fica na versão padrão", () => {
+    expect(textoDaPlaca({ nvidia: "NVIDIA GeForce GT 640M", nvidiaAntiga: true, varianteDaImagem: "padrao" })).toEqual({
+      texto: "Placa de vídeo encontrada: NVIDIA GeForce GT 640M. Ela é antiga para o driver da NVIDIA, então esta máquina usa a versão padrão.",
+      tom: "ok",
+    });
+    expect(textoDaPlaca({ nvidia: "NVIDIA GeForce GT 640M", nvidiaAntiga: true, varianteDaImagem: "nvidia" }).tom).toBe("alerta");
   });
 
   it("enquanto procura a placa, diz isso", () => {

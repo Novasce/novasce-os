@@ -27,7 +27,7 @@ const falso = vi.mocked(api);
 
 beforeEach(() => {
   vi.resetAllMocks();
-  falso.placaDeVideo.mockResolvedValue({ nvidia: "NVIDIA GeForce RTX 2060", varianteDaImagem: "nvidia" });
+  falso.placaDeVideo.mockResolvedValue({ nvidia: "NVIDIA GeForce RTX 2060", nvidiaAntiga: false, varianteDaImagem: "nvidia" });
   falso.definirPapel.mockResolvedValue(undefined);
   falso.estadoDaRede.mockResolvedValue({ conectada: true, porCabo: true });
   falso.redesWifi.mockResolvedValue([]);

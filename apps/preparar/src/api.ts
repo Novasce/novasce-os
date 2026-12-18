@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { EventoDoHelper, Papel } from "./estado";
 
-export type PlacaDeVideo = { nvidia: string | null; varianteDaImagem: "nvidia" | "padrao" };
+/** `nvidiaAntiga`: placa de antes da Turing (Kepler, Maxwell, Pascal), que o driver aberto da NVIDIA não aceita. */
+export type PlacaDeVideo = { nvidia: string | null; nvidiaAntiga: boolean; varianteDaImagem: "nvidia" | "padrao" };
 export type EstadoDaRede = { conectada: boolean; porCabo: boolean };
 export type RedeWifi = { ssid: string; sinal: number; protegida: boolean; emUso: boolean };
 export type MembroDoTime = { id: string; name: string; email: string; role: string };
