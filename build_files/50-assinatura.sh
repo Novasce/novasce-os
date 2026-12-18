@@ -21,9 +21,9 @@ jq --arg chave "$CHAVE" '
     "type": "sigstoreSigned",
     "keyPath": $chave,
     "signedIdentity": { "type": "matchRepository" }
-  }]' "$POLITICA" >"$POLITICA.novo"
-install -m0644 "$POLITICA.novo" "$POLITICA"
-rm "$POLITICA.novo"
+  }]' "$ORIGEM" >/tmp/policy.json.novo
+install -Dm0644 /tmp/policy.json.novo "$POLITICA"
+rm /tmp/policy.json.novo
 
 jq -e '.default[0].type == "reject"' "$POLITICA" >/dev/null
 jq -e '.transports.docker["ghcr.io/ublue-os"][0].type == "sigstoreSigned"' "$POLITICA" >/dev/null
