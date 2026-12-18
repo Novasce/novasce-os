@@ -22,7 +22,10 @@ precisa test -d /usr/share/plasma/look-and-feel/dev.getaurora.aurora.desktop
 precisa test -f /usr/share/icons/hicolor/scalable/places/distributor-logo-symbolic.svg
 precisa test -f /usr/share/color-schemes/BreezeLight.colors
 precisa test -f /usr/share/color-schemes/BreezeDark.colors
-precisa test -f /etc/containers/policy.json
+# A política mora em /etc até 21/11/2026 e em /usr/share desde 28/11/2026 (50-assinatura.sh lê a que houver).
+# shellcheck disable=SC2329 # chamada pelo precisa
+politica_de_conteiner() { test -f /etc/containers/policy.json || test -f /usr/share/containers/policy.json; }
+precisa politica_de_conteiner
 precisa test -f /usr/share/ublue-os/image-info.json
 precisa test -f /usr/lib/systemd/system/uupd.timer
 precisa grep -qx 'ID=aurora' /usr/lib/os-release
