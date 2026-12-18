@@ -5,7 +5,18 @@ import type { Papel } from "../estado";
 
 export function textoDaPlaca(placa: PlacaDeVideo | null): { texto: string; tom: "ok" | "alerta" | "neutro" } {
   if (!placa) return { texto: "Procurando a placa de vídeo.", tom: "neutro" };
-  const { nvidia, varianteDaImagem } = placa;
+  const { nvidia, nvidiaAntiga, varianteDaImagem } = placa;
+  if (nvidia && nvidiaAntiga) {
+    return varianteDaImagem === "padrao"
+      ? {
+          texto: `Placa de vídeo encontrada: ${nvidia}. Ela é antiga para o driver da NVIDIA, então esta máquina usa a versão padrão.`,
+          tom: "ok",
+        }
+      : {
+          texto: `Placa de vídeo encontrada: ${nvidia}. Ela é antiga para o driver da NVIDIA: troque para a versão padrão antes de usar.`,
+          tom: "alerta",
+        };
+  }
   if (nvidia && varianteDaImagem === "nvidia") {
     return { texto: `Placa de vídeo encontrada: ${nvidia}. Esta máquina usa a versão com NVIDIA.`, tom: "ok" };
   }
@@ -44,7 +55,7 @@ export function PassoPapel({ aoDefinir }: { aoDefinir: (papel: Papel) => void })
   const [erro, setErro] = useState("");
 
   useEffect(() => {
-    api.placaDeVideo().then(setPlaca).catch(() => setPlaca({ nvidia: null, varianteDaImagem: "padrao" }));
+    api.placaDeVideo().then(setPlaca).catch(() => setPlaca({ nvidia: null, nvidiaAntiga: false, varianteDaImagem: "padrao" }));
   }, []);
 
   async function continuar() {

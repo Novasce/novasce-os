@@ -113,6 +113,21 @@ pub fn placa_nvidia(lspci: &str) -> Option<String> {
     })
 }
 
+/// A placa NVIDIA de vídeo é antiga para o driver aberto da NVIDIA (o da versão `nvidia`)?
+/// O driver aberto só aceita da Turing (2018, RTX 20 e GTX 16) em diante, que começa no id `10de:1e00`.
+/// Kepler, Maxwell, Pascal e Volta (como a GT 640M do iMac de 2012) ficam na versão padrão, com o
+/// nouveau do próprio Linux. Sem placa NVIDIA, `false`. Entrada: `lspci -nn`.
+pub fn nvidia_antiga(lspci: &str) -> bool {
+    lspci
+        .lines()
+        .filter(|linha| linha.contains("[0300]") || linha.contains("[0302]"))
+        .find_map(|linha| {
+            let id = linha.split_once("[10de:")?.1.get(..4)?;
+            u16::from_str_radix(id, 16).ok()
+        })
+        .is_some_and(|id| id < 0x1e00)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RedeWifi {
@@ -313,6 +328,20 @@ mod testes {
             Some("NVIDIA GeForce RTX 2060")
         );
         assert_eq!(placa_nvidia(LSPCI.lines().next().unwrap()), None);
+    }
+
+    #[test]
+    fn nvidia_antiga_fica_na_versao_padrao() {
+        let imac_2012 = "01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GK107M [GeForce GT 640M] [10de:0fd8] (rev a1)\n";
+        assert_eq!(
+            placa_nvidia(imac_2012).as_deref(),
+            Some("NVIDIA GeForce GT 640M")
+        );
+        assert!(nvidia_antiga(imac_2012));
+        assert!(!nvidia_antiga(LSPCI));
+        assert!(!nvidia_antiga(LSPCI.lines().next().unwrap()));
+        let ampere = "01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GA106 [GeForce RTX 3060] [10de:2503] (rev a1)\n";
+        assert!(!nvidia_antiga(ampere));
     }
 
     #[test]

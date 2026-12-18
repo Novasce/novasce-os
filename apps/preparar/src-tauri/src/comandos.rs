@@ -1,7 +1,7 @@
 //! Os comandos que a tela do Preparar chama. O que pede administrador vai pelo
 //! pkexec para o novasce-helper; o resto lê o sistema direto.
 use novasce_core::sistema::{
-    cabo_conectado, conectividade_plena, placa_nvidia, redes_do_nmcli, RedeWifi, CAMINHO_VARIANTE,
+    cabo_conectado, conectividade_plena, nvidia_antiga, placa_nvidia, redes_do_nmcli, RedeWifi, CAMINHO_VARIANTE,
 };
 use novasce_core::wifi;
 use serde::Serialize;
@@ -18,6 +18,7 @@ const NMCLI: &str = "/usr/bin/nmcli";
 #[serde(rename_all = "camelCase")]
 pub struct PlacaDeVideo {
     nvidia: Option<String>,
+    nvidia_antiga: bool,
     variante_da_imagem: String,
 }
 
@@ -114,7 +115,11 @@ pub async fn placa_de_video() -> Result<PlacaDeVideo, String> {
         let variante = std::fs::read_to_string(CAMINHO_VARIANTE)
             .map(|t| t.trim().to_string())
             .unwrap_or_else(|_| "padrao".to_string());
-        Ok(PlacaDeVideo { nvidia: placa_nvidia(&lspci), variante_da_imagem: variante })
+        Ok(PlacaDeVideo {
+            nvidia: placa_nvidia(&lspci),
+            nvidia_antiga: nvidia_antiga(&lspci),
+            variante_da_imagem: variante,
+        })
     })
     .await
 }
