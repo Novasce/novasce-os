@@ -49,6 +49,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 ### Imagem e montagem
 - `ID=aurora` fica no `os-release`: o `ujust` e as ferramentas da base dependem dele. Só nome, versão e logo mudam (`build_files/10-marca.sh`).
 - A política de assinatura se mescla, não se troca: `ghcr.io/ublue-os` continua confiável e o padrão segue `reject` (`50-assinatura.sh`, conferido em `tests/imagem.sh`).
+- Desde 28/11/2026 o Aurora traz a política de contêiner só em `/usr/share/containers/policy.json`; a mescla parte do que houver e grava sempre em `/etc/containers/policy.json`, que vale antes e é o único que as versões antigas do rpm-ostree e do bootc leem. Foi o que parou os builds de 28/11 a 12/12 (PR #13).
 - Sem `cosign.pub` na raiz a montagem para: a imagem leva a chave pública para conferir as próximas.
 - Assinatura no formato antigo de propósito (`--new-bundle-format=false --use-signing-config=false`): é o que o rpm-ostree e o containers/image conferem hoje.
 - Chave de assinatura com senha precisa do `COSIGN_PASSWORD` no passo Assinar; sem ele, "decryption failed" com a imagem já publicada sem assinatura, que as máquinas recusam.
