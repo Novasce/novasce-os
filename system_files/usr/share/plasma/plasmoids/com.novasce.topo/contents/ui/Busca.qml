@@ -19,8 +19,12 @@ Window {
     // Só o que a pessoa procura pelo nome. Comando de terminal, atalho de site e sair da sessão ficam de fora.
     readonly property var fontes: ["krunner_services", "krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "locations", "calculator", "unitconverter"]
     // Os da casa: os quatro primeiros aparecem antes de digitar, e todos se acham por este nome.
-    readonly property var daCasa: [["novasce-tenancy", "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["systemsettings", "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
-        .filter(a => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + a[0] + ".desktop")) !== "")
+    // Uma lista de arquivos vale o primeiro que existir: o Tenancy instalado passa na frente do da web, como na linha.
+    readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["systemsettings", "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
+        .map(a => [[].concat(a[0]).find(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== "") || "", a[1], a[2], [].concat(a[0])])
+        .filter(a => a[0])
+    // O que ficou para trás (o Tenancy da web, com o instalado na frente) também não aparece na busca: um Tenancy só.
+    readonly property var reservas: daCasa.flatMap(a => a[3].filter(id => id !== a[0]))
 
     function abre() { campo.text = ""; sel = 0; espera = false; visible = true; campo.forceActiveFocus() }
     function fecha() { visible = false }
@@ -43,7 +47,7 @@ Window {
         for (let i = 0; q && i < busca.rowCount(); i++) {
             const x = busca.index(i, 0)
             const id = String(busca.data(x, Milou.ResultsModel.IdRole))
-            if (!fontes.some(f => id.startsWith(f)) || l.some(c => c.id && id.includes(c.id + ".desktop"))) continue
+            if (!fontes.some(f => id.startsWith(f)) || l.some(c => c.id && id.includes(c.id + ".desktop")) || reservas.some(r => id.includes(r + ".desktop"))) continue
             const nome = String(busca.data(x, Qt.DisplayRole)).replace(/<[^>]*>/g, ""), n = liso(nome)
             l.push({ linha: i, casa: -1, nome: nome, tipo: String(busca.data(x, Milou.ResultsModel.CategoryRole) || ""), figura: busca.data(x, Qt.DecorationRole), peso: n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : n.includes(q) ? 2 : 3 })
         }

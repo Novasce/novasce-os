@@ -81,6 +81,12 @@ class Cara(unittest.TestCase):
         for p in pecas:
             self.assertTrue((SHARE / p).exists(), p)
 
+    def test_tenancy_instalado_passa_na_frente_do_da_web(self):
+        for peca in ("com.novasce.linha/contents/ui/main.qml", "com.novasce.topo/contents/ui/Busca.qml"):
+            texto = (SHARE / "plasma/plasmoids" / peca).read_text(encoding="utf-8")
+            self.assertIn('[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"]', texto, peca)
+            self.assertNotIn('["novasce-tenancy", "Tenancy"', texto, peca)
+
     def test_texto_de_tela_sem_travessao_nem_ponto_do_meio(self):
         arquivos = [RAIZ / "system_files/usr/bin/novasce-cara", RAIZ / "cara-nova/instalar.sh"]
         arquivos += [f for p in self.c.SHARE for f in (SHARE / p).rglob("*") if f.suffix in (".qml", ".js", ".json")]
