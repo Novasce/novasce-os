@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "versao": "2026.12.30.1",
+    "tipo": "importante",
+    "linha": "O Wi-Fi volta sozinho quando a máquina liga, antes de alguém entrar na conta.",
+    "custo": "Reiniciar leva alguns minutos. Salve o que estiver aberto antes."
+  }
+]
