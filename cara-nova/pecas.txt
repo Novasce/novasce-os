@@ -1,0 +1,8 @@
+plasma/wallpapers/com.novasce.frequencia
+plasma/plasmoids/com.novasce.topo
+plasma/plasmoids/com.novasce.linha
+plasma/desktoptheme/novasce-cara-nova
+kwin/decorations/kwin4_decoration_qml_novasce
+color-schemes/NovasceCaraNova.colors
+fonts/novasce-cara-nova
+novasce/cara-nova

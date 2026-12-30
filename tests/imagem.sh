@@ -68,6 +68,23 @@ for esquema in NovasceClaro NovasceGrafite; do
   conferir "$esquema sem o nome traduzido do Breeze" sh -c "! grep -q '^Name\[' /usr/share/color-schemes/$esquema.colors"
 done
 
+echo "== Cara nova (vem desligada)"
+conferir "comando da cara nova roda" /usr/bin/novasce-cara --help
+while read -r peca; do
+  conferir "peça: $peca" test -e "/usr/share/$peca"
+done <"$REPO/cara-nova/pecas.txt"
+for s in vert frag; do
+  conferir "shader compilado: fita.$s.qsb" test -s "/usr/share/plasma/wallpapers/com.novasce.frequencia/contents/ui/fita.$s.qsb"
+done
+for letra in 'Inter Tight' 'Instrument Serif'; do
+  conferir "letra instalada: $letra" sh -c "fc-list : family | grep -q '^$letra'"
+done
+for licenca in InterTight-OFL.txt InstrumentSerif-OFL.txt; do
+  conferir "licença da letra: $licenca" grep -q 'SIL Open Font License' "/usr/share/fonts/novasce-cara-nova/$licenca"
+done
+conferir "nenhuma letra sem licença na imagem" sh -c "! fc-list : family | grep -qi helonik"
+conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova $LNF $PERFIL /etc/xdg"
+
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version
 conferir "URL da Sala vem da config" test "$(/usr/bin/novasce-sinal url sala)" = "https://tenancy.novasce.com/sala"

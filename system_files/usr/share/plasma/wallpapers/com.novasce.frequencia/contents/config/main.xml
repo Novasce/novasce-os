@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- acorda: passa e descansa. viva: não para, só para o novasce-cara medir. -->
+    <entry name="modo" type="String"><default>acorda</default></entry>
+    <!-- A hora em que a peça abriu, em milissegundos: é o que o novasce-cara confere. -->
+    <entry name="vivo" type="String"><default></default></entry>
+  </group>
+</kcfg>
