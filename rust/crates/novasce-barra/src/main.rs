@@ -592,6 +592,7 @@ mod servico {
             .spawn();
             let (c2, a2) = (ctx.clone(), alca_ajuda.clone());
             std::thread::spawn(move || ciclo_manha(c2, a2));
+            std::thread::spawn(novasce_barra::rede::vigiar);
         }
         let (tx_aviso, rx_aviso) = channel::<()>();
         let (c3, t3) = (ctx.clone(), tx.clone());

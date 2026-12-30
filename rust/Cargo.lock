@@ -1799,6 +1799,7 @@ dependencies = [
  "novasce-casa",
  "serde_json",
  "tempfile",
+ "zbus 4.4.0",
 ]
 
 [[package]]

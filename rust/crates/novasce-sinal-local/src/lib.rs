@@ -1,5 +1,8 @@
 //! Serviço root, ativado por socket: entra no Tenancy, abre chamado e lê respostas em nome da máquina.
 //! O token da máquina nunca sai daqui. A conta que pediu vem do SO_PEERCRED, nunca do cliente.
+#[cfg(target_os = "linux")]
+pub mod rede;
+
 use base64::Engine;
 use novasce_casa::multipart::{corpo, fronteira_nova, Parte};
 use novasce_casa::nucleo::{ler_maquina, ErroTenancy, Tenancy};
@@ -60,7 +63,44 @@ fn id_valido(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
+/// A rede não depende do Tenancy: responde também na máquina sem registro.
+fn guardar_rede(conta: &str, uuid: &str, senha: &str) -> RespostaLocal {
+    // A Sede é a conta da TV, que entra sozinha: não muda a rede da máquina.
+    if conta == "sede" || !id_valido(uuid) {
+        return RespostaLocal::Erro {
+            codigo: 403,
+            mensagem: "Esta conta não muda a rede da máquina.".into(),
+        };
+    }
+    #[cfg(target_os = "linux")]
+    return match rede::passar(conta, uuid, senha) {
+        Ok(Ok(())) => {
+            eprintln!("rede {uuid}: passou de {conta} para a máquina");
+            ok(serde_json::Value::Null)
+        }
+        Ok(Err(recusa)) => RespostaLocal::Erro {
+            codigo: 409,
+            mensagem: recusa.mensagem(),
+        },
+        Err(mensagem) => RespostaLocal::Erro {
+            codigo: 503,
+            mensagem,
+        },
+    };
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = senha;
+        RespostaLocal::Erro {
+            codigo: 503,
+            mensagem: "Só no Linux.".into(),
+        }
+    }
+}
+
 pub fn atender(ctx: &Contexto, uid: u32, conta: &str, pedido: PedidoLocal) -> RespostaLocal {
+    if let PedidoLocal::Rede { uuid, senha } = &pedido {
+        return guardar_rede(conta, uuid, &senha.0);
+    }
     let Some(t) = ctx.tenancy() else {
         return RespostaLocal::Erro {
             codigo: 412,
@@ -68,6 +108,7 @@ pub fn atender(ctx: &Contexto, uid: u32, conta: &str, pedido: PedidoLocal) -> Re
         };
     };
     match pedido {
+        PedidoLocal::Rede { .. } => unreachable!("respondido acima"),
         PedidoLocal::Maquina => {
             if let Some((quando, v)) = ctx.cache_maquina.lock().unwrap().as_ref() {
                 if quando.elapsed() < Duration::from_secs(600) {
@@ -227,6 +268,20 @@ mod testes {
         let (_d, c) = ctx("http://127.0.0.1:9", None);
         let r = atender(&c, 1000, "luan", PedidoLocal::Entrar);
         assert!(matches!(r, RespostaLocal::Erro { codigo: 412, .. }));
+    }
+
+    #[test]
+    fn a_sede_e_o_uuid_estranho_nao_mudam_a_rede() {
+        let (_d, c) = ctx("http://127.0.0.1:9", None);
+        for (conta, uuid) in [("sede", "u-1"), ("luan", "../x"), ("luan", "")] {
+            let pedido = PedidoLocal::Rede {
+                uuid: uuid.into(),
+                senha: novasce_casa::sinal_local::Senha("segredo-de-teste".into()),
+            };
+            assert!(!format!("{pedido:?}").contains("segredo"));
+            let r = atender(&c, 1000, conta, pedido);
+            assert!(matches!(r, RespostaLocal::Erro { codigo: 403, .. }));
+        }
     }
 
     #[test]
