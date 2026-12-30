@@ -4,3 +4,5 @@ pub mod busca;
 pub mod janela;
 pub mod manha;
 pub mod partida;
+#[cfg(target_os = "linux")]
+pub mod rede;

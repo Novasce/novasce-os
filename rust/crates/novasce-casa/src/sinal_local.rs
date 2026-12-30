@@ -11,6 +11,17 @@ use std::time::Duration;
 
 pub const SOCKET: &str = "/run/novasce/sinal.sock";
 
+/// Senha a caminho do serviço. O `Debug` é escrito à mão para ela não ir para log.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Senha(pub String);
+
+impl std::fmt::Debug for Senha {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Senha(***)")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum PedidoLocal {
@@ -34,6 +45,11 @@ pub enum PedidoLocal {
         #[serde(rename = "ticketId")]
         ticket_id: String,
         resolved: bool,
+    },
+    /// A rede Wi-Fi que a conta conectou só para ela passa a ser da máquina.
+    Rede {
+        uuid: String,
+        senha: Senha,
     },
 }
 

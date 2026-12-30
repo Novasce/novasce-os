@@ -255,6 +255,15 @@ ls /run/user/$(id -u) | grep novasce-wifi || echo "nenhum arquivo de senha sobro
 
 **Esperado:** `802-11-wireless-security.psk` com a senha digitada (o `-s` mostra o segredo de propósito: não copiar essa saída para lugar nenhum), `psk-flags: 0`, e "nenhum arquivo de senha sobrou". A senha salva é o que reconecta a máquina: no passo 8, depois de **Reiniciar agora**, sem cabo, a máquina volta sozinha ao Wi-Fi, sem pedir a senha (`nmcli -t -f ACTIVE,SSID device wifi | grep '^yes'` mostra a rede) **[só na máquina]**.
 
+Wi-Fi conectado depois, pelo ícone de rede, numa conta sem administração **[só na máquina]**: conectar, esperar um minuto e conferir.
+
+```bash
+nmcli -g connection.permissions connection show "<nome da rede>"
+journalctl --user -u novasce-barra -b | grep rede
+```
+
+**Esperado:** a primeira linha sai vazia (a rede é da máquina) e o registro diz "agora é da máquina". Depois, reiniciar sem cabo e **não** entrar em conta nenhuma: a máquina aparece no Tailscale. Rede de empresa (com usuário e senha), com IP fixo ou outro ajuste à mão fica só na conta, e o registro diz por quê.
+
 Conferir no terminal:
 
 ```bash

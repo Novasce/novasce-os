@@ -69,6 +69,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 - Conta nova nasce com a senha que a pessoa digitou: senha vazia vencida (`passwd -d` e `chage -d 0`) não passa pela tela de login do Plasma.
 - O Chrome do Flatpak não abre `file:///usr/share`: página local vai para `~/.var/app/<app>/` (`system_files/usr/libexec/novasce/sala`). Em quiosque, `--password-store=basic`, senão a carteira do KDE abre por cima.
 - A receita do TPM no Aurora é `ujust toggle-tpm2`; o nome antigo sumiu (`tests/imagem.sh` confere).
+- **Wi-Fi conectado pelo ícone do KDE nasce só da conta:** a conta do dia não tem `wheel`, e desde o NetworkManager 1.56 só o `wheel` grava rede do sistema. A senha fica na carteira e a máquina sobe sem rede até alguém entrar. Quem resolve é a barra (`novasce-barra/src/rede.rs`, lê a senha) com o `novasce-sinal-local` (`src/rede.rs`, root, confere o dono e grava um perfil novo). Não liberar o `settings.modify.system` no polkit: rede do sistema pode apontar para arquivo que a conta não lê.
 - `systemctl reboot` pelo terminal recusa com outra conta logada: `systemctl reboot -i`.
 - `sudo bootc rollback` duas vezes sem reiniciar no meio desfaz o pedido ("Reverting queued rollback state"): uma vez, e reiniciar.
 - Script servido por `curl | bash` chega pela entrada padrão: comando que lê a entrada dentro dele leva `</dev/null`, senão come o resto do script. Script que pergunta (o `gravar-pendrive.sh`) roda com `bash <(curl ...)`.

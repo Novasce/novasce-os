@@ -12,6 +12,7 @@ base64 = "0.22"
 # SO_PEERCRED e a conta de quem pediu só existem no Linux (a sede); no Mac só a lógica compila.
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = { version = "0.29", features = ["socket", "user"] }
+zbus = "4"
 
 [dev-dependencies]
 mockito.workspace = true
