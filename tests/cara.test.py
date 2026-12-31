@@ -500,6 +500,29 @@ class Icones(unittest.TestCase):
                     self.assertTrue(achado.stem.startswith(nivel[1]), f"{pedido} mostrou {achado.stem}")
 
 
+class ConfereImagem(unittest.TestCase):
+    def test_um_comando_que_falta_reprova(self):
+        """As linhas de comandos do imagem-m3.sh, com um PATH em que falta um de cada vez."""
+        texto = (RAIZ / "tests/imagem-m3.sh").read_text(encoding="utf-8")
+        funcoes = texto[texto.index("falhou=0"):texto.index("\nfor b in")]
+        linhas = re.findall(r"^(?:comandos|confere) .*(?:\bpactl\b|\bgitleaks rclone\b).*$", texto, re.M)
+        self.assertEqual(len(linhas), 2)
+        for linha in linhas:
+            nomes = re.findall(r"[\w-]+", re.sub(r'^\w+ "[^"]*"|command -v', "", linha))
+            self.assertGreater(len(nomes), 5)
+            with tempfile.TemporaryDirectory() as t:
+                for n in ("bash", *nomes):
+                    os.symlink("/bin/bash", Path(t) / n)
+                roda = lambda: subprocess.run(["/bin/bash", "-c", f'{funcoes}\n{linha}\nexit "$falhou"'], env={"PATH": t}, capture_output=True, text=True)
+                self.assertEqual(roda().returncode, 0, linha)
+                for n in nomes:
+                    os.unlink(Path(t) / n)
+                    p = roda()
+                    self.assertEqual((p.returncode, p.stdout[:5]), (1, "FALHA"), f"faltou {n} e passou")
+                    self.assertIn(n, p.stdout)
+                    os.symlink("/bin/bash", Path(t) / n)
+
+
 class Irmas(unittest.TestCase):
     """Os avisos e o "Ao lado" têm arquivo próprio; rodam também daqui, para o passo da cara nova no CI valer por todos."""
     def roda(self, *cmd):

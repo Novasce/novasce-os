@@ -8,6 +8,13 @@ confere() {
   if bash -c "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FALHA $1"; falhou=1; fi
 }
 
+# Um por um: `command -v a b c` dá certo se um só existir.
+comandos() {
+  local c falta=""
+  for c in "${@:2}"; do command -v "$c" >/dev/null || falta+=" $c"; done
+  confere "$1${falta:+ (falta:$falta)}" "test -z '$falta'"
+}
+
 for b in novasce-comecar novasce-ajuda novasce-voz novasce-sede novasce-ajustes novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede novasce-navegador-sede novasce-voz-medir claude codex gemini; do
   confere "bin $b" "test -x /usr/bin/$b"
 done
@@ -31,12 +38,12 @@ confere "polkit da sede" "test -s /usr/share/polkit-1/rules.d/50-novasce-sede.ru
 confere "executor do KRunner" "test -s /usr/share/krunner/dbusplugins/novasce-busca.desktop"
 confere "Começar no login" "grep -q -- '--se-pendente' /etc/xdg/autostart/novasce-comecar.desktop"
 confere "Ajustes no menu" "grep -qx 'Exec=/usr/bin/novasce-ajustes' /usr/share/applications/novasce-ajustes.desktop && desktop-file-validate /usr/share/applications/novasce-ajustes.desktop"
-confere "o que os Ajustes usam do sistema" "command -v pactl kscreen-doctor systemsettings busctl rpm-ostree getent"
+comandos "o que os Ajustes usam do sistema" pactl kscreen-doctor systemsettings busctl rpm-ostree getent
 # A página do KDE que mudar de nome abriria o painel vazio.
 for k in kcm_networkmanagement kcm_pulseaudio kcm_kscreen kcm_users kcm_keys; do
   confere "página $k do KDE" "test -n \"\$(find /usr/lib64/qt6/plugins/plasma/kcms /usr/share/applications -name '$k.*' -print -quit)\""
 done
-confere "ferramentas" "command -v gitleaks rclone ydotool ydotoold wl-copy wl-paste parecord spectacle rsvg-convert"
+comandos "ferramentas" gitleaks rclone ydotool ydotoold wl-copy wl-paste parecord spectacle rsvg-convert
 
 tmp=$(mktemp -d)
 git -C "$tmp" init -q && git -C "$tmp" config user.email t@t && git -C "$tmp" config user.name t
