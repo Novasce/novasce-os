@@ -459,8 +459,9 @@ impl<'a> Redes<'a> {
         Ok((perfil, ativa))
     }
 
-    /// Espera a rede entrar. `senha_nova`: a senha foi junto, então se o sistema pede outra é
-    /// porque a que veio não serve; na guardada, ele pode só estar esperando a carteira abrir.
+    /// Espera a rede entrar. `senha_nova`: a senha foi junto, então se o sistema continua pedindo é
+    /// porque a que veio não serve; na guardada, ele pode só estar esperando a carteira abrir. Uma
+    /// leitura só não basta: com a senha certa ele também passa por "pede senha", por um instante.
     fn esperar(
         &self,
         ativa: &OwnedObjectPath,
@@ -560,8 +561,12 @@ impl<'a> Redes<'a> {
         };
         let prazo = self.espera.conectar;
         if let Err(queda) = self.esperar(&ativa, &placa, senha.is_some(), prazo) {
-            // Derruba o pedido: some junto a pergunta de senha que o KDE abriria por cima.
-            let _ = self.chamar::<_, ()>(RAIZ, NM, "DeactivateConnection", &(&ativa,));
+            // Derruba o pedido: some junto a pergunta de senha que o KDE abriria por cima. Só nesses
+            // casos: na rede guardada que apenas demorou, o NetworkManager entenderia que a pessoa
+            // não a quer mais e deixaria de reconectar nela sozinho.
+            if senha.is_some() || queda == Queda::Senha {
+                let _ = self.chamar::<_, ()>(RAIZ, NM, "DeactivateConnection", &(&ativa,));
+            }
             let como_ficou = self.voltar(antes.as_ref(), &placa);
             return Err(Falha::nova(
                 queda.tipo(),

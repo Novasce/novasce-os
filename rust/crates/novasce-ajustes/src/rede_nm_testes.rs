@@ -15,6 +15,9 @@ struct Falsa {
     psk: String,
     usada_em: u64,
     volatil: bool,
+    /// Depois de um DeactivateConnection, o de verdade não reconecta mais neste perfil sozinho, até
+    /// alguém o ativar de novo.
+    bloqueada: bool,
 }
 
 /// O que o NetworkManager sabe. Perfil N tem o endereço /P/N e a ativação dele é /A/N.
@@ -29,6 +32,11 @@ struct Mundo {
     permissao: &'static str,
     /// Perfil que não volta, para o caso de a rede de antes também ter sumido.
     morto: usize,
+    /// Perfil que fica tentando e não termina: o roteador está longe ou reiniciando.
+    lento: usize,
+    /// Quantas leituras ainda mostram "pede senha" (60, sem motivo) antes do resultado. O de verdade
+    /// passa por aí por um instante mesmo com a senha certa.
+    pisca: u32,
     gravacoes: Vec<(usize, u32)>,
 }
 
@@ -51,13 +59,25 @@ fn numero(p: &ObjectPath<'_>) -> usize {
 impl Mundo {
     fn subir(&mut self, n: usize) {
         self.no_ar = n;
+        self.perfis[n].bloqueada = false;
         let aberta = REDES.iter().any(|r| r.0 == self.perfis[n].ssid && r.2 == 0);
         if n == self.morto {
             (self.no_ar, self.estado, self.motivo) = (0, 30, 53);
+        } else if n == self.lento {
+            (self.estado, self.motivo) = (50, 0);
         } else if aberta || self.perfis[n].psk == CERTA {
             (self.estado, self.motivo) = (100, 0);
         } else {
             (self.estado, self.motivo) = (60, 8);
+        }
+    }
+    /// O que o de verdade faz sem ninguém pedir: sem rede, tenta as guardadas que não estão bloqueadas.
+    fn reconectar_sozinho(&mut self) {
+        let livre = |p: &Falsa| p.existe && !p.volatil && !p.bloqueada;
+        if self.estado != 100 {
+            if let Some(n) = (1..self.perfis.len()).find(|n| livre(&self.perfis[*n])) {
+                self.subir(n);
+            }
         }
     }
 }
@@ -137,18 +157,24 @@ impl Raiz {
                 .unwrap_or_default(),
             usada_em: 0,
             volatil: opcoes["persist"].downcast_ref::<&str>().unwrap() == "volatile",
+            bloqueada: false,
         });
         let n = m.perfis.len() - 1;
         m.subir(n);
         (c(format!("/P/{n}")), c(format!("/A/{n}")), HashMap::new())
     }
-    fn deactivate_connection(&self, _ativa: ObjectPath<'_>) {
+    fn deactivate_connection(&self, ativa: ObjectPath<'_>) -> fdo::Result<()> {
         let mut m = self.0.lock().unwrap();
-        let n = m.no_ar;
+        let n = numero(&ativa);
+        if n == 0 || n != m.no_ar {
+            return Err(fdo::Error::Failed("The connection was not active.".into()));
+        }
+        m.perfis[n].bloqueada = true;
         if m.perfis[n].volatil {
             m.perfis[n].existe = false;
         }
         (m.no_ar, m.estado, m.motivo) = (0, 30, 39);
+        Ok(())
     }
 }
 
@@ -215,7 +241,11 @@ struct Ativa(M, usize);
 impl Ativa {
     #[zbus(property)]
     fn state(&self) -> u32 {
-        let m = self.0.lock().unwrap();
+        let mut m = self.0.lock().unwrap();
+        if m.no_ar == self.1 && m.pisca > 0 {
+            m.pisca -= 1;
+            return 1;
+        }
         match (m.no_ar == self.1, m.estado) {
             (true, 100) => 2,
             (true, _) => 1,
@@ -242,6 +272,9 @@ impl Aparelho {
     #[zbus(property)]
     fn state_reason(&self) -> (u32, u32) {
         let m = self.0.lock().unwrap();
+        if m.pisca > 0 {
+            return (60, 0);
+        }
         (m.estado, m.motivo)
     }
     #[zbus(property)]
@@ -532,4 +565,75 @@ fn sem_rede_diz_desde_quando_e_desligado_liga() {
         r.procurar().unwrap();
         assert_eq!(r.ler().unwrap().redes.len(), 4);
     });
+}
+
+/// Casa no ar e Escritório guardada no perfil 2, com a senha certa.
+fn com_escritorio_guardada() -> M {
+    let m = mundo();
+    m.lock().unwrap().perfis.push(Falsa {
+        existe: true,
+        ssid: "Escritório",
+        psk: CERTA.into(),
+        ..Default::default()
+    });
+    m
+}
+
+#[test]
+fn guardada_que_demora_continua_reconectando_sozinha() {
+    // Sem nenhuma rede no ar: é a máquina que ficaria fora do ar até alguém tocar.
+    let m = com_escritorio_guardada();
+    {
+        let mut m = m.lock().unwrap();
+        (m.no_ar, m.estado, m.lento) = (0, 30, 2);
+        m.perfis[1].existe = false;
+    }
+    let (f, _) = com(&m, Ok(()), |r| {
+        r.trocar(&id("Escritório"), None).unwrap_err()
+    });
+    assert_eq!(f.tipo, Tipo::NaoDeu);
+    {
+        let mut m = m.lock().unwrap();
+        assert!(!m.perfis[2].bloqueada, "ela não reconectaria mais sozinha");
+        m.lento = 0;
+        m.reconectar_sozinho();
+        assert_eq!((m.no_ar, m.estado), (2, 100));
+    }
+    // Com a de antes no ar, a máquina volta para ela, e a outra também não fica bloqueada.
+    let m = com_escritorio_guardada();
+    m.lock().unwrap().lento = 2;
+    let (f, _) = com(&m, Ok(()), |r| {
+        r.trocar(&id("Escritório"), None).unwrap_err()
+    });
+    assert!(f.mensagem.ends_with("Você voltou para Casa."));
+    let m = m.lock().unwrap();
+    assert_eq!((m.no_ar, m.estado), (1, 100));
+    assert!(!m.perfis[1].bloqueada && !m.perfis[2].bloqueada);
+}
+
+#[test]
+fn senha_digitada_que_nao_entra_e_desativada_e_some() {
+    let m = mundo();
+    m.lock().unwrap().lento = 2;
+    let (f, _) = com(&m, Ok(()), |r| {
+        r.trocar(&id("Escritório"), senha(CERTA).as_ref())
+            .unwrap_err()
+    });
+    assert_eq!(f.tipo, Tipo::NaoDeu);
+    let m = m.lock().unwrap();
+    assert!(!m.perfis[2].existe && !m.perfis[1].bloqueada);
+    assert_eq!(m.no_ar, 1);
+}
+
+#[test]
+fn guardada_com_a_senha_trocada_e_desativada_para_o_kde_nao_perguntar_por_cima() {
+    let m = com_escritorio_guardada();
+    m.lock().unwrap().perfis[2].psk = "a de antes".into();
+    let (f, _) = com(&m, Ok(()), |r| {
+        r.trocar(&id("Escritório"), None).unwrap_err()
+    });
+    assert_eq!(f.tipo, Tipo::Senha);
+    let m = m.lock().unwrap();
+    assert!(m.perfis[2].bloqueada && m.perfis[2].existe);
+    assert_eq!((m.no_ar, m.estado), (1, 100));
 }
