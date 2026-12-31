@@ -10,6 +10,7 @@ import * as ponte from "./ponte";
 import { Senhas } from "./Senhas";
 import type { Novidade, TelaInicial } from "./tipos";
 import { usePedido } from "./usePedido";
+import { useRespostas } from "./useRespostas";
 
 type Parte = "tela" | "guias" | "pedir" | "meus";
 /** O que se abre por cima da parte. O Voltar devolve à parte, ou à busca. */
@@ -30,6 +31,7 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
   const [termo, setTermo] = useState("");
   const [novas, setNovas] = useState<Novidade[]>([]);
   const pedido = usePedido();
+  const respostas = useRespostas();
   const chamada = useRef(inicial);
   const { reabrir } = pedido;
   useEffect(() => {
@@ -108,7 +110,7 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
       </section>
     );
   else if (parte === "pedir") corpo = <PedirAjuda pedido={pedido} verPedidos={() => ir("meus")} />;
-  else corpo = <MeusPedidos pedirAjuda={() => ir("pedir")} />;
+  else corpo = <MeusPedidos pedirAjuda={() => ir("pedir")} respostas={respostas} />;
 
   return (
     <div className="central">

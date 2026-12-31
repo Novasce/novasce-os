@@ -1,8 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { InternetAgora, type Internet } from "@novasce/ui";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Central } from "./Central";
 import * as ponte from "./ponte";
+import type { MeuPedido } from "./tipos";
 
 vi.mock("./ponte");
 
@@ -58,6 +60,58 @@ describe("Central de ajuda", () => {
     await userEvent.click(screen.getByRole("button", { name: "Guias" }));
     await userEvent.click(screen.getByRole("button", { name: "Pedir ajuda" }));
     expect(screen.getByLabelText("O que aconteceu?")).toHaveValue("A impressora");
+  });
+
+  const FORA: Internet = { tem: false, porque: "sem-rede", desde: null, desdeQueLigou: false };
+  const PEDIDO: MeuPedido = { id: "t1", numero: "#128", texto: "A impressora parou.", estado: "respondido", respostas: [], perguntar: true, perguntaAberta: false, ate: "2026-12-30T11:00:00Z", talvez: [], motivo: null };
+  const com = (i: Internet) => <InternetAgora.Provider value={i}><Central inicial={{ modo: "central", tela: "geral", detalhe: null }} /></InternetAgora.Provider>;
+  const irPara = (nome: string) => fireEvent.click(within(screen.getByRole("navigation")).getByRole("button", { name: nome }));
+  const ESPERA = "Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta.";
+
+  it("a resposta que espera a internet não se perde ao ir para outra parte da Ajuda", async () => {
+    vi.mocked(ponte.meusPedidos).mockResolvedValue({ pedidos: [PEDIDO], emDia: false });
+    vi.mocked(ponte.responderPedido).mockReset().mockRejectedValueOnce("Sem internet. Toque de novo quando ela voltar.");
+    const { rerender } = render(com(FORA));
+    irPara("Meus pedidos");
+    fireEvent.click(await screen.findByRole("button", { name: "Ainda não" }));
+    expect(await screen.findByText(ESPERA)).toBeInTheDocument();
+    irPara("Guias");
+    irPara("Meus pedidos");
+    expect(await screen.findByText(ESPERA)).toBeInTheDocument();
+    irPara("Guias");
+    vi.mocked(ponte.responderPedido).mockResolvedValue(undefined);
+    rerender(com({ ...FORA, tem: true, porque: null }));
+    await waitFor(() => expect(ponte.responderPedido).toHaveBeenCalledTimes(2));
+    expect(ponte.responderPedido).toHaveBeenLastCalledWith("t1", false, "2026-12-30T11:00:00Z");
+    irPara("Meus pedidos");
+    await screen.findByText("A impressora parou.");
+    expect(screen.queryByText(ESPERA)).toBeNull();
+  });
+
+  it("com rede ligada e sem resposta, a que espera tenta de minuto em minuto; recusada, a lista diz", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(ponte.meusPedidos).mockResolvedValue({ pedidos: [PEDIDO], emDia: false });
+      vi.mocked(ponte.responderPedido).mockReset().mockRejectedValue("Sem internet. Toque de novo quando ela voltar.");
+      render(com({ ...FORA, porque: "wifi-mudo" }));
+      irPara("Meus pedidos");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      fireEvent.click(screen.getByRole("button", { name: "Resolveu" }));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      irPara("Guias");
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(ponte.responderPedido).toHaveBeenCalledTimes(2);
+      vi.mocked(ponte.responderPedido).mockRejectedValue("A Novasce não recebeu. Este chamado já fechou.");
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(ponte.responderPedido).toHaveBeenCalledTimes(3);
+      irPara("Meus pedidos");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByText("A Novasce não recebeu. Este chamado já fechou.")).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(ponte.responderPedido).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("chamada de novo pelo sinal da barra, vai para a parte pedida com retrato novo", async () => {

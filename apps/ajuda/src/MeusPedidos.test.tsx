@@ -2,11 +2,15 @@ import { InternetAgora, type Internet } from "@novasce/ui";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MeusPedidos } from "./MeusPedidos";
+import { MeusPedidos as Lista } from "./MeusPedidos";
 import * as ponte from "./ponte";
 import type { MeuPedido } from "./tipos";
+import { useRespostas } from "./useRespostas";
 
 vi.mock("./ponte");
+
+/** As respostas moram na Central: aqui, num lugar que não desmonta. */
+const MeusPedidos = ({ pedirAjuda }: { pedirAjuda: () => void }) => <Lista pedirAjuda={pedirAjuda} respostas={useRespostas()} />;
 
 const pedido = (p: Partial<MeuPedido>): MeuPedido => ({ id: "t1", numero: "#128", texto: "A impressora parou.", estado: "chegou", respostas: [], perguntar: false, perguntaAberta: false, ate: null, talvez: [], motivo: null, ...p });
 const respondido = pedido({ estado: "respondido", perguntar: true, ate: "2026-12-30T11:00:00Z", respostas: [{ texto: "Tente imprimir de novo.", jaTentada: false }] });

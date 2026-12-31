@@ -2,6 +2,7 @@ import { Botao, InternetAgora, semRede, Titulo, useNaVolta } from "@novasce/ui";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import * as ponte from "./ponte";
 import type { EstadoPedido, MeuPedido, MeusPedidos as Lista } from "./tipos";
+import type { Respostas } from "./useRespostas";
 
 const NOME: Record<EstadoPedido, string> = {
   chegou: "Chegou",
@@ -20,11 +21,12 @@ const LINHA: Partial<Record<EstadoPedido, string>> = {
 };
 
 const UM_MINUTO = 60_000;
+const ESPERA = "Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta.";
 const NAO_SAIU = "Ainda não saiu. O pedido continua guardado e sai sozinho.";
 
 type Fazer = (o: string, acao: () => Promise<string | void>) => void;
 
-function Acoes({ p, ocupado, fazer }: { p: MeuPedido; ocupado: boolean; fazer: Fazer }) {
+function Acoes({ p, ocupado, fazer, respostas }: { p: MeuPedido; ocupado: boolean; fazer: Fazer; respostas: Respostas }) {
   const parado = ocupado ? "Um instante." : undefined;
   const mandar = (acao: Promise<{ tipo: string; mensagem: string | null }>) =>
     acao.then((r) => (r.tipo === "guardado" ? NAO_SAIU : r.tipo === "recusado" ? `O pedido não entrou. ${r.mensagem ?? ""}`.trim() : undefined));
@@ -32,8 +34,8 @@ function Acoes({ p, ocupado, fazer }: { p: MeuPedido; ocupado: boolean; fazer: F
     return (
       <>
         <span className="pergunta">Isso resolveu?</span>
-        <Botao tamanho="pequeno" variante="primario" desligado={parado} onClick={() => fazer("Mandando a sua resposta", () => ponte.responderPedido(p.id, true, p.ate))}>Resolveu</Botao>
-        <Botao tamanho="pequeno" desligado={parado} onClick={() => fazer("Mandando a sua resposta", () => ponte.responderPedido(p.id, false, p.ate))}>Ainda não</Botao>
+        <Botao tamanho="pequeno" variante="primario" desligado={parado} onClick={() => fazer("Mandando a sua resposta", async () => void (await respostas.responder(p, true)))}>Resolveu</Botao>
+        <Botao tamanho="pequeno" desligado={parado} onClick={() => fazer("Mandando a sua resposta", async () => void (await respostas.responder(p, false)))}>Ainda não</Botao>
       </>
     );
   if (p.estado === "espera-rede") return <Botao tamanho="pequeno" desligado={parado} onClick={() => fazer("Tentando mandar", () => mandar(ponte.tentarAgora(p.id)))}>Tentar agora</Botao>;
@@ -57,13 +59,11 @@ function Acoes({ p, ocupado, fazer }: { p: MeuPedido; ocupado: boolean; fazer: F
   return null;
 }
 
-function Pedido({ p, recarregar }: { p: MeuPedido; recarregar: () => Promise<void> }) {
+function Pedido({ p, recarregar, respostas }: { p: MeuPedido; recarregar: () => Promise<void>; respostas: Respostas }) {
   const [fazendo, setFazendo] = useState("");
   const [erro, setErro] = useState("");
   const sem = useContext(InternetAgora)?.tem === false;
-  const ultima = useRef<Parameters<Fazer> | null>(null);
   const fazer: Fazer = (o, acao) => {
-    ultima.current = [o, acao];
     setFazendo(o);
     setErro("");
     void acao()
@@ -74,9 +74,8 @@ function Pedido({ p, recarregar }: { p: MeuPedido; recarregar: () => Promise<voi
         setFazendo("");
       });
   };
-  // A resposta que não saiu por falta de internet sai sozinha na volta, enquanto a janela está aberta.
-  const esperaRede = p.perguntar && erro.startsWith("Sem internet");
-  useNaVolta(esperaRede, () => { if (ultima.current) fazer(...ultima.current); });
+  const pendente = p.perguntar ? respostas.pendente(p.id) : undefined;
+  const falha = pendente ? (pendente.espera && sem ? ESPERA : pendente.erro) : erro;
   const linha =
     p.estado === "conferir" ? "A internet caiu na hora de mandar, e este pedido pode já ter chegado."
     : p.estado === "recusado" ? `O Tenancy não aceitou este pedido. ${p.motivo ?? ""}`.trim()
@@ -96,15 +95,15 @@ function Pedido({ p, recarregar }: { p: MeuPedido; recarregar: () => Promise<voi
       {linha ? <p className="resumo">{linha}</p> : null}
       {temAcao ? (
         <>
-          <div className="pedido-acoes"><Acoes p={p} ocupado={Boolean(fazendo)} fazer={fazer} /></div>
-          <span className={`status ${erro ? "alerta" : ""}`} aria-live="polite">{fazendo || (esperaRede && sem ? "Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta." : erro)}</span>
+          <div className="pedido-acoes"><Acoes p={p} ocupado={Boolean(fazendo)} fazer={fazer} respostas={respostas} /></div>
+          <span className={`status ${falha ? "alerta" : ""}`} aria-live="polite">{fazendo || falha}</span>
         </>
       ) : null}
     </li>
   );
 }
 
-export function MeusPedidos({ pedirAjuda }: { pedirAjuda: () => void }) {
+export function MeusPedidos({ pedirAjuda, respostas }: { pedirAjuda: () => void; respostas: Respostas }) {
   const [lista, setLista] = useState<Lista | null>(null);
   const [buscou, setBuscou] = useState(false);
   const vez = useRef(0);
@@ -133,6 +132,13 @@ export function MeusPedidos({ pedirAjuda }: { pedirAjuda: () => void }) {
     };
   }, [recarregar]);
   useNaVolta(true, () => void recarregar());
+  const { saidas } = respostas;
+  const vistas = useRef(saidas);
+  useEffect(() => {
+    if (vistas.current === saidas) return;
+    vistas.current = saidas;
+    void recarregar();
+  }, [saidas, recarregar]);
 
   return (
     <section className="meus">
@@ -141,7 +147,7 @@ export function MeusPedidos({ pedirAjuda }: { pedirAjuda: () => void }) {
         {!buscou ? "Procurando respostas" : !lista?.emDia ? sem ? "Sem internet. Esta é a última lista que chegou, e ela se atualiza sozinha na volta." : "Não deu para buscar agora. Esta é a última lista que chegou." : ""}
       </span>
       {lista && lista.pedidos.length > 0 ? (
-        <ul className="lista-pedidos">{lista.pedidos.map((p) => <Pedido key={p.id} p={p} recarregar={recarregar} />)}</ul>
+        <ul className="lista-pedidos">{lista.pedidos.map((p) => <Pedido key={p.id} p={p} recarregar={recarregar} respostas={respostas} />)}</ul>
       ) : buscou ? (
         <>
           <p className="resumo">Nenhum pedido por aqui. Quando você pedir ajuda, ele aparece nesta lista com a resposta.</p>
