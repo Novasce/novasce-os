@@ -230,6 +230,44 @@ class Cara(unittest.TestCase):
         saida = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(dict(zip(casos, saida)), casos)
 
+    def no_node(self, arquivo, trecho, js):
+        """Roda no node um pedaço do QML, com o resto da tela de mentira, e devolve o que o js pôs em r."""
+        qml = (SHARE / "plasma/plasmoids" / arquivo).read_text(encoding="utf-8")
+        pedacos = [re.search(t, qml, re.S).group(1) for t in trecho]
+        for n, p in enumerate(pedacos):
+            js = js.replace(f"@{n}", p)
+        saida = subprocess.run(["node", "-e", f"const r = [];{js};console.log(JSON.stringify(r))"], capture_output=True, text=True)
+        self.assertEqual(saida.returncode, 0, saida.stderr)
+        return json.loads(saida.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_busca_fechada_nao_guarda_a_lista_e_clique_duplo_abre_uma_vez(self):
+        busca = "com.novasce.topo/contents/ui/Busca.qml"
+        r = self.no_node(busca, [r"onNewData: (\(c, d\) => \{.*?\n        \})\n"], """
+            const tela = { visible: false, arquivos: "", termo: "", arruma() {} }, relogio = {}, disconnectSource = () => {};
+            const chegou = @0;
+            chegou("arquivos.py'", { stdout: "lista" }); r.push(tela.arquivos);
+            tela.visible = true; chegou("arquivos.py'", { stdout: "lista" }); r.push(tela.arquivos)""")
+        self.assertEqual(r, ["", "lista"])
+        r = self.no_node(busca, [r"\n    (function roda\(i\) \{.*?\n    \})\n", r"\n    (function abreEndereco[^\n]*)"], """
+            const termo = "x", total = 2, itens = [{ casa: -1, url: "file:///a" }], tarefas = [{ url: "https://t/1" }];
+            const saida = { running: false, start() { this.running = true } }, Qt = { openUrlExternally: u => r.push(u) };
+            @0 @1
+            roda(0); roda(0); saida.running = false; roda(1); roda(1)""")
+        self.assertEqual(r, ["file:///a", "https://t/1"])
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_tudo_fecha_janela_pelo_teclado(self):
+        r = self.no_node("com.novasce.linha/contents/ui/Tudo.qml", [r"Keys.onPressed: (e => \{.*?\n            \})\n", r"\n    (function encerra[^\n]*)"], """
+            const Qt = new Proxy({}, { get: (_, k) => k }), janelas = { makeModelIndex: i => i, requestClose: i => r.push("fecha " + i) };
+            let noFechar = false; const qual = v => v + 10; @1
+            const tela = { sel: 1, quantas: 2, encerra, traz: v => r.push("traz " + v), anda() { noFechar = false }, fecha: () => r.push("sai"), get noFechar() { return noFechar }, set noFechar(v) { noFechar = v } };
+            const tecla = @0, t = (key, isAutoRepeat = false) => tecla({ key, isAutoRepeat });
+            t("Key_Return"); t("Key_Right"); t("Key_Return"); t("Key_Return", true); t("Key_Return");
+            t("Key_Right"); t("Key_Left"); t("Key_Enter"); t("Key_Right"); t("Key_Down"); t("Key_Enter");
+            t("Key_Delete"); t("Key_Delete", true); t("Key_Escape")""")
+        self.assertEqual(r, ["traz 1", "fecha 11", "traz 1", "traz 1", "traz 1", "fecha 11", "sai"])
+
     def test_tarefas_do_tenancy(self):
         m, casa = self.programa("tarefas.py"), Path(self.tmp.name) / "pessoa"
         pedidos, resposta = [], {"status": 200, "corpo": {"data": [

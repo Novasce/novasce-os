@@ -12,8 +12,9 @@ Window {
     property int quantas: 0
     property bool naFrente: false     // uma das janelas daqui é a da frente
     property int sel: 0
+    property bool noFechar: false     // a escolha está no "Fechar" da linha: seta para a direita e Enter
 
-    function abre() { sel = 0; visible = true; foco.forceActiveFocus() }
+    function abre() { sel = 0; noFechar = false; visible = true; foco.forceActiveFocus() }
     function fecha() { visible = false }
     function troca() { visible ? fecha() : abre() }
     function confere() {
@@ -21,8 +22,10 @@ Window {
         for (let i = 0; i < linhas.count; i++) { const l = linhas.itemAt(i); if (l && l.daqui) { l.vez = n++; f = f || l.model.IsActive === true } }
         quantas = n; naFrente = f; sel = Math.max(0, Math.min(sel, n - 1))
     }
-    function traz(vez) { for (let i = 0; i < linhas.count; i++) if (linhas.itemAt(i)?.daqui && linhas.itemAt(i).vez === vez) { janelas.requestActivate(janelas.makeModelIndex(i)); return fecha() } }
-    function anda(passo) { if (quantas) { sel = (sel + passo + quantas) % quantas; rolo.contentY = Math.max(Math.min(rolo.contentY, sel * 58), (sel + 1) * 58 - rolo.height) } }
+    function qual(vez) { for (let i = 0; i < linhas.count; i++) if (linhas.itemAt(i)?.daqui && linhas.itemAt(i).vez === vez) return i; return -1 }
+    function traz(vez) { const i = qual(vez); if (i >= 0) { janelas.requestActivate(janelas.makeModelIndex(i)); fecha() } }
+    function encerra(vez) { const i = qual(vez); noFechar = false; if (i >= 0) janelas.requestClose(janelas.makeModelIndex(i)) }
+    function anda(passo) { noFechar = false; if (quantas) { sel = (sel + passo + quantas) % quantas; rolo.contentY = Math.max(Math.min(rolo.contentY, sel * 58), (sel + 1) * 58 - rolo.height) } }
 
     color: "transparent"; flags: Qt.FramelessWindowHint; title: "Tudo"
     LayerShell.Window.scope: "novasce-tudo"
@@ -71,14 +74,16 @@ Window {
                     Rectangle { x: 18; width: parent.width - 36; height: 1; color: "#3A4245"; opacity: .2 }
                     Kirigami.Icon { x: 18; anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; source: l.model.decoration }
                     Letra { id: titulo; x: 54; width: parent.width - x - fechar.width - 12; anchors.verticalCenter: parent.verticalCenter; text: l.model.display || l.model.AppName || "Janela sem nome"; color: l.on ? "#00545A" : "#060808" }
-                    MouseArea { id: toque; anchors.fill: parent; hoverEnabled: true; onPositionChanged: tela.sel = l.vez; onClicked: tela.traz(l.vez) }
+                    MouseArea { id: toque; anchors.fill: parent; hoverEnabled: true; onPositionChanged: { tela.sel = l.vez; tela.noFechar = false } onClicked: tela.traz(l.vez) }
                     Item {
                         id: fechar
                         anchors.right: parent.right; width: 84; height: parent.height
                         Accessible.role: Accessible.Button
                         Accessible.name: "Fechar " + titulo.text
                         Accessible.onPressAction: janelas.requestClose(janelas.makeModelIndex(l.index))
-                        Letra { anchors.centerIn: parent; text: "Fechar"; font.pixelSize: 14; color: some.containsMouse ? "#00545A" : "#3A4245" }
+                        readonly property bool on: l.on && tela.noFechar
+                        Rectangle { anchors.fill: parent; color: "#00666C"; opacity: fechar.on ? .14 : 0 }
+                        Letra { anchors.centerIn: parent; text: "Fechar"; font.pixelSize: 14; color: some.containsMouse || fechar.on ? "#00545A" : "#3A4245" }
                         MouseArea { id: some; anchors.fill: parent; hoverEnabled: true; onClicked: janelas.requestClose(janelas.makeModelIndex(l.index)) }
                     }
                 }
@@ -88,9 +93,12 @@ Window {
             id: foco
             focus: true
             Keys.onPressed: e => {
-                if (e.key === Qt.Key_Escape) tela.fecha()
+                if (e.isAutoRepeat && ![Qt.Key_Down, Qt.Key_Up].includes(e.key)) {} // tecla presa não fecha uma janela atrás da outra
+                else if (e.key === Qt.Key_Escape) tela.fecha()
                 else if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) tela.anda(e.key === Qt.Key_Down ? 1 : -1)
-                else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) tela.traz(tela.sel)
+                else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) tela.noFechar ? tela.encerra(tela.sel) : tela.traz(tela.sel)
+                else if (e.key === Qt.Key_Right || e.key === Qt.Key_Left) tela.noFechar = e.key === Qt.Key_Right && tela.quantas > 0
+                else if (e.key === Qt.Key_Delete) tela.encerra(tela.sel)
                 else return
                 e.accepted = true
             }

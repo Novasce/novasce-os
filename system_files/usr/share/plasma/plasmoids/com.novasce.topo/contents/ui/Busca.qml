@@ -45,7 +45,7 @@ Window {
     }
     function codifica(s) { return encodeURIComponent(s).replace(/[^A-Za-z0-9%]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()) }
     function roda(i) {
-        if (i < 0 || i >= total) return
+        if (i < 0 || i >= total || saida.running) return // já abriu e está fechando: o segundo clique não abre de novo
         if (termo && i >= itens.length) return abreEndereco(tarefas[i - itens.length].url)
         const casa = termo ? itens[i].casa : i
         if (casa >= 0) { atalhos.requestActivate(atalhos.makeModelIndex(casa)); fecha() }
@@ -147,6 +147,7 @@ Window {
         engine: "executable"
         onNewData: (c, d) => {
             disconnectSource(c)
+            if (!tela.visible) return // fechou antes de a leitura acabar: a lista não fica na memória
             const saida = String(d.stdout)
             if (c.endsWith("arquivos.py'")) { if (saida.trim()) tela.arquivos = saida; if (tela.termo && !relogio.running) tela.arruma(); return }
             let r = { estado: "sem-rede", itens: [] }
