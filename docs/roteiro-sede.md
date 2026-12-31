@@ -450,7 +450,7 @@ systemctl reboot -i
 Depois de reiniciar, **sem entrar em conta nenhuma [só na máquina]:**
 
 - A tela de login fica parada: nenhuma conta entra sozinha e a Sala não abre. Esperar 5 minutos: a tela de login não reinicia.
-- Por SSH: `systemctl list-timers 'novasce-*'` mostra o sinal e o executor (se ele já foi ligado no passo 11), e `journalctl -u novasce-sinal -b` mostra "Sinal enviado" uns 3 minutos depois de ligar.
+- Por SSH: `systemctl list-timers 'novasce-*'` mostra o sinal e o executor (se ele já foi ligado no passo 11), e `journalctl -u novasce-sinal -b` mostra "Sinal enviado" entre 3 e 23 minutos depois de ligar (o timer sorteia até 20 minutos a mais).
 - `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` responde `no` ou `na`.
 - Entrar numa conta pessoal e não mexer por 10 minutos: a tela não tranca. `Meta+L` continua trancando.
 
@@ -517,7 +517,7 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | 19 | Tela de login | Cartão com o QR no canto; o celular abre `/os/esqueci?m=…` |
 | 20 | KDE: velocidade de animação em "Instantânea" e abrir o Começar | O terço aparece pintado, sem movimento |
 
-Premissas para conferir aqui (do plano do M3): fundo por máquina em `/etc/plasmalogin.conf.d/`, KWallet abrindo sozinho, painel da voz como camada sem roubar foco, Chrome Flatpak e título "Sala da Novasce", acesso do OAuth App aos repositórios dos espaços, cliente do Google fora do modo de teste, `Meta+Espaço` livre.
+Premissas para conferir aqui (do plano do M3): fundo por máquina em `/etc/plasmalogin.conf` (o `conf.d` perde para o padrão do pacote), KWallet abrindo sozinho, painel da voz como camada sem roubar foco, Chrome Flatpak e título "Sala da Novasce", acesso do OAuth App aos repositórios dos espaços, cliente do Google fora do modo de teste, `Meta+Espaço` livre.
 
 Conferências que a execução do M3 levantou (não dava para provar no Mac):
 
