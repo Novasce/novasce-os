@@ -81,6 +81,18 @@ impl ClienteTenancy {
         Ok(())
     }
 
+    /// Como `definir_dono`, que o Tenancy só aceita uma vez: se a pessoa já é a dona, não pede de novo.
+    /// É o que deixa repetir uma conta que parou no meio, por senha recusada ou por falta de luz.
+    pub fn garantir_dono(&self, token: &str, user_id: &str) -> Result<(), ErroTenancy> {
+        let ja_e = self
+            .maquina(token)
+            .is_ok_and(|m| m.owner.is_some_and(|p| p.id == user_id));
+        if ja_e {
+            return Ok(());
+        }
+        self.definir_dono(token, user_id)
+    }
+
     pub fn enviar_sinal(&self, token: &str, sinal: &Sinal) -> Result<(), ErroTenancy> {
         tratar(
             com_token(self.agente.post(&self.url("/os/machine/heartbeat")), token).send_json(sinal),
@@ -330,6 +342,30 @@ mod testes {
             .definir_dono("nvos_m_abc", "u1")
             .unwrap();
         rota.assert();
+    }
+
+    #[test]
+    fn dono_que_ja_e_dono_nao_vai_de_novo() {
+        let mut servidor = mockito::Server::new();
+        let _maquina = servidor
+            .mock("GET", "/os/machine")
+            .with_status(200)
+            .with_body(r#"{"id":"m1","name":"Notebook","role":"notebook","owner":{"id":"u1","name":"Ana Exemplo","firstName":"Ana","email":"ana@exemplo.com","isNew":true},"patrimonyCode":null}"#)
+            .create();
+        let recusa = servidor
+            .mock("POST", "/os/machine/owner")
+            .with_status(403)
+            .with_body(r#"{"statusCode":403,"message":"A máquina já tem dono"}"#)
+            .expect(1)
+            .create();
+        let cliente = ClienteTenancy::novo(&servidor.url());
+        cliente.garantir_dono("nvos_m_abc", "u1").unwrap();
+        // Outra pessoa continua passando pela regra do Tenancy.
+        assert!(matches!(
+            cliente.garantir_dono("nvos_m_abc", "u2"),
+            Err(ErroTenancy::Proibido(_))
+        ));
+        recusa.assert();
     }
 
     #[test]

@@ -28,10 +28,19 @@ const emitir = (page: Page, evento: string, payload: unknown) =>
 const PREPARAR: Falso = {
   rotulo: "main",
   respostas: {
+    comecar: { passo: "papel", registro: null, pessoa: null, refazendo: false, papel: null, contas: [], nome: "novasce" },
+    definir_papel: "novasce-notebook-3f2a",
     placa_de_video: { nvidia: null, nvidiaAntiga: false, varianteDaImagem: "padrao" },
-    estado_da_rede: { conectada: true, porCabo: false },
-    redes_wifi: [{ ssid: "Rede Exemplo", sinal: 82, protegida: true, emUso: true }, { ssid: "Outra rede", sinal: 41, protegida: true, emUso: false }],
+    rede_ler: {
+      internet: "sim", cabo: false, wifi: "ligado", soDaConta: false, podeTrocar: true,
+      redes: [
+        { id: "a", nome: "Rede Exemplo", sinal: 82, seguranca: "senha", conectada: true, guardada: true },
+        { id: "b", nome: "Outra rede", sinal: 41, seguranca: "senha", conectada: false, guardada: false },
+        { id: "c", nome: "Empresa Exemplo", sinal: 41, seguranca: "outra", conectada: false, guardada: false },
+      ],
+    },
     listar_time: [{ id: "1", name: "Ana Exemplo", email: "ana@exemplo.com", role: "DEV" }],
+    criar_conta: "ana",
   },
 };
 
@@ -94,28 +103,42 @@ for (const parte of ["rede", "som", "letra&atrasada", "conta", "atualizacao", "c
     await estadosNaoMovem(page);
   });
 
-test("Preparar: estado e escolha não movem nada, passo a passo", async ({ page }) => {
+test("Preparar: estado e escolha não movem nada, pergunta a pergunta", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(tauri, PREPARAR);
   await page.goto("http://localhost:4312/");
   await expect(page.getByText(/Nenhuma placa NVIDIA/)).toBeVisible();
   await estadosNaoMovem(page);
   const antes = await medir(page);
-  await page.getByRole("radio", { name: "Notebook" }).click();
+  await page.getByRole("radio", { name: "De uma pessoa" }).click();
   expect(await medir(page)).toEqual(antes);
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  await expect(page.getByRole("radio", { name: "Outra rede" })).toBeVisible();
   await expect(page.getByText(/já está na internet/)).toBeVisible();
   await estadosNaoMovem(page);
+  // Escolher outra rede abre o campo da senha e troca o botão, no mesmo lugar.
+  const lugares = async () => [await page.getByLabel("Senha da rede").boundingBox(), await page.locator(".acoes").boundingBox(), await page.locator(".redes").boundingBox()];
+  const semEscolha = await lugares();
+  await page.getByRole("radio", { name: "Outra rede" }).click();
+  await expect(page.getByLabel("Senha da rede")).toBeEnabled();
+  expect(await lugares()).toEqual(semEscolha);
+  await page.getByRole("radio", { name: "Rede Exemplo" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
 
   await expect(page.getByText("Pedindo um código ao Tenancy.")).toBeVisible();
   const semCodigo = await page.locator(".codigo").boundingBox();
+  const linha = await page.locator(".linha-estado").boundingBox();
   await emitir(page, "registro", { evento: "codigo", codigo: "R7M2PX", expiraEm: "" });
   await expect(page.getByText("R7M 2PX")).toBeVisible();
   expect(await page.locator(".codigo").boundingBox()).toEqual(semCodigo);
+  await emitir(page, "registro", { evento: "venceu" });
+  await expect(page.getByText("O código venceu. Pedindo outro.")).toBeVisible();
+  await emitir(page, "registro", { evento: "codigo", codigo: "K4T9WB", expiraEm: "" });
+  await expect(page.getByText("K4T 9WB")).toBeVisible();
+  expect(await page.locator(".codigo").boundingBox()).toEqual(semCodigo);
+  expect(await page.locator(".linha-estado").boundingBox()).toEqual(linha);
   await emitir(page, "registro", { evento: "aprovado", maquina: "x" });
+  await expect(page.getByText("Aprovada.", { exact: true })).toBeVisible();
 
   await page.getByRole("radio", { name: /Ana Exemplo/ }).click();
   await estadosNaoMovem(page);
@@ -124,6 +147,11 @@ test("Preparar: estado e escolha não movem nada, passo a passo", async ({ page 
   await page.getByLabel("Repita a senha").fill("1234");
   await expect(page.getByText("As duas senhas não batem.")).toBeVisible();
   expect(await page.locator(".acoes").boundingBox()).toEqual(semAviso);
+  await page.getByLabel("Repita a senha").fill("12345678");
+  await page.getByRole("button", { name: "Criar a conta" }).click();
+
+  await expect(page.getByRole("button", { name: "Reiniciar agora" })).toBeEnabled();
+  await estadosNaoMovem(page);
 });
 
 /** O tamanho da janela da voz vem do app: mudou lá, o teste mede no tamanho novo. */

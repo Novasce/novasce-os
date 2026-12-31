@@ -1,0 +1,15 @@
+[package]
+name = "novasce-preparo"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+novasce-core.workspace = true
+novasce-casa = { path = "../novasce-casa" }
+novasce-helper = { path = "../novasce-helper" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

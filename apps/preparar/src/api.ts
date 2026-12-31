@@ -1,28 +1,48 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { EventoDoHelper, Papel } from "./estado";
+import type { EventoDoHelper, Inicio, Papel, Passo, Pessoa } from "./estado";
 
 /** `nvidiaAntiga`: placa de antes da Turing (Kepler, Maxwell, Pascal), que o driver aberto da NVIDIA não aceita. */
 export type PlacaDeVideo = { nvidia: string | null; nvidiaAntiga: boolean; varianteDaImagem: "nvidia" | "padrao" };
-export type EstadoDaRede = { conectada: boolean; porCabo: boolean };
-export type RedeWifi = { ssid: string; sinal: number; protegida: boolean; emUso: boolean };
 export type MembroDoTime = { id: string; name: string; email: string; role: string };
+
+/** A rede como o novasce-ajustes a descreve (rede.rs), a mesma dos Ajustes. */
+export type Rede = { id: string; nome: string; sinal: number; seguranca: "aberta" | "senha" | "outra"; conectada: boolean; guardada: boolean };
+export type EstadoRede = {
+  internet: "sim" | "pagina" | "so-rede" | "nao";
+  cabo: boolean;
+  wifi: "ligado" | "desligado" | "travado" | "sem-placa";
+  redes: Rede[];
+  soDaConta: boolean;
+  podeTrocar: boolean;
+};
+export type Troca = { nome: string; daMaquina: boolean };
 
 /** Tudo que a tela pede ao sistema. Cada função é um comando do src-tauri/src/comandos.rs. */
 export const api = {
+  comecar: () => invoke<Inicio>("comecar"),
+  avancar: (passo: Passo, registro: Inicio["registro"]) => invoke<void>("avancar", { passo, registro }),
+  trocarPessoa: () => invoke<void>("trocar_pessoa"),
   placaDeVideo: () => invoke<PlacaDeVideo>("placa_de_video"),
-  estadoDaRede: () => invoke<EstadoDaRede>("estado_da_rede"),
-  redesWifi: () => invoke<RedeWifi[]>("redes_wifi"),
-  conectarWifi: (ssid: string, senha: string) => invoke<void>("conectar_wifi", { ssid, senha }),
-  definirPapel: (papel: Papel) => invoke<void>("definir_papel", { papel }),
+  redeLer: () => invoke<EstadoRede>("rede_ler"),
+  redeProcurar: () => invoke<void>("rede_procurar"),
+  redeLigarWifi: () => invoke<void>("rede_ligar_wifi"),
+  redeTrocar: (id: string, senha: string | null) => invoke<Troca>("rede_trocar", { id, senha }),
+  redeDeixarNaMaquina: () => invoke<void>("rede_deixar_na_maquina"),
+  definirPapel: (papel: Papel) => invoke<string>("definir_papel", { papel }),
   registrar: () => invoke<void>("registrar"),
+  jaRegistrada: () => invoke<boolean>("ja_registrada"),
   aoRegistrar: (ouvinte: (evento: EventoDoHelper) => void): Promise<UnlistenFn> =>
     listen<EventoDoHelper>("registro", (evento) => ouvinte(evento.payload)),
   listarTime: () => invoke<MembroDoTime[]>("listar_time"),
-  criarConta: (nome: string, email: string, senha: string, dono: string | null) =>
-    invoke<string>("criar_conta", { nome, email, senha, dono }),
+  criarConta: (pessoa: Pessoa, senha: string) => invoke<string>("criar_conta", { pessoa, senha }),
   prepararSede: () => invoke<void>("preparar_sede"),
   concluir: () => invoke<void>("concluir"),
   reiniciar: () => invoke<void>("reiniciar"),
   fechar: () => invoke<void>("fechar"),
 };
+
+/** A frase da falha: o ajudante manda texto, e a rede manda `{ tipo, mensagem }`. */
+export function frase(e: unknown): string {
+  return e && typeof e === "object" && "mensagem" in e ? String(e.mensagem) : String(e);
+}
