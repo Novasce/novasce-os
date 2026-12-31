@@ -1,6 +1,6 @@
-import { Botao } from "@novasce/ui";
-import { useState } from "react";
-import { lista } from "./frases";
+import { Botao, InternetAgora, useNaVolta } from "@novasce/ui";
+import { useContext, useState } from "react";
+import { comVolta, lista } from "./frases";
 import { Marca } from "./Marca";
 import * as ponte from "./ponte";
 import { Estado, FichaAoLado, Passo } from "./Passo";
@@ -12,7 +12,7 @@ const IAS = [
   { id: "gemini", nome: "Gemini (Google)", quem: "Para quem assina o Gemini." },
 ];
 
-type Fase = { tipo: "parado" } | { tipo: "instalando"; ia: string; n: number; total: number } | { tipo: "erro"; mensagem: string };
+type Fase = { tipo: "parado" } | { tipo: "instalando"; ia: string; n: number; total: number } | { tipo: "erro"; erro: ErroVisao };
 
 const nomes = (ids: string[]) => lista(ids.map((ia) => NOME_IA[ia]));
 
@@ -22,6 +22,8 @@ export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
   const [fase, setFase] = useState<Fase>({ tipo: "parado" });
   const [prontas, setProntas] = useState<string[]>(estado.iasInstaladas);
   const [logins, setLogins] = useState<{ abertos: string[]; fechados: string[] }>({ abertos: [], fechados: [] });
+
+  const internet = useContext(InternetAgora);
 
   const instalando = fase.tipo === "instalando";
   const jaTem = marcadas.filter((ia) => prontas.includes(ia));
@@ -50,7 +52,7 @@ export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
       try {
         await ponte.iaInstalar(ia);
       } catch (e) {
-        setFase({ tipo: "erro", mensagem: (e as ErroVisao).mensagem });
+        setFase({ tipo: "erro", erro: e as ErroVisao });
         return;
       }
       setProntas((p) => [...p, ia]);
@@ -59,12 +61,14 @@ export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
     setFase({ tipo: "parado" });
   };
 
+  useNaVolta(fase.tipo === "erro" && fase.erro.tipo === "sem-internet", () => void instalar());
+
   const oQueHouve = () => {
     if (fase.tipo === "instalando") {
       const nome = NOME_IA[fase.ia];
       return <Estado tom="alerta" andando>{fase.total > 1 ? `${fase.n} de ${fase.total}: ${nome}. Baixando e instalando.` : `${nome}. Baixando e instalando.`}</Estado>;
     }
-    if (fase.tipo === "erro") return <Estado tom="erro">{fase.mensagem}{jaTem.length ? ` Já pronto: ${nomes(jaTem)}.` : ""}</Estado>;
+    if (fase.tipo === "erro") return <Estado tom="erro">{comVolta(fase.erro, internet)}{jaTem.length ? ` Já pronto: ${nomes(jaTem)}.` : ""}</Estado>;
     if (feito) {
       const semLogin = logins.fechados.filter((x) => marcadas.includes(x));
       if (semLogin.length) return <Estado tom="alerta">{`Instalado, mas o login não abriu no navegador: ${nomes(semLogin)}.`}</Estado>;

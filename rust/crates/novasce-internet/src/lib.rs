@@ -164,6 +164,11 @@ impl Vigia {
     }
 }
 
+/// Falta internet agora? Sem resposta do serviço, não.
+pub fn fora() -> bool {
+    ler().is_some_and(|e| !e.tem)
+}
+
 #[cfg(not(target_os = "linux"))]
 pub fn ler() -> Option<Estado> {
     None

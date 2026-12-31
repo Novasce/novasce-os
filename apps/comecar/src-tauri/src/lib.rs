@@ -3,7 +3,7 @@ mod comandos;
 use novasce_casa::{caminhos::Caminhos, chaveiro::ChaveiroSistema, config_casa::ConfigCasa, nucleo::{Config, Espaco}, sinal_local::SinalLocal};
 use novasce_comecar::estado::{self, EstadoComecar};
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub struct Estado {
     pub caminhos: Caminhos,
@@ -59,6 +59,7 @@ pub fn rodar() {
             kit_url: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
+            comandos::internet,
             comandos::estado_tela,
             comandos::tenancy_iniciar,
             comandos::tenancy_esperar,
@@ -87,6 +88,8 @@ pub fn rodar() {
             comandos::fechar,
         ])
         .setup(|app| {
+            let alca = app.handle().clone();
+            std::thread::spawn(move || novasce_internet::ouvir(|e| drop(alca.emit("internet://mudou", e))));
             if let Some(w) = app.get_webview_window("principal") {
                 w.show()?;
             }

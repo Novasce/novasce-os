@@ -1,9 +1,10 @@
+import { InternetAgora } from "@novasce/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Passo1 } from "./Passo1";
 import * as ponte from "./ponte";
-import { estadoDeTeste } from "./teste-dados";
+import { estadoDeTeste, FORA, TEM } from "./teste-dados";
 
 vi.mock("./ponte");
 
@@ -61,6 +62,30 @@ describe("passo 1", () => {
     vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pronto");
     expect(await screen.findByText("Feito. Oi, Luan.")).toBeInTheDocument();
     expect(ponte.tenancyIniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem internet não fica batendo na rede: espera o aviso e segue com o mesmo código", async () => {
+    const tela = (i: typeof FORA) => <InternetAgora.Provider value={i}><Passo1 estado={{ ...estadoDeTeste, pessoa: { firstName: "Luan", name: "Luan Exemplo", email: "luan@exemplo.com" } }} atualizar={async () => null} aoTerminar={() => {}} /></InternetAgora.Provider>;
+    const { rerender } = render(tela(TEM));
+    await screen.findByText("ABCD-EFGH");
+    rerender(tela(FORA));
+    expect(await screen.findByText(/segue sozinho quando ela voltar/)).toBeInTheDocument();
+    const pedidos = vi.mocked(ponte.tenancyEsperar).mock.calls.length;
+    await new Promise((r) => setTimeout(r, 120));
+    expect(ponte.tenancyEsperar).toHaveBeenCalledTimes(pedidos);
+    vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pronto");
+    rerender(tela(TEM));
+    expect(await screen.findByText("Feito. Oi, Luan.")).toBeInTheDocument();
+    expect(ponte.tenancyIniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("abriu sem internet: o código chega sozinho quando ela volta", async () => {
+    vi.mocked(ponte.tenancyIniciar).mockRejectedValueOnce({ tipo: "sem-internet", mensagem: "Sem internet. Nada do que você já fez se perdeu." });
+    const tela = (i: typeof FORA) => <InternetAgora.Provider value={i}><Passo1 estado={estadoDeTeste} atualizar={async () => null} aoTerminar={() => {}} /></InternetAgora.Provider>;
+    const { rerender } = render(tela(FORA));
+    expect(await screen.findByText(/Continua sozinho quando ela voltar/)).toBeInTheDocument();
+    rerender(tela(TEM));
+    expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
   });
 
   it("serviço que falha na espera: tentar de novo continua do mesmo código", async () => {

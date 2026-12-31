@@ -1,6 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { desdeQuando, linhaSemInternet, useInternet, useNaVolta, type Internet } from "./internet";
+import { desdeQuando, InternetAgora, linhaSemInternet, useInternet, useNaVolta, type Internet } from "./internet";
 
 const dia = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime();
 const fora = (p: Partial<Internet> = {}): Internet => ({ tem: false, porque: "wifi-mudo", desde: null, desdeQueLigou: false, ...p });
@@ -34,6 +34,12 @@ describe("desde quando falta internet", () => {
   });
 });
 
+function Parte({ e, acao }: { e: boolean; acao: () => void }) {
+  useNaVolta(e, acao);
+  return null;
+}
+const tela = (i: Internet | null, e: boolean, acao: () => void) => <InternetAgora.Provider value={i}><Parte e={e} acao={acao} /></InternetAgora.Provider>;
+
 describe("a volta", () => {
   it("ouve as mudanças, e a resposta atrasada não desfaz o aviso", async () => {
     let avisar: (i: Internet | null) => void = () => undefined;
@@ -51,7 +57,8 @@ describe("a volta", () => {
 
   it("faz sozinha uma vez por queda, e só se algo esperava", () => {
     const acao = vi.fn();
-    const { rerender } = renderHook(({ i, e }: { i: Internet | null; e: boolean }) => useNaVolta(i, e, acao), { initialProps: { i: TEM as Internet | null, e: true } });
+    const t = render(tela(TEM, true, acao));
+    const rerender = ({ i, e }: { i: Internet; e: boolean }) => t.rerender(tela(i, e, acao));
     expect(acao).not.toHaveBeenCalled();
     rerender({ i: fora(), e: true });
     expect(acao).not.toHaveBeenCalled();
@@ -65,7 +72,8 @@ describe("a volta", () => {
 
   it("a queda que passou antes de a falha aparecer também conta", () => {
     const acao = vi.fn();
-    const { rerender } = renderHook(({ i, e }: { i: Internet | null; e: boolean }) => useNaVolta(i, e, acao), { initialProps: { i: fora() as Internet | null, e: false } });
+    const t = render(tela(fora(), false, acao));
+    const rerender = ({ i, e }: { i: Internet; e: boolean }) => t.rerender(tela(i, e, acao));
     rerender({ i: TEM, e: false });
     expect(acao).not.toHaveBeenCalled();
     rerender({ i: TEM, e: true });

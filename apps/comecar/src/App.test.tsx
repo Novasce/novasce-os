@@ -15,6 +15,7 @@ describe("App", () => {
     vi.resetAllMocks();
     vi.mocked(ponte.tenancyIniciar).mockResolvedValue({ codigo: "ABCD-EFGH", url: "https://t/os/entrar", intervalo: 0.01 });
     vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pendente");
+    vi.mocked(ponte.internet).mockResolvedValue(null);
   });
 
   const pontos: [string, Tela, Partial<EstadoTela>, string][] = [

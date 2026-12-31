@@ -1,4 +1,4 @@
-import { aplicarMovimento } from "@novasce/ui";
+import { aplicarMovimento, InternetAgora, useInternet } from "@novasce/ui";
 import { useCallback, useEffect, useState } from "react";
 import { BoasVindasTela } from "./BoasVindas";
 import { DeVolta } from "./DeVolta";
@@ -16,6 +16,7 @@ export function App() {
   /** A tela à vista. Só muda quando a pessoa segue: aprovar no navegador e voltar não pula o "Feito". */
   const [tela, setTela] = useState<Tela | null>(null);
   const [falhou, setFalhou] = useState(false);
+  const internet = useInternet(ponte);
 
   const atualizar = useCallback(async () => {
     try {
@@ -59,10 +60,12 @@ export function App() {
   }[tela];
 
   return (
-    <div className="janela-comecar">
-      {tela === "boas-vindas" || tela === "de-volta" ? null : <Nav estado={estado} tela={tela} />}
-      <main className="conteudo">{conteudo}</main>
-      <button type="button" className="botao-ajuda" aria-label="Ajuda desta tela" title="Ajuda desta tela" onClick={() => void ponte.abrirAjuda()}>?</button>
-    </div>
+    <InternetAgora.Provider value={internet}>
+      <div className="janela-comecar">
+        {tela === "boas-vindas" || tela === "de-volta" ? null : <Nav estado={estado} tela={tela} />}
+        <main className="conteudo">{conteudo}</main>
+        <button type="button" className="botao-ajuda" aria-label="Ajuda desta tela" title="Ajuda desta tela" onClick={() => void ponte.abrirAjuda()}>?</button>
+      </div>
+    </InternetAgora.Provider>
   );
 }

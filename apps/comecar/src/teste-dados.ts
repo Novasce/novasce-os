@@ -1,4 +1,8 @@
+import type { Internet } from "@novasce/ui";
 import type { EstadoTela } from "./tipos";
+
+export const FORA: Internet = { tem: false, porque: "wifi-mudo", desde: null, desdeQueLigou: false };
+export const TEM: Internet = { ...FORA, tem: true, porque: null };
 
 export const estadoDeTeste: EstadoTela = {
   tela: "passo1", passosFeitos: 0, pessoa: null, boasVindas: null, antesDoPasso1: true, espacos: [], kitDisponivel: false,

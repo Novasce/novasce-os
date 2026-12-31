@@ -1,14 +1,16 @@
-import { Botao, Titulo } from "@novasce/ui";
-import { useEffect, useState } from "react";
+import { Botao, Titulo, useNaVolta } from "@novasce/ui";
+import { useCallback, useEffect, useState } from "react";
 import * as ponte from "./ponte";
 import type { Esqueci as Dados } from "./tipos";
 
 export function Esqueci({ voltar }: { voltar: () => void }) {
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
-  useEffect(() => {
-    void ponte.esqueci().then(setD).catch((e) => setErro(String(e)));
+  const buscar = useCallback(() => {
+    void ponte.esqueci().then((x) => { setD(x); setErro(""); }, (e) => setErro(String(e)));
   }, []);
+  useEffect(buscar, [buscar]);
+  useNaVolta(erro.startsWith("Sem internet"), buscar);
   return (
     <section className="esqueci">
       <div className="qr" aria-label="Código para o celular" dangerouslySetInnerHTML={{ __html: d?.svg ?? "" }} />

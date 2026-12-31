@@ -7,7 +7,8 @@ local_bin="$HOME/.local/bin/$nome"
 if [ -x "$local_bin" ]; then exec "$local_bin" "$@"; fi
 echo "Primeiro uso do $nome neste computador. Instalando só para você, leva um minuto." >&2
 case "$nome" in
-  claude) curl -fsSL https://claude.ai/install.sh | bash ;;
+  # Baixa tudo antes de rodar: a rede que cai no meio não deixa rodar meio instalador.
+  claude) instalador=$(curl -fsSL https://claude.ai/install.sh); bash -c "$instalador" ;;
   codex) npm install -g --prefix "$HOME/.local" @openai/codex ;;
   gemini) npm install -g --prefix "$HOME/.local" @google/gemini-cli ;;
   *) echo "Ferramenta desconhecida: $nome" >&2; exit 2 ;;

@@ -1,9 +1,10 @@
+import { InternetAgora } from "@novasce/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Passo2 } from "./Passo2";
 import * as ponte from "./ponte";
-import { estadoDeTeste } from "./teste-dados";
+import { estadoDeTeste, FORA, TEM } from "./teste-dados";
 
 vi.mock("./ponte");
 
@@ -55,6 +56,23 @@ describe("passo 2", () => {
     expect(await screen.findByText("O Codex não terminou de instalar. Tente de novo. Já pronto: Claude.")).toBeInTheDocument();
     await userEvent.click(botao("Tentar de novo"));
     expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(vi.mocked(ponte.iaInstalar).mock.calls).toEqual([["claude"], ["chatgpt"], ["chatgpt"]]);
+  });
+
+  it("a internet cai no meio: diz, espera sem insistir, e na volta termina sozinha só o que falta", async () => {
+    vi.mocked(ponte.iaInstalar).mockResolvedValueOnce().mockRejectedValueOnce({ tipo: "sem-internet", mensagem: "A internet caiu e o Codex não terminou de instalar. Nada do que você fez se perdeu." });
+    const tela = (i: typeof FORA) => <InternetAgora.Provider value={i}><Passo2 estado={estadoDeTeste} aoTerminar={() => {}} /></InternetAgora.Provider>;
+    const { rerender } = render(tela(TEM));
+    await userEvent.click(botao(/^Claude/));
+    await userEvent.click(botao(/^Codex/));
+    await userEvent.click(botao("Instalar e entrar"));
+    expect(await screen.findByText(/^A internet caiu e o Codex não terminou de instalar\. Nada do que você fez se perdeu\. Já pronto: Claude\./)).toBeInTheDocument();
+    rerender(tela(FORA));
+    expect(screen.getByText(/Continua sozinho quando ela voltar/)).toBeInTheDocument();
+    expect(ponte.iaInstalar).toHaveBeenCalledTimes(2);
+    rerender(tela(TEM));
+    expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(screen.queryByText(/A internet caiu/)).toBeNull();
     expect(vi.mocked(ponte.iaInstalar).mock.calls).toEqual([["claude"], ["chatgpt"], ["chatgpt"]]);
   });
 

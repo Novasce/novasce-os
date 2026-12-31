@@ -75,7 +75,9 @@ impl Ia {
             Ia::Claude => vec![
                 "bash".into(),
                 "-c".into(),
-                "curl -fsSL https://claude.ai/install.sh | bash".into(),
+                // Baixa tudo antes de rodar: com `curl | bash`, a rede que cai no meio deixaria rodar
+                // meio instalador.
+                r#"s="$(curl -fsSL https://claude.ai/install.sh)" && bash -c "$s""#.into(),
             ],
             Ia::Chatgpt => vec![
                 "npm".into(),
@@ -243,10 +245,7 @@ mod testes {
                 "@openai/codex"
             ]
         );
-        assert_eq!(
-            Ia::Claude.comando_instalar(casa)[2],
-            "curl -fsSL https://claude.ai/install.sh | bash"
-        );
+        assert!(Ia::Claude.comando_instalar(casa)[2].contains("https://claude.ai/install.sh"));
         assert!(!instalada(Ia::Claude, casa));
     }
 

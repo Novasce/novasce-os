@@ -1,4 +1,5 @@
-import type { Codigo, ErroVisao, Espera, EstadoTela, OrigemBrain, Tela } from "./tipos";
+import type { Internet } from "@novasce/ui";
+import { NOME_IA, type Codigo, type ErroVisao, type Espera, type EstadoTela, type OrigemBrain, type Tela } from "./tipos";
 
 /** O Começar no navegador, sem Tauri. `?tela=` escolhe onde abre; `?falha=` faz a tentativa falhar e a seguinte dar certo. */
 const base: EstadoTela = {
@@ -37,8 +38,6 @@ let atual: EstadoTela = { ...base, ...ABERTURAS[tela], tela };
 if (params.get("nova") === "antes") atual = { ...base, tela: "boas-vindas", boasVindas: { firstName: "Luan", area: null, primeiraTarefa: null } };
 
 let falha = params.get("falha");
-/** A rede fica fora por três tentativas, para dar tempo de ver a frase; o resto falha uma vez. */
-let vezes = falha === "rede" ? 3 : 1;
 const FALHAS: Record<string, ErroVisao> = {
   rede: { tipo: "sem-internet", mensagem: "Sem internet. Nada do que você já fez se perdeu." },
   vencido: { tipo: "recusado", mensagem: "O código venceu ou já foi usado. Peça outro." },
@@ -49,12 +48,25 @@ const FALHAS: Record<string, ErroVisao> = {
 const falhar = (...quais: string[]) => {
   if (!falha || !quais.includes(falha)) return;
   const e = FALHAS[falha];
-  vezes -= 1;
-  if (vezes === 0) falha = null;
+  if (falha === "rede") cair();
+  else falha = null;
   throw e;
 };
 const demora = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 const mudar = (m: Partial<EstadoTela>) => { atual = { ...atual, ...m }; };
+
+/** `?falha=rede`: a internet falta quando a tentativa falha e volta 4 segundos depois (`&volta=` muda, em ms). */
+const TEM: Internet = { tem: true, porque: null, desde: null, desdeQueLigou: false };
+let agora: Internet = TEM;
+const ouvintes = new Set<(i: Internet | null) => void>();
+const internetFica = (i: Internet) => { agora = i; ouvintes.forEach((f) => f(i)); };
+export const internet = async () => agora;
+export const aoMudarInternet = (f: (i: Internet | null) => void) => { ouvintes.add(f); return () => void ouvintes.delete(f); };
+const cair = () => {
+  if (!agora.tem) return;
+  internetFica({ tem: false, porque: "wifi-mudo", desde: Math.floor(Date.now() / 1000), desdeQueLigou: false });
+  setTimeout(() => { falha = null; internetFica(TEM); }, Number(params.get("volta") ?? 4000));
+};
 
 export const nada = async () => undefined;
 export const estado = async () => atual;
@@ -75,6 +87,7 @@ export const iaEscolher = async (ias: string[]) => mudar({ ias });
 export const iaInstalar = async (ia: string) => {
   await demora(700);
   if (ia === "chatgpt") falhar("instalacao");
+  if (falha === "rede") { cair(); throw { tipo: "sem-internet", mensagem: `A internet caiu e o ${NOME_IA[ia]} não terminou de instalar. Nada do que você fez se perdeu.` } satisfies ErroVisao; }
   mudar({ iasInstaladas: [...atual.iasInstaladas, ia] });
 };
 export const iaConcluir = async (ias: string[]) => mudar({ ias, tela: atual.passosFeitos === 3 ? "fim" : tela === "de-volta" ? "de-volta" : "passo3", passosFeitos: Math.max(2, atual.passosFeitos) });

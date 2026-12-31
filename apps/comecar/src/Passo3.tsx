@@ -1,6 +1,6 @@
-import { Botao } from "@novasce/ui";
-import { useState } from "react";
-import { lista } from "./frases";
+import { Botao, InternetAgora, useNaVolta } from "@novasce/ui";
+import { useContext, useState } from "react";
+import { comVolta, lista } from "./frases";
 import { Marca } from "./Marca";
 import * as ponte from "./ponte";
 import { Estado, FichaAoLado, Passo } from "./Passo";
@@ -66,6 +66,16 @@ export function Passo3({ estado, atualizar, aoTerminar }: Props) {
     }
   };
   const { f, pedir, tentar } = usarCodigo(ponte.githubIniciar, ponte.githubEsperar, () => void seguir(), false);
+  const internet = useContext(InternetAgora);
+
+  const comecar = () => {
+    const falta = oQueFalta(estado, algum);
+    setPlano(falta);
+    // O retorno aparece no clique: reler o estado pode levar segundos com a rede ruim, e outro clique não conta.
+    if (falta.length) setEtapa(falta[0]);
+    void seguir();
+  };
+  useNaVolta(erro?.tipo === "sem-internet", comecar);
 
   if (!estado.githubConfigurado) {
     return (
@@ -88,13 +98,6 @@ export function Passo3({ estado, atualizar, aoTerminar }: Props) {
   const n = plano.length > 1 ? `${plano.indexOf(etapa as Etapa) + 1} de ${plano.length}: ` : "";
   const frase = (t: string) => (n ? n + t : t.charAt(0).toUpperCase() + t.slice(1));
 
-  const comecar = () => {
-    const falta = oQueFalta(estado, algum);
-    setPlano(falta);
-    // O retorno aparece no clique: reler o estado pode levar segundos com a rede ruim, e outro clique não conta.
-    if (falta.length) setEtapa(falta[0]);
-    void seguir();
-  };
   const principal = () => {
     if (etapa === "feito") return <Botao variante="primario" onClick={aoTerminar}>Continuar</Botao>;
     if (erro) return <Botao variante="primario" onClick={comecar}>Tentar de novo</Botao>;
@@ -105,11 +108,11 @@ export function Passo3({ estado, atualizar, aoTerminar }: Props) {
   };
 
   const oQueHouve = () => {
-    if (falhou) return <Estado tom="erro">{falhou.mensagem}</Estado>;
+    if (falhou) return <Estado tom="erro">{comVolta(falhou, internet)}</Estado>;
     if (etapa === "feito") return <Estado tom="ok">{`Feito. As suas notas estão na pasta Brain${estado.espacos.some((e) => e.estado === "trazido") ? ", e os espaços, na pasta Espaços" : ""}.`}</Estado>;
     if (etapa === "criar") return <Estado tom="alerta" andando>{frase("criando o seu brain no GitHub e trazendo para cá.")}</Estado>;
     if (etapa === "trazer") return <Estado tom="alerta" andando>{frase(`trazendo ${lista([...trazer.map((e) => `o ${e.nome}`), ...(kit ? ["o kit"] : [])])}.`)}</Estado>;
-    if (etapa === "conectar" && semRede) return <Estado tom="erro" andando>Sem internet. O código continua valendo, e o Começar segue tentando.</Estado>;
+    if (etapa === "conectar" && semRede) return <Estado tom="erro" andando>Sem internet. O código continua valendo, e o Começar segue sozinho quando ela voltar.</Estado>;
     if (codigo) return <Estado tom="alerta" andando>{frase("esperando você aprovar no navegador.")}</Estado>;
     if (etapa === "conectar") return <Estado andando>{frase("pedindo um código ao GitHub.")}</Estado>;
     if (estado.brainRepo) return <Estado>O seu brain já está pronto. Faltam os espaços do time.</Estado>;

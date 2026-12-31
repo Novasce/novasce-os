@@ -1,10 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Internet } from "@novasce/ui";
 import * as falsa from "./ponte-falsa";
 import type { Esqueci, MeusPedidos, Novidade, PreparoPedido, ResultadoPedido, TelaInicial } from "./tipos";
 
 const f = import.meta.env.VITE_PONTE === "falsa";
 const i = <T>(c: string, a?: Record<string, unknown>) => invoke<T>(c, a);
 
+/** Tem internet? Nulo quando o serviço da máquina não respondeu. */
+export const internet = (): Promise<Internet | null> => (f ? falsa.internet() : i("internet"));
+export const aoMudarInternet = (mudou: (i: Internet | null) => void): (() => void) => {
+  if (f) return falsa.aoMudarInternet(mudou);
+  const p = listen<Internet | null>("internet://mudou", (e) => mudou(e.payload));
+  return () => void p.then((parar) => parar());
+};
 export const telaInicial = (): Promise<TelaInicial> => (f ? falsa.telaInicial() : i("tela_inicial"));
 export const prepararPedido = (): Promise<PreparoPedido> => (f ? falsa.prepararPedido() : i("preparar_pedido"));
 /** `retrato` é o número do que a pessoa está vendo, ou nada quando ela tirou. */

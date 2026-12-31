@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 /** O que o serviço `novasce-internet` responde. As frases saem daqui para todas as janelas. */
 export type Internet = {
@@ -67,12 +67,16 @@ export function useInternet(ponte: PonteDaInternet): Internet | null {
   return i;
 }
 
+/** A janela põe aqui o estado; cada parte dela lê com `useContext`. Nulo: não se sabe. */
+export const InternetAgora = createContext<Internet | null>(null);
+
 /**
  * Faz `acao` sozinha quando a internet volta, se havia algo esperando. Uma vez por queda: se falhar
  * de novo com a rede de pé, quem decide é a pessoa. Vale também para a queda que já tinha passado
  * quando a falha apareceu.
  */
-export function useNaVolta(i: Internet | null, esperando: boolean, acao: () => void): void {
+export function useNaVolta(esperando: boolean, acao: () => void): void {
+  const i = useContext(InternetAgora);
   const caiu = useRef(false);
   const ultima = useRef(acao);
   ultima.current = acao;

@@ -1,3 +1,4 @@
+import { InternetAgora, type Internet } from "@novasce/ui";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,6 +59,22 @@ describe("Meus pedidos", () => {
     expect(await screen.findByText("Sem internet. Toque de novo quando ela voltar.")).toBeInTheDocument();
     expect(screen.getByText("Respondido")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ainda não" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("a internet volta: a resposta sai sozinha e a lista se atualiza; no meio, nada bate na rede", async () => {
+    const FORA: Internet = { tem: false, porque: "wifi-mudo", desde: null, desdeQueLigou: false };
+    const com = (i: Internet) => <InternetAgora.Provider value={i}><MeusPedidos pedirAjuda={() => {}} /></InternetAgora.Provider>;
+    vi.mocked(ponte.meusPedidos).mockResolvedValue({ pedidos: [respondido], emDia: false });
+    vi.mocked(ponte.responderPedido).mockRejectedValueOnce("Sem internet. Toque de novo quando ela voltar.");
+    const { rerender } = render(com(FORA));
+    await clicar("Resolveu");
+    expect(await screen.findByText("Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta.")).toBeInTheDocument();
+    expect(screen.getByText(/^Sem internet\. Esta é a última lista/)).toBeInTheDocument();
+    vi.mocked(ponte.responderPedido).mockImplementation(async () => { lista(pedido({ estado: "resolvido" })); });
+    rerender(com({ ...FORA, tem: true, porque: null }));
+    expect(await screen.findByText("Resolvido")).toBeInTheDocument();
+    expect(vi.mocked(ponte.responderPedido).mock.calls).toEqual([["t1", true, "2026-12-30T11:00:00Z"], ["t1", true, "2026-12-30T11:00:00Z"]]);
+    expect(screen.queryByText(/Sem internet/)).toBeNull();
   });
 
   it("enquanto responde, os dois botões esperam", async () => {

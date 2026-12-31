@@ -30,7 +30,7 @@ impl Falha {
 
 /// A saída de erro do curl, do npm, do git (em inglês, por `LC_ALL=C`) ou do ureq fala de rede?
 pub fn foi_a_rede(erro: &str) -> bool {
-    const SINAIS: [&str; 17] = [
+    const SINAIS: [&str; 20] = [
         "could not resolve",
         "couldn't connect",
         "failed to connect",
@@ -48,6 +48,9 @@ pub fn foi_a_rede(erro: &str) -> bool {
         "dns failed",
         "connection failed",
         "network error",
+        "recv failure",
+        "transfer closed",
+        "unexpected disconnect",
     ];
     let e = erro.to_lowercase();
     // "unable to access '...': The requested URL returned error: 403" é recusa, não rede.
@@ -140,12 +143,13 @@ pub fn do_brain(e: &ErroGithub) -> Falha {
     }
 }
 
-pub fn da_instalacao(ia: Ia, erro: &str) -> Falha {
+/// `sem_internet`: o que o sistema diz. O instalador que cai no meio nem sempre fala de rede.
+pub fn da_instalacao(ia: Ia, erro: &str, sem_internet: bool) -> Falha {
     let nome = ia.nome_na_tela();
-    if foi_a_rede(erro) {
+    if sem_internet || foi_a_rede(erro) {
         Falha::nova(
             "sem-internet",
-            format!("A internet caiu e o {nome} não terminou de instalar."),
+            format!("A internet caiu e o {nome} não terminou de instalar. Nada do que você fez se perdeu."),
         )
     } else {
         Falha::nova(
@@ -310,9 +314,11 @@ mod testes {
 
     #[test]
     fn instalacao_que_nao_terminou() {
-        let f = da_instalacao(Ia::Chatgpt, "npm error code EACCES\nnpm error /x");
+        let f = da_instalacao(Ia::Chatgpt, "npm error code EACCES\nnpm error /x", false);
         assert_eq!(f.frase, "O Codex não terminou de instalar. Tente de novo.");
-        let f = da_instalacao(Ia::Claude, "curl: (28) Operation timed out");
+        let f = da_instalacao(Ia::Claude, "curl: (28) Operation timed out", false);
+        assert_eq!(f.tipo, "sem-internet");
+        let f = da_instalacao(Ia::Claude, "Installation failed", true);
         assert_eq!(f.tipo, "sem-internet");
     }
 

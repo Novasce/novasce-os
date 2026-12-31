@@ -23,6 +23,7 @@ serde_json = "1"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
 novasce-casa = { path = "../../../rust/crates/novasce-casa" }
+novasce-internet = { path = "../../../rust/crates/novasce-internet" }
 novasce-chamados = { path = "../../../rust/crates/novasce-chamados" }
 novasce-voz = { path = "../../../rust/crates/novasce-voz" }
 
