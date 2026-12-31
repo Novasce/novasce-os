@@ -59,8 +59,52 @@ pub fn svg_fundo(
     Ok(s)
 }
 
-pub fn conf_greeter(png: &str) -> String {
-    format!("[Greeter][Wallpaper][org.kde.image][General]\nImage=file://{png}\nPreviewImage=file://{png}\n")
+const GRUPO: &str = "[Greeter][Wallpaper][org.kde.image][General]";
+
+/// O /etc/plasmalogin.conf com o fundo do QR ou sem ele (`com_qr`), sem mexer no resto do arquivo.
+/// Um fundo que alguém escolheu à mão no mesmo arquivo fica como está.
+pub fn conf_greeter(atual: &str, png: &str, com_qr: bool) -> String {
+    let nossas = [
+        format!("Image=file://{png}"),
+        format!("PreviewImage=file://{png}"),
+    ];
+    let mut linhas: Vec<&str> = atual
+        .lines()
+        .filter(|l| !nossas.iter().any(|n| n == l.trim()))
+        .collect();
+    let fim_do_grupo = |linhas: &[&str], i: usize| {
+        linhas[i + 1..]
+            .iter()
+            .position(|l| l.trim_start().starts_with('['))
+            .map_or(linhas.len(), |n| i + 1 + n)
+    };
+    let grupo = linhas.iter().position(|l| l.trim() == GRUPO);
+    if com_qr {
+        match grupo {
+            Some(i) => {
+                let de_alguem = linhas[i + 1..fim_do_grupo(&linhas, i)]
+                    .iter()
+                    .any(|l| l.trim_start().starts_with("Image"));
+                if !de_alguem {
+                    linhas.splice(i + 1..i + 1, nossas.iter().map(String::as_str));
+                }
+            }
+            None => {
+                linhas.push(GRUPO);
+                linhas.extend(nossas.iter().map(String::as_str));
+            }
+        }
+    } else if let Some(i) = grupo {
+        let fim = fim_do_grupo(&linhas, i);
+        if linhas[i + 1..fim].iter().all(|l| l.trim().is_empty()) {
+            linhas.drain(i..fim);
+        }
+    }
+    let mut texto = linhas.join("\n");
+    if !texto.is_empty() {
+        texto.push('\n');
+    }
+    texto
 }
 
 #[cfg(test)]
@@ -89,7 +133,36 @@ mod testes {
 
     #[test]
     fn configuracao_do_greeter() {
-        assert_eq!(conf_greeter("/var/lib/novasce/login/fundo.png"), "[Greeter][Wallpaper][org.kde.image][General]\nImage=file:///var/lib/novasce/login/fundo.png\nPreviewImage=file:///var/lib/novasce/login/fundo.png\n");
+        let png = "/var/lib/novasce-login/fundo.png";
+        let do_pacote = "[Autologin]\n#User=\n\n[Users]\n#RememberLastUser=true\n";
+        let com = conf_greeter(do_pacote, png, true);
+        assert_eq!(com, format!("{do_pacote}[Greeter][Wallpaper][org.kde.image][General]\nImage=file://{png}\nPreviewImage=file://{png}\n"));
+        assert_eq!(
+            conf_greeter(&com, png, true),
+            com,
+            "rodar de novo não repete"
+        );
+        assert_eq!(
+            conf_greeter(&com, png, false),
+            do_pacote,
+            "sem registro, volta ao que era"
+        );
+        assert_eq!(conf_greeter(do_pacote, png, false), do_pacote);
+    }
+
+    #[test]
+    fn configuracao_do_greeter_respeita_o_que_e_de_outro() {
+        let png = "/var/lib/novasce-login/fundo.png";
+        let a_mao = "[Greeter][Wallpaper][org.kde.image][General]\nImage=file:///srv/foto.png\n\n[Greeter]\nWallpaperPluginId=outro\n";
+        assert_eq!(conf_greeter(a_mao, png, true), a_mao);
+        assert_eq!(conf_greeter(a_mao, png, false), a_mao);
+        let vazio = "[Greeter][Wallpaper][org.kde.image][General]\nFillMode=2\n[Users]\n";
+        let com = conf_greeter(vazio, png, true);
+        assert!(com.starts_with(&format!(
+            "[Greeter][Wallpaper][org.kde.image][General]\nImage=file://{png}\n"
+        )));
+        assert!(com.ends_with("FillMode=2\n[Users]\n"));
+        assert_eq!(conf_greeter(&com, png, false), vazio);
     }
 
     #[test]

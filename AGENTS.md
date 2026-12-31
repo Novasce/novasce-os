@@ -65,6 +65,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 ### Máquina e sessão
 - Entrada automática sem `Relogin=true`: com ele, o Trocar usuário entrava de novo na Sede em vez de mostrar o login. Quem devolve a Sede é a guarda (`novasce-sede-guarda`).
 - A tela de login do Plasma não tem lista de contas escondidas: só some quem tem shell `nologin` ou `false`, e a entrada automática não olha o shell (`novasce-helper/src/acoes.rs`).
+- O fundo da tela de login vai no `/etc/plasmalogin.conf`: qualquer `plasmalogin.conf.d` perde para o `defaults.conf` do pacote (medido no Plasma 6.8.4). E o `rsvg-convert` só abre imagem que está na pasta do SVG: de fora, ela some sem erro.
 - Escolher no Trocar usuário uma sessão aberta pela entrada automática abre uma segunda sessão, que trava: voltar é ativar a que existe (`novasce-voltar-a-sede`, o mesmo `ativar` da tranca).
 - Conta nova nasce com a senha que a pessoa digitou: senha vazia vencida (`passwd -d` e `chage -d 0`) não passa pela tela de login do Plasma.
 - O Chrome do Flatpak não abre `file:///usr/share`: página local vai para `~/.var/app/<app>/` (`system_files/usr/libexec/novasce/sala`). Em quiosque, `--password-store=basic`, senão a carteira do KDE abre por cima.
