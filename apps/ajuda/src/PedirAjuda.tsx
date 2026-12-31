@@ -9,7 +9,8 @@ export function vaiJunto(p: PreparoPedido): string {
   const partes = [
     p.maquina ? `o nome desta máquina (${p.maquina})` : "",
     p.versao ? `a versão (${p.versao})` : "",
-    p.conta ? `a conta em uso (${p.conta})` : "",
+    // Vem vazia quando a sessão não diz o nome: a conta vai do mesmo jeito, e a linha avisa.
+    p.conta === null ? "" : p.conta ? `a conta em uso (${p.conta})` : "a conta em uso",
   ].filter(Boolean);
   if (partes.length === 0) return "Vai junto: nada além do que está aqui.";
   const lista = partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;

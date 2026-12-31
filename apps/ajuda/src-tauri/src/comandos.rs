@@ -91,7 +91,7 @@ fn com_correio<T>(s: &Estado, f: impl FnOnce(&Correio) -> T) -> T {
         rota: &rota,
         fila: &Fila::da_pessoa(&s.caminhos),
         registro: &Registro::da_pessoa(&s.caminhos),
-        agora: sistema::agora_unix().max(0) as u64,
+        agora: &|| sistema::agora_unix().max(0) as u64,
     })
 }
 

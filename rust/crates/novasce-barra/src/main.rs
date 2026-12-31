@@ -307,7 +307,7 @@ mod servico {
             rota: &rota(ctx),
             fila: &Fila::da_pessoa(&ctx.c),
             registro: &Registro::da_pessoa(&ctx.c),
-            agora: agora_unix().max(0) as u64,
+            agora: &|| agora_unix().max(0) as u64,
         })
     }
 

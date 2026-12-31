@@ -48,6 +48,7 @@ describe("Pedir ajuda", () => {
 
   it("pela conta da máquina, diz também a conta, porque ela vai", () => {
     expect(vaiJunto({ ...PREPARO, conta: "exemplo" })).toBe("Vai junto: o nome desta máquina (Notebook de teste), a versão (2026.12.30.1) e a conta em uso (exemplo). Nada além disso.");
+    expect(vaiJunto({ ...PREPARO, conta: "" })).toBe("Vai junto: o nome desta máquina (Notebook de teste), a versão (2026.12.30.1) e a conta em uso. Nada além disso.");
     expect(vaiJunto({ ...PREPARO, maquina: null })).toBe("Vai junto: a versão (2026.12.30.1). Nada além disso.");
   });
 

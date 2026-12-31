@@ -53,6 +53,9 @@ impl Envio for Falso {
     fn enviar(&self, p: &Pedido) -> Result<Criado, ErroEnvio> {
         let rede = *self.0.rede.lock().unwrap();
         let sem = || Err(ErroEnvio::SemRede("caiu".into()));
+        if p.texto.starts_with("Quebra") {
+            return sem();
+        }
         match rede {
             Rede::Fora | Rede::CaiAntesDoPedido => return sem(),
             Rede::FechaAntes => panic!("fechou"),
@@ -147,7 +150,7 @@ impl Maquina {
             rota: &rota,
             fila: &self.fila(),
             registro: &self.registro(),
-            agora,
+            agora: &|| agora,
         })
     }
     fn manda(&self) -> Resultado {
@@ -427,4 +430,18 @@ fn pedido_guardado_pela_versao_anterior_tambem_sai() {
     std::fs::write(dir.join("print.png"), "PNG").unwrap();
     assert_eq!(m.barra(5000), 1);
     m.acabou_com_um_so();
+}
+
+#[test]
+fn pedido_que_o_servidor_nunca_aceita_nao_segura_os_outros() {
+    let m = Maquina::com(Rede::Fora);
+    let quebra = Pedido {
+        texto: "Quebra o servidor.".into(),
+        ..pedido()
+    };
+    m.com_correio(1000, Via::Pessoa, |c| c.enviar_ou_guardar(&quebra));
+    m.manda();
+    m.rede(Rede::Boa);
+    assert_eq!((m.barra(5000), m.novos()), (1, 1));
+    assert_eq!(m.fila().itens()[0].pedido.texto, "Quebra o servidor.");
 }

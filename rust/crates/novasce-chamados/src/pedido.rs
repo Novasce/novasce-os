@@ -251,7 +251,8 @@ pub struct Correio<'a> {
     pub rota: &'a Rota,
     pub fila: &'a Fila,
     pub registro: &'a Registro,
-    pub agora: u64,
+    /// Segundos desde 1970, lidos na hora de cada saída: a fila pode levar minutos.
+    pub agora: &'a dyn Fn() -> u64,
 }
 
 impl Correio<'_> {
@@ -357,7 +358,7 @@ impl Correio<'_> {
         };
         item.tentativa = Some(Tentativa {
             via: envio.via(),
-            em: self.agora,
+            em: (self.agora)(),
             conhecidos,
         });
         if self.fila.gravar(&item).is_err() {
@@ -365,8 +366,8 @@ impl Correio<'_> {
         }
         match envio.enviar(&item.pedido) {
             Ok(c) => Passo::Chegou(self.chegou(&item, c.ticket_id, c.numero, envio.via())),
-            Err(ErroEnvio::SemRede(_)) => Passo::SemRede,
-            Err(ErroEnvio::SemConfirmacao(_)) => Passo::Espera,
+            // A lista acabou de vir: o problema pode ser só deste pedido, e os outros seguem.
+            Err(ErroEnvio::SemRede(_) | ErroEnvio::SemConfirmacao(_)) => Passo::Espera,
             Err(ErroEnvio::Recusado { mensagem, .. }) => {
                 self.fila.descartar(&item, &mensagem);
                 Passo::Recusado(mensagem)
@@ -380,7 +381,9 @@ impl Correio<'_> {
         let Some(envio) = self.rota.por(t.via) else {
             return Some(Passo::Espera);
         };
-        let na_carencia = self.agora >= t.em && self.agora - t.em < CARENCIA_S;
+        let na_carencia = (self.agora)()
+            .checked_sub(t.em)
+            .is_some_and(|s| s < CARENCIA_S);
         let lista = match envio.respostas(None) {
             Ok(l) => l,
             Err(ErroEnvio::SemRede(_)) => return Some(Passo::SemRede),
