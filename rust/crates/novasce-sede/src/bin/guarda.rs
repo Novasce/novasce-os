@@ -23,6 +23,10 @@ fn main() {
         let mut guarda = Guarda::nova(SEGUIDAS);
         loop {
             std::thread::sleep(INTERVALO);
+            // A máquina deixou de ser a sede com a guarda no ar (novasce-helper trocar-papel).
+            if papel() != Papel::Sede {
+                return;
+            }
             let tela = listar()
                 .map(|l| o_que_a_tv_mostra(&l, &conta_sede))
                 .unwrap_or(Tela::Ocupada);

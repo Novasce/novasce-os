@@ -95,6 +95,10 @@ pub fn disco_cifrado_agora() -> bool {
         .unwrap_or(false)
 }
 
+/// O papel visto pelas sessões das contas (barra, tranca, guarda, Ajuda). Aqui só interessa se a
+/// máquina é a sede. O papel `autonoma` cai em `Desconhecido` de propósito: nada da sede liga
+/// nele, e a Ajuda (`apps/ajuda`) confere cada variante, então uma nova aqui pede a mudança lá.
+/// Quem precisa dos três papéis usa o `Papel` do contrato (`novasce_core::contrato`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Papel {
     Sede,
@@ -190,6 +194,8 @@ mod testes {
         assert_eq!(papel_de("sede\n"), Papel::Sede);
         assert_eq!(papel_de("notebook"), Papel::Notebook);
         assert_eq!(papel_de(""), Papel::Desconhecido);
+        // Na máquina que trabalha sozinha, a tranca, a guarda e o Voltar à Sede ficam parados.
+        assert_ne!(papel_de("autonoma\n"), Papel::Sede);
         assert_eq!(nome_para_arquivo("Notebook do Luan"), "notebook-do-luan");
         assert_eq!(
             nome_para_arquivo("Sede · São Cristóvão"),

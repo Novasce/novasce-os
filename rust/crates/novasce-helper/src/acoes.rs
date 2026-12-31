@@ -1,6 +1,7 @@
 //! O que o ajudante faz como root. Todo caminho passa pela `raiz` e todo comando
 //! pelo `Executor`. Os comandos recebem caminhos do sistema; os arquivos são
 //! gravados em `raiz` (em produção, `/`).
+use crate::troca;
 use novasce_core::contrato::Papel;
 use novasce_core::sistema::{ler_papel, CAMINHO_PAPEL};
 use std::fs;
@@ -71,6 +72,14 @@ pub enum ErroHelper {
     ContaExiste(String),
     #[error("Esta máquina não está no papel sede.")]
     NaoESede,
+    #[error("Esta máquina ainda não tem papel. Abra o Preparar esta máquina e escolha um.")]
+    SemPapel,
+    #[error("{0}")]
+    PapelDesconhecido(String),
+    #[error("Por aqui a máquina só vira autonoma ou volta ao papel de antes, com --voltar. Para escolher sede ou notebook, abra o Preparar esta máquina.")]
+    TrocaSoParaAutonoma,
+    #[error("Esta máquina não veio de outro papel, então não há para onde voltar. Para mudar, abra o Preparar esta máquina.")]
+    SemVolta,
     #[error("O comando {programa} falhou: {detalhe}")]
     Comando { programa: String, detalhe: String },
     #[error("Não deu para gravar {caminho}: {fonte}")]
@@ -153,7 +162,7 @@ impl Ambiente<'_> {
         self.raiz.join(absoluto.trim_start_matches('/'))
     }
 
-    fn rodar(&self, programa: &str, args: &[&str]) -> Result<String, ErroHelper> {
+    pub(crate) fn rodar(&self, programa: &str, args: &[&str]) -> Result<String, ErroHelper> {
         self.executor.rodar(programa, args)
     }
 
@@ -175,7 +184,12 @@ impl Ambiente<'_> {
             })
     }
 
-    fn gravar(&self, destino: &str, conteudo: &[u8], modo: u32) -> Result<(), ErroHelper> {
+    pub(crate) fn gravar(
+        &self,
+        destino: &str,
+        conteudo: &[u8],
+        modo: u32,
+    ) -> Result<(), ErroHelper> {
         let caminho = self.caminho(destino);
         let erro = |fonte| ErroHelper::Arquivo {
             caminho: destino.to_string(),
@@ -196,7 +210,7 @@ impl Ambiente<'_> {
         self.gravar(destino, &conteudo, modo)
     }
 
-    fn remover(&self, destino: &str) -> Result<(), ErroHelper> {
+    pub(crate) fn remover(&self, destino: &str) -> Result<(), ErroHelper> {
         match fs::remove_file(self.caminho(destino)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -209,30 +223,30 @@ impl Ambiente<'_> {
 }
 
 /// O nome da máquina sai do papel, não do assistente do Aurora (que gravou "eduardo" na
-/// sede em 26/10). O registro no Tenancy lê esse nome. Notebook leva o começo do
-/// machine-id, para dois notebooks nunca terem o mesmo nome.
+/// sede em 26/10). O registro no Tenancy lê esse nome. Fora da sede, que é uma só, ele leva o
+/// começo do machine-id, para duas máquinas nunca terem o mesmo nome.
 pub fn nome_para(papel: Papel, machine_id: &str) -> String {
-    match papel {
-        Papel::Sede => NOME_DA_SEDE.to_string(),
-        Papel::Notebook => {
-            let sufixo: String = machine_id
-                .trim()
-                .chars()
-                .filter(char::is_ascii_hexdigit)
-                .take(4)
-                .collect::<String>()
-                .to_ascii_lowercase();
-            if sufixo.len() == 4 {
-                format!("novasce-notebook-{sufixo}")
-            } else {
-                "novasce-notebook".to_string()
-            }
-        }
+    if papel == Papel::Sede {
+        return NOME_DA_SEDE.to_string();
+    }
+    let sufixo: String = machine_id
+        .trim()
+        .chars()
+        .filter(char::is_ascii_hexdigit)
+        .take(4)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if sufixo.len() == 4 {
+        format!("novasce-{}-{sufixo}", papel.como_texto())
+    } else {
+        format!("novasce-{}", papel.como_texto())
     }
 }
 
 /// Grava o papel e o nome da máquina. Na sede, cria o usuário `agentes` e tira a suspensão.
-/// No notebook, tira o que era só da sede (reinstalar um notebook que voltou).
+/// No notebook, tira o que era só da sede (reinstalar um notebook que voltou). Na máquina que
+/// trabalha sozinha, liga os agentes, tira o sono e a tranca e nenhuma conta entra sozinha.
+/// É o caminho do Preparar; a máquina já em uso troca pelo `trocar-papel`, que sabe voltar.
 pub fn definir_papel(amb: &Ambiente, papel: Papel) -> Result<(), ErroHelper> {
     amb.gravar(
         CAMINHO_PAPEL,
@@ -246,8 +260,11 @@ pub fn definir_papel(amb: &Ambiente, papel: Papel) -> Result<(), ErroHelper> {
             amb.copiar(FONTE_SYSUSERS, DESTINO_SYSUSERS, 0o644)?;
             amb.copiar(FONTE_TMPFILES, DESTINO_TMPFILES, 0o644)?;
             amb.copiar(FONTE_SONO, DESTINO_SONO, 0o644)?;
-            amb.rodar(SYSUSERS, &[DESTINO_SYSUSERS])?;
-            amb.rodar(TMPFILES, &["--create", DESTINO_TMPFILES])?;
+            criar_usuario_dos_agentes(amb)?;
+        }
+        Papel::Autonoma => {
+            troca::aplicar_autonoma(amb)?;
+            criar_usuario_dos_agentes(amb)?;
         }
         Papel::Notebook => {
             for destino in [
@@ -261,6 +278,16 @@ pub fn definir_papel(amb: &Ambiente, papel: Papel) -> Result<(), ErroHelper> {
             }
         }
     }
+    if papel != Papel::Autonoma {
+        troca::devolver_a_tranca(amb)?;
+    }
+    // Papel escolhido no Preparar é um começo novo: não há mais para onde voltar.
+    amb.remover(troca::GUARDADO)
+}
+
+pub(crate) fn criar_usuario_dos_agentes(amb: &Ambiente) -> Result<(), ErroHelper> {
+    amb.rodar(SYSUSERS, &[DESTINO_SYSUSERS])?;
+    amb.rodar(TMPFILES, &["--create", DESTINO_TMPFILES])?;
     Ok(())
 }
 
@@ -488,22 +515,22 @@ pub fn concluir(amb: &Ambiente) -> Result<(), ErroHelper> {
 }
 
 #[cfg(test)]
-mod testes {
+pub(crate) mod testes {
     use super::*;
     use std::cell::RefCell;
     use std::path::Path;
 
     /// Executor falso: anota cada comando (e, à parte, o que entrou pela entrada padrão) e
     /// simula o `getent` e o `useradd`.
-    struct Falso {
-        chamadas: RefCell<Vec<String>>,
+    pub(crate) struct Falso {
+        pub(crate) chamadas: RefCell<Vec<String>>,
         entradas: RefCell<Vec<(String, String)>>,
         usuarios: RefCell<Vec<String>>,
         recusa_a_senha: bool,
     }
 
     impl Falso {
-        fn com(usuarios: &[&str]) -> Self {
+        pub(crate) fn com(usuarios: &[&str]) -> Self {
             Self {
                 chamadas: RefCell::new(Vec::new()),
                 entradas: RefCell::new(Vec::new()),
@@ -511,7 +538,7 @@ mod testes {
                 recusa_a_senha: false,
             }
         }
-        fn chamou(&self, comando: &str) -> bool {
+        pub(crate) fn chamou(&self, comando: &str) -> bool {
             self.chamadas.borrow().iter().any(|c| c == comando)
         }
     }
@@ -567,7 +594,7 @@ mod testes {
         }
     }
 
-    fn raiz_com_a_imagem() -> tempfile::TempDir {
+    pub(crate) fn raiz_com_a_imagem() -> tempfile::TempDir {
         let raiz = tempfile::tempdir().unwrap();
         for fonte in [
             FONTE_SYSUSERS,
@@ -582,6 +609,7 @@ mod testes {
             FONTE_SEM_TERMINAL,
             FONTE_VOLTAR,
             FONTE_VOLTAR_NA_SEDE,
+            troca::FONTE_SEM_TRANCA,
         ] {
             let caminho = raiz.path().join(fonte.trim_start_matches('/'));
             fs::create_dir_all(caminho.parent().unwrap()).unwrap();
@@ -590,7 +618,7 @@ mod testes {
         raiz
     }
 
-    fn ler(raiz: &Path, absoluto: &str) -> String {
+    pub(crate) fn ler(raiz: &Path, absoluto: &str) -> String {
         fs::read_to_string(raiz.join(absoluto.trim_start_matches('/'))).unwrap()
     }
 
@@ -625,6 +653,10 @@ mod testes {
             "novasce-notebook-9f3a"
         );
         assert_eq!(nome_para(Papel::Notebook, ""), "novasce-notebook");
+        assert_eq!(
+            nome_para(Papel::Autonoma, "9f3a1c0d7e"),
+            "novasce-autonoma-9f3a"
+        );
     }
 
     #[test]

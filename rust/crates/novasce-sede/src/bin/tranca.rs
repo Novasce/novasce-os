@@ -14,7 +14,9 @@ fn main() {
         let ms = casa.sede.tranca_minutos * 60_000;
         std::thread::spawn(move || observar(ms, tx));
         for e in rx {
-            if e == Evento::Ocioso {
+            // O papel é lido de novo a cada vez: a máquina que deixou de ser a sede com esta
+            // sessão aberta não tranca mais, sem precisar sair da conta.
+            if e == Evento::Ocioso && papel() == Papel::Sede {
                 trancar();
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 if let Some(s) = listar()

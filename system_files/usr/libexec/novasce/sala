@@ -7,7 +7,9 @@
 set -uo pipefail
 
 [ "$(id -un)" = sede ] || exit 0
-[ "$(cat /etc/novasce/papel 2>/dev/null)" = sede ] || exit 0
+# Lido de novo a cada volta: se a máquina deixar de ser a sede com a Sala aberta, ela não reabre.
+na_sede() { [ "$(cat /etc/novasce/papel 2>/dev/null)" = sede ]; }
+na_sede || exit 0
 
 APP=com.google.Chrome
 PERFIL="$HOME/.var/app/$APP/sala"
@@ -37,7 +39,7 @@ fechar() {
 # No primeiro boot o Chrome ainda está sendo instalado (flatpak-preinstall).
 until flatpak info "$APP" >/dev/null 2>&1; do sleep 15; done
 
-while true; do
+while na_sede; do
   if /usr/bin/novasce-sinal sala-pronta; then
     abrir "$(/usr/bin/novasce-sinal url sala)"
     wait "$CHROME"
