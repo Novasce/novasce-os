@@ -79,10 +79,11 @@ Item {
     function pedido(texto) {
         if (!texto) return
         Comum.pediu = true
-        if (Comum.guardada) manda()
+        Qt.callLater(mandaGuardada) // na volta seguinte do laço: a resposta dada aqui dentro sai cedo demais, e o KDE a perde
     }
+    function mandaGuardada() { if (Comum.guardada && Comum.pediu) manda() }
     // Se o KDE não responder, a pessoa pode tentar de novo em vez de ficar presa em "Conferindo".
-    Timer { interval: 20000; running: Comum.conferindo; onTriggered: { Comum.conferindo = false; Comum.pediu = false; authenticator.stopAuthenticating(); authenticator.startAuthenticating() } }
+    Timer { interval: 20000; running: Comum.conferindo; onTriggered: { Comum.conferindo = false; Comum.pediu = false; Comum.guardada = false; authenticator.stopAuthenticating(); authenticator.startAuthenticating() } }
     Timer { id: esquece; interval: 6000; onTriggered: Comum.aviso = "" }
     // Sem ninguém por 10 segundos e sem nada digitado, o KDE para de esperar a senha, como na tela dele.
     Timer {

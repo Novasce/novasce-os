@@ -222,6 +222,7 @@ A frequência acorda quando a tela abre, e sem placa isso pesa no começo; depoi
 ## Armadilhas
 
 - A tela de entrar recusa o terceiro início em 30 segundos (`StartLimitBurst=2`): ensaio que reinicia o `plasmalogin` duas vezes seguidas vê uma tela preta que não é defeito.
+- Na tranca, a senha não se responde dentro do aviso da pergunta (`onPromptForSecretChanged`): sai cedo demais e o KDE a perde. Vai na volta seguinte do laço, com `Qt.callLater`.
 - Na tranca, o foco vai no `Loader`, não na tela que ele abriu: no item, o campo do KDE fica sem teclado.
 - O KWin leva um instante para mudar o tamanho de uma janela: ler `frameGeometry` logo depois de mandar devolve o tamanho velho.
 - O filtro de histórico do Plasma traz de fábrica o `@other`, que é todo programa sem nome conhecido, inclusive os da casa. A gaveta o tira da lista.

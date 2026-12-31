@@ -287,6 +287,37 @@ class Cara(unittest.TestCase):
         for f in pasta.glob("*.qml"):
             self.assertIsNone(re.search(r"loginctl|login1|DBus|XMLHttpRequest", f.read_text(encoding="utf-8")), f.name)
 
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_enter_antes_de_o_kde_pedir_a_senha(self):
+        """O KDE perde a resposta dada dentro do aviso da pergunta: ela vai na volta seguinte do laço, uma vez só."""
+        kde = """const fila = [], Qt = { callLater: f => fila.includes(f) || fila.push(f), quit: () => r.push("sai") };
+            const volta = () => fila.splice(0).forEach(f => f());
+            let avisando = false;
+            const authenticator = { startAuthenticating: () => r.push("começa"), stopAuthenticating: () => r.push("para"), respond: s => r.push((avisando ? "perdida " : "recebida ") + s) };
+            const pergunta = () => { avisando = true; pedido("Senha:"); pedido("Senha:"); avisando = false; volta() };
+            """
+        f = r"\n    (function %s\(.*?\n    \})\n"
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        tempo = r"Timer \{ interval: 20000; running: %s; onTriggered: (\{.*?\}) \}\n"
+        desenho = self.no_node("../shells/com.novasce.tranca/contents/lockscreen/Desenho.qml",
+            [f % "pedido", linha % "mandaGuardada", f % "manda", f % "envia", linha % "limpa", tempo % r"Comum\.conferindo"], kde + """
+            const Comum = { senha: "", pediu: false, guardada: false, conferindo: false, aberta: false }, campo = { get text() { return Comum.senha } }, tela = { limpa };
+            @0; @1; @2; @3; @4; const acabou = () => @5;
+            Comum.senha = "certa"; envia(); envia(); pergunta(); r.push(Comum.conferindo);
+            Comum.conferindo = false; pergunta(); Comum.senha = "outra"; envia();
+            Comum.conferindo = false; envia(); acabou(); r.push([Comum.conferindo, Comum.senha]); pergunta();
+            envia(); Comum.conferindo = false; envia(); limpa(); pergunta()""")
+        self.assertEqual(desenho, ["começa", "recebida certa", True, "recebida outra", "começa", "para", "começa", [False, "outra"], "recebida outra", "começa"])
+        reserva = self.no_node("../shells/com.novasce.tranca/contents/lockscreen/Reserva.qml",
+            [linha % "pedido", linha % "mandaGuardada", linha % "manda", r"onAccepted: (\{.*?\n                \})\n", r"function onFailed(\(tipo\) \{.*?\n        \})\n", tempo % r"reserva\.conferindo"], kde + """
+            let pediu = false, guardada = false, conferindo = false; const campo = { text: "" }, aviso = {};
+            @0; @1; @2;
+            const reserva = { manda, get pediu() { return pediu }, set pediu(v) { pediu = v }, get guardada() { return guardada }, set guardada(v) { guardada = v }, get conferindo() { return conferindo }, set conferindo(v) { conferindo = v } };
+            const enter = t => { const text = campo.text = t; @3 }, falhou = tipo => (function @4)(tipo), acabou = () => @5;
+            enter("certa"); enter("certa"); pergunta(); r.push(aviso.text); falhou(0); r.push(campo.text, conferindo); pergunta();
+            enter("outra"); acabou(); r.push([conferindo, campo.text]); enter(""); pergunta()""")
+        self.assertEqual(reserva, ["recebida certa", "Conferindo", "começa", "", False, "recebida outra", "para", "começa", [False, "outra"]])
+
     def test_o_fundo_da_entrada_so_importa_o_que_nao_falha(self):
         ui = SHARE / "plasma/wallpapers/com.novasce.entrada/contents/ui"
         main = (ui / "main.qml").read_text(encoding="utf-8")

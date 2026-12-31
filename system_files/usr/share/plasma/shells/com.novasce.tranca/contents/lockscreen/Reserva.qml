@@ -7,9 +7,11 @@ FocusScope {
     focus: true
     property bool pediu: false // o sistema está esperando a senha
     property bool guardada: false // Enter antes da pergunta: a senha vai assim que ela chegar
+    property bool conferindo: false
 
     function manda() { pediu = false; guardada = false; authenticator.respond(campo.text) }
-    function pedido(texto) { if (texto) { pediu = true; if (guardada) manda() } }
+    function pedido(texto) { if (texto) { pediu = true; Qt.callLater(mandaGuardada) } } // na volta seguinte do laço, como no Desenho.qml
+    function mandaGuardada() { if (guardada && pediu) manda() }
 
     Rectangle { anchors.fill: parent; color: "#ffffff" }
     Column {
@@ -29,7 +31,8 @@ FocusScope {
                 color: "#060808"
                 font.pixelSize: 18
                 onAccepted: {
-                    if (text === "") return
+                    if (text === "" || reserva.conferindo) return
+                    reserva.conferindo = true
                     aviso.text = "Conferindo"
                     if (reserva.pediu) reserva.manda(); else reserva.guardada = true
                 }
@@ -43,12 +46,19 @@ FocusScope {
         function onPromptChanged() { reserva.pedido(authenticator.prompt) }
         function onFailed(tipo) {
             if (tipo != 0) return
+            const tentou = reserva.conferindo
             reserva.pediu = false
-            campo.text = ""
-            aviso.text = "Essa senha não abriu. Tente de novo."
+            reserva.guardada = false
+            reserva.conferindo = false
+            if (tentou) {
+                campo.text = ""
+                aviso.text = "Essa senha não abriu. Tente de novo."
+            }
             authenticator.startAuthenticating()
         }
         function onSucceeded() { Qt.quit() }
     }
+    // Se o KDE não responder, a pessoa pode tentar de novo em vez de ficar presa em "Conferindo".
+    Timer { interval: 20000; running: reserva.conferindo; onTriggered: { reserva.conferindo = false; reserva.pediu = false; reserva.guardada = false; aviso.text = "Demorou demais. Aperte Enter de novo."; authenticator.stopAuthenticating(); authenticator.startAuthenticating() } }
     Timer { interval: 1000; repeat: true; running: true; triggeredOnStart: true; onTriggered: if (!reserva.pediu) authenticator.startAuthenticating() }
 }
