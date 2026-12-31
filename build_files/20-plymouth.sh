@@ -24,9 +24,13 @@ test -f "$NOVA/novasce-cara-nova.plymouth"
 test -f "$NOVA/novasce-cara-nova.script"
 sed 's/fill="currentColor"/fill="#00666C"/' /ctx/marca/catavento.svg |
   rsvg-convert -h 368 --keep-aspect-ratio -o "$NOVA/catavento.png"
-for peca in trilho linha ponto nome pedido; do
+for peca in trilho linha ponto branco ligando versao desligando reiniciando titulo campo caps errada errada-caps; do
   rsvg-convert "/ctx/marca/plymouth-cara-nova/$peca.svg" -o "$NOVA/$peca.png"
 done
+
+# Quem avisa a tela de ligar que esta é a primeira vez de uma versão nova. Com a tela de hoje, ele não faz nada.
+chmod 0755 /usr/libexec/novasce/ligar-versao /usr/libexec/novasce/ligar-pronta
+systemctl enable novasce-ligar-versao.service
 
 # Nada de animação de giro nos temas.
 shopt -s nullglob

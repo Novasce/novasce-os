@@ -12,6 +12,7 @@ WallpaperItem {
     // O KDE desfoca o fundo quando a pessoa começa a entrar. O cartão fica por cima disso, para o celular ler.
     Image {
         parent: raiz.Window.contentItem ?? raiz
+        z: 3
         anchors.fill: parent
         source: raiz.configuration.cartao || ""
         fillMode: Image.PreserveAspectCrop

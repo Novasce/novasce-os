@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Fim da tela de ligar da cara nova: enche a linha e deixa a última imagem na tela até a de entrar abrir, sem texto preto
+# no meio. Com a tela de ligar de hoje, não faz nada. Se falhar, o `plymouth quit` de sempre roda logo depois.
+set -euo pipefail
+
+grep -qx 'Theme=novasce-cara-nova' "${NOVASCE_PLYMOUTHD_CONF:-/etc/plymouth/plymouthd.conf}" || exit 0
+plymouth update --status=novasce:pronta
+sleep 0.06 # três quadros, para a linha cheia chegar à tela
+plymouth quit --retain-splash

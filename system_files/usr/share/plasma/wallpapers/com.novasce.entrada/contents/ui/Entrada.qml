@@ -6,19 +6,31 @@ Item {
     id: entrada
     readonly property real alturaDaLinha: .583 // a mesma do novasce-cara-nova.script
 
-    Casa.Fita { id: fita; anchors.fill: parent; centro: entrada.alturaDaLinha; abertura: 0; opacity: 0 }
-    Rectangle {
-        id: linha
-        height: 2
-        width: Math.round(entrada.width * .125)
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(entrada.height * entrada.alturaDaLinha)
-        color: "#00666c"
+    // Quando a caixa da senha aparece, o KDE desfoca o fundo e muda as cores dele. O desenho fica por cima desse filtro,
+    // e no lugar dele se recolhe: clareia, para o nome e o campo lerem bem.
+    readonly property bool entrando: Window.window?.blur === true
+
+    Item {
+        parent: entrada.Window.contentItem ?? entrada
+        anchors.fill: parent
+        z: 1
+        opacity: entrada.entrando ? .3 : 1
+        Behavior on opacity { NumberAnimation { duration: 800; easing.type: Easing.InOutQuad } }
+
+        Casa.Fita { id: fita; anchors.fill: parent; centro: entrada.alturaDaLinha; abertura: 0; opacity: 0 }
+        Rectangle {
+            id: linha
+            height: 2
+            width: Math.round(entrada.width * .125)
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.round(entrada.height * entrada.alturaDaLinha)
+            color: "#00666c"
+        }
     }
 
-    // Por cima do desfoque que o KDE põe no fundo: a hora fica sempre nítida.
     Casa.Relogio {
         id: relogio
+        z: 2
         parent: entrada.Window.contentItem ?? entrada
         anchors.horizontalCenter: parent.horizontalCenter
         corpo: Math.min(entrada.height * .14, entrada.width * .2)
