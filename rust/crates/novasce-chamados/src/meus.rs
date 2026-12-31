@@ -6,6 +6,9 @@ use novasce_casa::chamado::MeuChamado;
 use novasce_casa::nucleo::TipoResposta;
 use serde::Serialize;
 
+/// Os estados do chamado na API: BACKLOG, FAZENDO, REVIEW e FEITO.
+const FEITO: &str = "FEITO";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Estado {
@@ -80,7 +83,7 @@ fn que_chegou(ticket_id: &str, c: Option<&MeuChamado>, e: Option<&Enviado>) -> M
     let retorno = e.and_then(|e| e.retorno.as_ref());
     let vista =
         |quando: &str| retorno.is_some_and(|r| r.ate.as_deref().is_some_and(|ate| quando <= ate));
-    let fechado_la = c.is_some_and(|c| c.status == "DONE");
+    let fechado_la = c.is_some_and(|c| c.status == FEITO);
     // Andamento não pede nada: quem manda no estado é a última solução ou pergunta.
     let ultima = replies
         .iter()
@@ -269,9 +272,15 @@ mod testes {
             Estado::Resolvido
         );
         assert_eq!(
-            ver(chamado("DONE", &[("SOLUCAO", UM)]), None).estado,
+            ver(chamado("FEITO", &[("SOLUCAO", UM)]), None).estado,
             Estado::Resolvido
         );
+        // Fechado pela casa: a tela não pergunta mais "Isso resolveu?".
+        assert!(!ver(chamado("FEITO", &[("SOLUCAO", UM)]), None).perguntar);
+        for aberto in ["BACKLOG", "FAZENDO", "REVIEW"] {
+            let m = ver(chamado(aberto, &[("SOLUCAO", UM)]), None);
+            assert_eq!((m.estado, m.perguntar), (Estado::Respondido, true));
+        }
     }
 
     #[test]
