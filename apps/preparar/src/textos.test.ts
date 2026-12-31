@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { textoDaPlaca } from "./passos/PassoPapel";
+import { aoReiniciar } from "./passos/PassoPronto";
 import { lerRegistro } from "./passos/PassoRegistro";
 
 describe("textos das telas", () => {
@@ -31,31 +34,35 @@ describe("textos das telas", () => {
     expect(textoDaPlaca(null)).toEqual({ texto: "Procurando a placa de vídeo.", tom: "neutro" });
   });
 
-  it("o registro esperando mostra o código e a validade", () => {
-    expect(lerRegistro({ tipo: "esperando", codigo: "R7M2PX" })).toMatchObject({
-      codigo: "R7M 2PX",
-      linha: "Esperando aprovação: o código vale 10 minutos",
-      tom: "alerta",
-    });
+  it("o código na tela diz que continua sozinho, e o trocado diz que o de antes venceu", () => {
+    expect(lerRegistro({ tipo: "esperando", codigo: "R7M2PX", trocou: false })).toMatchObject({ codigo: "R7M 2PX", linha: "Esperando a aprovação. Continua sozinho." });
+    expect(lerRegistro({ tipo: "parado", trocou: true }).linha).toBe("O código venceu. Pedindo outro.");
+    expect(lerRegistro({ tipo: "esperando", codigo: "K4T9WB", trocou: true }).linha).toContain("O código de antes venceu, e este é o novo.");
+    expect(lerRegistro({ tipo: "aprovado" }).linha).toBe("Aprovada.");
   });
 
-  it("sem o módulo os oferece Registrar depois", () => {
+  it("recusado e vencido sem ninguém dizem o que houve e deixam pedir outro", () => {
+    expect(lerRegistro({ tipo: "negado" })).toMatchObject({ linha: "Quem administra recusou este código. Peça outro para tentar de novo.", acoes: ["outro-codigo"] });
+    expect(lerRegistro({ tipo: "expirado" }).acoes).toEqual(["outro-codigo"]);
+  });
+
+  it("sem internet ou sem o Tenancy, há sempre uma saída", () => {
+    expect(lerRegistro({ tipo: "sem-internet" }).acoes).toEqual(["tentar", "rede"]);
+    expect(lerRegistro({ tipo: "erro", mensagem: "x" }).acoes).toContain("rede");
     expect(lerRegistro({ tipo: "sem-modulo" }).acoes).toEqual(["depois", "tentar"]);
   });
 
-  it("recusado (403) e vencido ou já usado (410) dizem o que houve e oferecem outro código", () => {
-    expect(lerRegistro({ tipo: "negado" })).toMatchObject({
-      linha: "O Tenancy recusou este código. Gere outro e peça a aprovação de novo.",
-      acoes: ["outro-codigo"],
-    });
-    expect(lerRegistro({ tipo: "expirado" })).toMatchObject({
-      linha: "O código venceu ou já foi usado. Gere outro código.",
-      acoes: ["outro-codigo"],
-    });
+  it("a que trabalha sozinha explica o monitor e o que fazer se ela sumir", () => {
+    const linhas = aoReiniciar("autonoma", "novasce-autonoma-3f2a").join(" ");
+    expect(linhas).toContain("o monitor pode sair");
+    expect(linhas).toContain("Ela se chama novasce-autonoma-3f2a. Se ela sumir");
+    expect(aoReiniciar("sede", "x").join(" ")).toContain("Sala");
   });
 
-  it("nenhum texto de tela tem travessão", () => {
-    const leituras = (["parado", "aprovado", "negado", "expirado", "sem-modulo", "depois"] as const).map((tipo) => lerRegistro({ tipo }));
-    for (const leitura of leituras) expect(leitura.linha).not.toContain("\u2014");
+  it("nenhum texto de tela tem travessão nem ponto do meio", () => {
+    const pasta = join(import.meta.dirname, ".");
+    const arquivos = (readdirSync(pasta, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.includes(".test."));
+    expect(arquivos.length).toBeGreaterThan(8);
+    for (const f of arquivos) expect(readFileSync(join(pasta, f), "utf8"), f).not.toMatch(/[\u2014\u00b7]/);
   });
 });

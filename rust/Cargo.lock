@@ -1783,6 +1783,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "novasce-preparo"
+version = "0.1.0"
+dependencies = [
+ "novasce-casa",
+ "novasce-core",
+ "novasce-helper",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "novasce-sede"
 version = "0.1.0"
 dependencies = [

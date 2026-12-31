@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Botao, Campo, Titulo } from "@novasce/ui";
-import { api, type MembroDoTime } from "../api";
-import type { Acao, Papel } from "../estado";
+import { api, frase, type MembroDoTime } from "../api";
+import type { Acao, Papel, Pessoa } from "../estado";
 
-type Props = { papel: Papel; registrado: boolean; contas: string[]; despachar: (acao: Acao) => void };
+type Props = {
+  papel: Papel;
+  registrado: boolean;
+  /** Quem estava escolhido quando a máquina parou no meio da conta: só falta a senha. */
+  pessoaDeAntes: Pessoa | null;
+  contas: string[];
+  despachar: (acao: Acao) => void;
+};
 
 export const SENHA_MINIMA = 8;
 
@@ -16,8 +23,10 @@ export function lerSenha(senha: string, repetida: string): { pronta: boolean; av
   };
 }
 
-export function PassoDono({ papel, registrado, contas, despachar }: Props) {
-  const [time, setTime] = useState<MembroDoTime[] | null>(registrado ? null : []);
+export function PassoDono({ papel, registrado, pessoaDeAntes, contas, despachar }: Props) {
+  // Com a pessoa já escolhida, a lista não se busca: ela pede a senha de administrador e não muda nada.
+  const buscar = registrado && pessoaDeAntes === null;
+  const [time, setTime] = useState<MembroDoTime[] | null>(null);
   const [avisoDoTime, setAvisoDoTime] = useState("");
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [nome, setNome] = useState("");
@@ -28,74 +37,97 @@ export function PassoDono({ papel, registrado, contas, despachar }: Props) {
   const [erro, setErro] = useState("");
 
   useEffect(() => {
-    if (!registrado) return;
+    if (!buscar) return;
     api
       .listarTime()
       .then(setTime)
       .catch((e) => {
-        setAvisoDoTime(String(e));
+        setAvisoDoTime(frase(e));
         setTime([]);
       });
-  }, [registrado]);
+  }, [buscar]);
 
-  const carregando = registrado && time === null;
-  const lista = time ?? [];
-  const pelaLista = registrado && lista.length > 0;
-  const pessoa = pelaLista ? (lista.find((p) => p.id === escolhido) ?? null) : null;
+  const carregando = buscar && time === null;
+  const lista = (buscar && time) || [];
+  const pelaLista = lista.length > 0;
+  const deUmaPessoa = papel === "notebook";
+  const daLista = lista.find((p) => p.id === escolhido);
+  const digitada: Pessoa | null = nome.trim() !== "" && email.includes("@") ? { id: null, nome: nome.trim(), email: email.trim() } : null;
+  // Só a máquina de uma pessoa tem dono no Tenancy.
+  const pessoa: Pessoa | null =
+    pessoaDeAntes ??
+    (pelaLista ? (daLista ? { id: deUmaPessoa ? daLista.id : null, nome: daLista.name, email: daLista.email } : null) : carregando ? null : digitada);
   const leituraDaSenha = lerSenha(senha, repetida);
-  const pessoaPronta = carregando ? false : pelaLista ? pessoa !== null : nome.trim() !== "" && email.includes("@");
-  const pronto = pessoaPronta && leituraDaSenha.pronta;
+  const pronto = pessoa !== null && leituraDaSenha.pronta;
+  // Na máquina de uma pessoa, a conta é a resposta. Se ela já existe, dá para seguir sem criar outra.
+  const podeConcluir = !deUmaPessoa || contas.length > 0;
 
-  async function criar() {
-    const alvo = pessoa
-      ? { nome: pessoa.name, email: pessoa.email, dono: papel === "notebook" ? pessoa.id : null }
-      : { nome: nome.trim(), email: email.trim(), dono: null };
+  function limpar() {
+    setEscolhido(null);
+    setNome("");
+    setEmail("");
+    setSenha("");
+    setRepetida("");
+  }
+
+  async function fazer(acao: () => Promise<void>) {
     setOcupado(true);
     setErro("");
     try {
-      const login = await api.criarConta(alvo.nome, alvo.email, senha, alvo.dono);
-      setEscolhido(null);
-      setNome("");
-      setEmail("");
-      setSenha("");
-      setRepetida("");
+      await acao();
+    } catch (e) {
+      setErro(frase(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const criar = (e: FormEvent) => {
+    e.preventDefault();
+    if (!pessoa || !pronto || ocupado) return;
+    void fazer(async () => {
+      const login = await api.criarConta(pessoa, senha);
+      limpar();
       despachar({ tipo: "conta-criada", login });
-    } catch (e) {
-      setErro(String(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
+    });
+  };
 
-  async function concluirSede() {
-    setOcupado(true);
-    setErro("");
-    try {
-      await api.prepararSede();
+  const concluir = () =>
+    fazer(async () => {
+      if (papel === "sede") await api.prepararSede();
       despachar({ tipo: "concluir" });
-    } catch (e) {
-      setErro(String(e));
-    } finally {
-      setOcupado(false);
-    }
-  }
+    });
 
-  const titulo = papel === "sede" ? "Contas pessoais da sede" : "De quem é este notebook?";
-  const explicacao = pelaLista
-    ? "Escolha a pessoa na lista do time do Tenancy e peça para ela digitar a senha dela. A conta nasce com o nome dela e já entra com essa senha."
-    : "Digite o nome e o e-mail da Novasce da pessoa e peça para ela digitar a senha dela. A conta já entra com essa senha.";
+  const outraPessoa = () =>
+    fazer(async () => {
+      await api.trocarPessoa();
+      limpar();
+      despachar({ tipo: "outra-pessoa" });
+    });
+
+  const peca = deUmaPessoa ? "" : "Se mais alguém entra nesta máquina, crie a conta agora. Se não, conclua. ";
+  const explicacao = pessoaDeAntes
+    ? "A máquina parou antes de terminar a conta. Falta a pessoa digitar a senha dela."
+    : pelaLista
+      ? "Escolha a pessoa e peça para ela digitar a senha dela. A conta já entra com essa senha."
+      : "Digite o nome e o e-mail da pessoa e peça para ela digitar a senha dela. A conta já entra com essa senha.";
 
   return (
-    <section className="passo">
-      <Titulo tamanho="grande">{titulo}</Titulo>
-      <p className="texto">{explicacao}</p>
+    <form className="passo" onSubmit={criar}>
+      {deUmaPessoa ? <Titulo tamanho="grande" palavra="quem">De quem ela é?</Titulo> : <Titulo tamanho="grande">Contas pessoais</Titulo>}
+      <p className="texto">{peca}{explicacao}</p>
       {avisoDoTime && (
         <p className="linha-estado linha-estado--alerta">
           <span className="ponto" aria-hidden="true" />
           {avisoDoTime}
         </p>
       )}
-      {carregando ? (
+      {pessoaDeAntes ? (
+        <div className="pessoa">
+          <b>{pessoaDeAntes.nome}</b>
+          <span>{pessoaDeAntes.email}</span>
+        </div>
+      ) : carregando ? (
         <p className="texto texto--apagado">Buscando a lista do time.</p>
       ) : pelaLista ? (
         <div className="time" role="radiogroup" aria-label="Pessoa do time">
@@ -139,22 +171,27 @@ export function PassoDono({ papel, registrado, contas, despachar }: Props) {
           erro={leituraDaSenha.aviso !== ""}
         />
       </div>
-      {papel === "sede" && (
+      {podeConcluir && (
         <p className="texto texto--apagado">
-          {contas.length === 0 ? "Nenhuma conta pessoal criada ainda." : `Contas criadas: ${contas.join(", ")}.`}
+          {contas.length === 0 ? "Nenhuma conta pessoal nesta máquina ainda." : `Contas nesta máquina: ${contas.join(", ")}.`}
         </p>
       )}
       <p className="aviso-erro" role="alert">{erro}</p>
       <div className="acoes">
-        <Botao variante="primario" disabled={!pronto || ocupado} onClick={() => void criar()}>
+        <Botao type="submit" variante="primario" disabled={!pronto || ocupado}>
           Criar a conta
         </Botao>
-        {papel === "sede" && (
-          <Botao disabled={ocupado} onClick={() => void concluirSede()}>
-            Concluir a sede
+        {podeConcluir && (
+          <Botao disabled={ocupado} onClick={() => void concluir()}>
+            {deUmaPessoa ? "Seguir sem criar outra" : "Concluir"}
+          </Botao>
+        )}
+        {pessoaDeAntes && (
+          <Botao disabled={ocupado} onClick={() => void outraPessoa()}>
+            É outra pessoa
           </Botao>
         )}
       </div>
-    </section>
+    </form>
   );
 }

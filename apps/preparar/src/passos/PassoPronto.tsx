@@ -1,26 +1,54 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Botao, Titulo } from "@novasce/ui";
-import { api } from "../api";
+import { api, frase } from "../api";
 import type { Papel } from "../estado";
 
-export function PassoPronto({ papel, registrado }: { papel: Papel; registrado: boolean }) {
+/** O que acontece ao reiniciar, em cada papel. */
+export function aoReiniciar(papel: Papel, nome: string): string[] {
+  switch (papel) {
+    case "notebook":
+      return ["Ao reiniciar, ela para na tela de entrar.", "A pessoa entra com a conta e a senha dela."];
+    case "sede":
+      return ["Ao reiniciar, ela liga direto na Sala, em tela cheia, sem ninguém entrar.", "Se ela pedir a senha do disco, digite."];
+    case "autonoma":
+      return [
+        "Ao reiniciar, ela fica ligada sozinha, sem ninguém entrar.",
+        "Reinicie com o monitor e o teclado ligados. Se ela pedir a senha do disco, digite.",
+        "Quando a tela de entrar aparecer, o monitor pode sair.",
+        `Ela se chama ${nome}. Se ela sumir de Máquinas, no Tenancy, veja a tomada e a rede.`,
+        "Se não for isso, ligue o monitor de novo: ela pode estar parada na senha do disco.",
+      ];
+  }
+}
+
+export function PassoPronto({ papel, registrado, nome }: { papel: Papel; registrado: boolean; nome: string }) {
   const [erro, setErro] = useState("");
+  const [marcada, setMarcada] = useState(false);
   const marcou = useRef(false);
+
+  // Sem esta marca, o Preparar abriria de novo no próximo login: só reinicia depois dela.
+  const marcar = useCallback(() => {
+    setErro("");
+    api
+      .concluir()
+      .then(() => setMarcada(true))
+      .catch((e) => setErro(frase(e)));
+  }, []);
 
   useEffect(() => {
     if (marcou.current) return;
     marcou.current = true;
-    api.concluir().catch((e) => setErro(String(e)));
-  }, []);
+    marcar();
+  }, [marcar]);
 
   return (
     <section className="passo">
-      <Titulo tamanho="grande">Máquina pronta</Titulo>
-      <p className="texto">
-        {papel === "sede"
-          ? "Reinicie. A sede entra sozinha na conta Sede e abre a Sala em tela cheia."
-          : "Reinicie para a pessoa entrar, com a senha que ela digitou."}
-      </p>
+      <Titulo tamanho="grande">Tudo pronto</Titulo>
+      <ul className="linhas">
+        {aoReiniciar(papel, nome).map((linha) => (
+          <li key={linha}>{linha}</li>
+        ))}
+      </ul>
       {!registrado && (
         <p className="texto texto--apagado">
           O registro no Tenancy ficou para depois. Quando o módulo estiver no ar, registre pelo terminal com sudo
@@ -29,9 +57,13 @@ export function PassoPronto({ papel, registrado }: { papel: Papel; registrado: b
       )}
       <p className="aviso-erro" role="alert">{erro}</p>
       <div className="acoes">
-        <Botao variante="primario" onClick={() => api.reiniciar().catch((e) => setErro(String(e)))}>
-          Reiniciar agora
-        </Botao>
+        {erro && !marcada ? (
+          <Botao variante="primario" onClick={marcar}>Tentar de novo</Botao>
+        ) : (
+          <Botao variante="primario" disabled={!marcada} onClick={() => api.reiniciar().catch((e) => setErro(frase(e)))}>
+            Reiniciar agora
+          </Botao>
+        )}
         <Botao onClick={() => void api.fechar()}>Depois</Botao>
       </div>
     </section>
