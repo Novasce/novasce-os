@@ -55,7 +55,7 @@ const falhar = (...quais: string[]) => {
 const demora = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 const mudar = (m: Partial<EstadoTela>) => { atual = { ...atual, ...m }; };
 
-/** `?falha=rede`: a internet falta quando a tentativa falha e volta 4 segundos depois (`&volta=` muda, em ms). */
+/** `?falha=rede`: a internet falta quando a tentativa falha e volta 2 segundos depois (`&volta=` muda, em ms). */
 const TEM: Internet = { tem: true, porque: null, desde: null, desdeQueLigou: false };
 let agora: Internet = TEM;
 const ouvintes = new Set<(i: Internet | null) => void>();
@@ -65,7 +65,7 @@ export const aoMudarInternet = (f: (i: Internet | null) => void) => { ouvintes.a
 const cair = () => {
   if (!agora.tem) return;
   internetFica({ tem: false, porque: "wifi-mudo", desde: Math.floor(Date.now() / 1000), desdeQueLigou: false });
-  setTimeout(() => { falha = null; internetFica(TEM); }, Number(params.get("volta") ?? 4000));
+  setTimeout(() => { falha = null; internetFica(TEM); }, Number(params.get("volta") ?? 2000));
 };
 
 export const nada = async () => undefined;

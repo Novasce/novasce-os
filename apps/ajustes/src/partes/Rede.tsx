@@ -103,7 +103,7 @@ function ListaDeRedes({ r, redes, fazendo, digitando, escolher, entrar, desistir
   if (r.wifi === "travado") return <Aviso texto="O Wi-Fi está desligado por uma tecla ou chave do computador. Ligue por ela." />;
   if (r.wifi === "desligado")
     return (
-      <Aviso texto="O Wi-Fi está desligado.">
+      <Aviso texto="Com o Wi-Fi ligado, as redes por perto aparecem aqui.">
         <Botao variante="primario" onClick={() => void pedido.fazer("ligar", async () => { await ponte.redeLigarWifi(); })}>Ligar o Wi-Fi</Botao>
       </Aviso>
     );

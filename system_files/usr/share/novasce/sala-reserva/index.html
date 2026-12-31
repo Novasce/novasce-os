@@ -33,7 +33,7 @@
   const desde = new URLSearchParams(location.search).get("sem-internet");
   if (desde !== null) {
     titulo.textContent = "Sem internet";
-    texto.textContent = (desde ? "Desde " + desde + ". " : "") + "A Sala abre sozinha quando a internet voltar. Ninguém precisa fazer nada.";
+    texto.textContent = (desde ? "Desde " + (desde.includes("/") ? "" : Number(desde.slice(0, 2)) < 2 ? "a " : "as ") + desde + ". " : "") + "A Sala abre sozinha quando a internet voltar. Ninguém precisa fazer nada.";
     pe.textContent = "O computador da sede continua ligado, e nada do que está nele se perdeu.";
   }
 </script>

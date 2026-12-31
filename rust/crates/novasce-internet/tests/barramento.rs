@@ -233,3 +233,17 @@ fn sem_o_networkmanager_ninguem_sabe_e_quando_ele_chega_avisa() {
     let _nm = Nm::em(&b, BOA);
     assert!(sabido(&rx).tem);
 }
+
+#[test]
+fn rede_que_pisca_sem_parar_nao_trava_ninguem() {
+    let b = Barramento::novo();
+    let nm = Nm::em(&b, BOA);
+    let _servico = b.servico();
+    let rx = b.ouvinte();
+    assert!(sabido(&rx).tem);
+    for n in 0..1000 {
+        nm.fica(if n % 2 == 0 { MUDA } else { BOA });
+    }
+    nm.fica(DESLIGADA);
+    while sabido(&rx).porque != Some(Porque::WifiDesligado) {}
+}

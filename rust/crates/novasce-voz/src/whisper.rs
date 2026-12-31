@@ -23,7 +23,9 @@ impl ErroVoz {
             ErroVoz::SemMicrofone => {
                 "Nenhum microfone, e nada foi escrito. Ligue um, ou veja o Som nos Ajustes."
             }
-            ErroVoz::NadaOuvido => "Não deu para ouvir, e nada foi escrito. Fale mais perto do microfone.",
+            ErroVoz::NadaOuvido => {
+                "Não deu para ouvir, e nada foi escrito. Fale mais perto do microfone."
+            }
             ErroVoz::SemRecurso => {
                 "A voz não funciona neste computador, e nada foi escrito. Digite, ou peça ajuda."
             }

@@ -1,6 +1,7 @@
 //! Quem pergunta: a barra, a nuvem e as janelas. Nada aqui usa a rede, só o barramento da máquina.
 use crate::servico::{ler_propriedade, PROPRIEDADES};
 use crate::{Estado, CAMINHO, NOME};
+use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use zbus::blocking::{Connection, MessageIterator};
 
@@ -33,11 +34,7 @@ pub fn ouvir_em(con: &Connection, f: &mut impl FnMut(Option<Estado>)) -> zbus::R
     let sinais = sinais_de(con, NOME, CAMINHO)?;
     let mut ultimo = ler_em(con);
     f(ultimo.clone());
-    for m in sinais {
-        // As respostas às nossas perguntas também passam por aqui: só sinal conta.
-        if m?.message_type() != zbus::message::Type::Signal {
-            continue;
-        }
+    while esperar(&sinais) {
         let e = ler_em(con);
         if e != ultimo {
             f(e.clone());
@@ -47,12 +44,17 @@ pub fn ouvir_em(con: &Connection, f: &mut impl FnMut(Option<Estado>)) -> zbus::R
     Ok(())
 }
 
-/// Os sinais de um serviço, mais o de ele aparecer ou sumir do barramento.
-pub(crate) fn sinais_de(
-    con: &Connection,
-    nome: &str,
-    caminho: &str,
-) -> zbus::Result<MessageIterator> {
+/// Espera um sinal. Vários de uma vez valem por um: quem chama lê o estado de agora. `false`: a
+/// conexão caiu.
+pub(crate) fn esperar(sinais: &Receiver<()>) -> bool {
+    let veio = sinais.recv().is_ok();
+    while sinais.try_recv().is_ok() {}
+    veio
+}
+
+/// Os sinais de um serviço, mais o de ele aparecer ou sumir do barramento. Um fio só para recebê-los:
+/// perguntar no mesmo fio que recebe trava os dois quando a rede pisca muito e a fila enche.
+pub(crate) fn sinais_de(con: &Connection, nome: &str, caminho: &str) -> zbus::Result<Receiver<()>> {
     let dono = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender("org.freedesktop.DBus")?
@@ -69,7 +71,18 @@ pub(crate) fn sinais_de(
         .member("PropertiesChanged")?
         .build();
     zbus::blocking::fdo::DBusProxy::new(con)?.add_match_rule(mudou)?;
-    Ok(MessageIterator::from(con))
+    let mensagens = MessageIterator::from(con);
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        for m in mensagens {
+            let Ok(m) = m else { break };
+            // As respostas às nossas perguntas também passam por aqui: só sinal conta.
+            if m.message_type() == zbus::message::Type::Signal && tx.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(rx)
 }
 
 /// Algo falhou por causa da rede: pede ao sistema que confira agora, em vez de esperar a vez dele

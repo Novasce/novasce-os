@@ -1,5 +1,5 @@
 //! O serviço da máquina: ouve o NetworkManager, guarda a hora da queda e conta a quem perguntar.
-use crate::cliente::sinais_de;
+use crate::cliente::{esperar, sinais_de};
 use crate::{porque, seguinte, Estado, Leitura, CAMINHO, NOME};
 use std::collections::HashMap;
 use std::path::Path;
@@ -124,10 +124,7 @@ pub fn servir(con: &Connection, arquivo: &Path, ligou: i64) -> zbus::Result<()> 
         // Se caiu enquanto o serviço estava parado, a hora não se sabe.
         anotar(l, None)?;
     }
-    for m in sinais {
-        if m?.message_type() != zbus::message::Type::Signal {
-            continue;
-        }
+    while esperar(&sinais) {
         if let Some(l) = ler_do_sistema(con) {
             anotar(l, Some(agora()))?;
         }
