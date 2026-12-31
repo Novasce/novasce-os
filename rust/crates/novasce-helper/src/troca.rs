@@ -365,7 +365,7 @@ pub fn planejar_volta(amb: &Ambiente) -> Result<Plano, ErroHelper> {
         linhas.push(
             match guardado.de {
                 Papel::Sede => {
-                    "Depois de reiniciar, vale o papel Sede de novo: a Sala, a guarda da TV e a tranca."
+                    "Depois de reiniciar, vale o papel Sede de novo. A Sala, a guarda da TV e a tranca voltam se estavam ligadas antes da troca."
                 }
                 _ => "A máquina volta a dormir e a trancar sozinha, e os agentes param.",
             }
@@ -736,7 +736,13 @@ mod testes {
             assert_eq!(texto_de(m.pasta(), CONFIG_DO_LOGIN), do_pacote);
             assert!(existe(m.pasta(), DESTINO_SYSUSERS));
 
-            assert_eq!(m.voltar().para, Papel::Sede);
+            // O que alguém desligou à mão segue desligado, então a frase não promete que volta.
+            let volta = m.voltar();
+            assert_eq!(volta.para, Papel::Sede);
+            assert!(volta
+                .linhas
+                .iter()
+                .any(|l| l.contains("voltam se estavam ligadas antes da troca")));
             assert_eq!(retrato(m.pasta()), antes);
             assert!(m.voltar().nada_a_mudar());
         }
