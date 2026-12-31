@@ -440,12 +440,12 @@ Para uma máquina que roda os agentes e não mostra a Sala. Na conta de administ
 sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma
 sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma --fazer
 cat /etc/novasce/papel
-sudo grep -ril autologin /etc/plasmalogin.conf /etc/plasmalogin.conf.d
+sudo grep -rnE '^ *User *=.' /etc/plasmalogin.conf /etc/plasmalogin.conf.d
 systemctl is-active novasce-sede-guarda.service
 systemctl reboot -i
 ```
 
-**Esperado:** a lista do que muda, e "Nada mudou ainda." no primeiro comando; `autonoma`; o `grep` sem nenhum arquivo (só o aviso de que `/etc/plasmalogin.conf` não existe); a guarda `inactive`. Rodar o `--fazer` de novo diz "Nada a mudar."
+**Esperado:** a lista do que muda, e "Nada mudou ainda." no primeiro comando; `autonoma`; o `grep` sem nenhuma linha (o `[Autologin]` vazio que vem no `/etc/plasmalogin.conf` fica, e não faz ninguém entrar); a guarda `inactive`. Rodar o `--fazer` de novo diz "Nada a mudar."
 
 Depois de reiniciar, **sem entrar em conta nenhuma [só na máquina]:**
 

@@ -168,6 +168,18 @@ fn separar_entrada_automatica(conteudo: &str) -> (String, String) {
     (resto, entrada)
 }
 
+/// Alguém entra sozinho por esta seção? O `/etc/plasmalogin.conf` do pacote já vem com `[Autologin]` e o
+/// `User=` comentado: sem conta escrita, não há entrada automática para tirar.
+fn tem_conta(entrada: &str) -> bool {
+    entrada.lines().any(|linha| {
+        linha.split_once('=').is_some_and(|(chave, conta)| {
+            // O KDE aceita marcas depois do nome, como em `User[$i]=ana`.
+            let chave = chave.split('[').next().unwrap_or_default();
+            chave.trim() == "User" && !conta.trim().is_empty()
+        })
+    })
+}
+
 /// Sobrou alguma configuração, ou só comentário e linha vazia?
 fn tem_configuracao(conteudo: &str) -> bool {
     conteudo
@@ -207,7 +219,7 @@ fn mudancas_da_autonoma(amb: &Ambiente) -> Result<Vec<(Mudanca, String)>, ErroHe
             continue;
         };
         let (resto, entrada) = separar_entrada_automatica(&antes.conteudo);
-        if entrada.is_empty() {
+        if !tem_conta(&entrada) {
             continue;
         }
         let depois = tem_configuracao(&resto).then_some(Arquivo {
@@ -403,7 +415,8 @@ pub fn fazer(amb: &Ambiente, plano: &Plano) -> Result<(), ErroHelper> {
     for m in &plano.arquivos {
         escrever(amb, &m.caminho, &m.depois)?;
     }
-    if plano.para.roda_agentes() {
+    // Na volta não: o usuário já nasceu na ida, e os arquivos dele podem ter saído junto com ela.
+    if plano.para.roda_agentes() && !plano.volta {
         criar_usuario_dos_agentes(amb)?;
     }
     amb.gravar(
@@ -447,7 +460,8 @@ mod testes {
     use super::*;
     use crate::acoes::testes::{ler as texto_de, raiz_com_a_imagem, Falso};
     use crate::acoes::{
-        definir_papel, preparar_sede, DESTINO_AUTOLOGIN, SYSUSERS, TMPFILES, USERADD, USERDEL,
+        definir_papel, preparar_sede, Executor, DESTINO_AUTOLOGIN, SYSUSERS, TMPFILES, USERADD,
+        USERDEL,
     };
     use std::path::Path;
 
@@ -465,16 +479,21 @@ mod testes {
         raiz.join(absoluto.trim_start_matches('/')).exists()
     }
 
-    /// Todo arquivo da máquina (menos a imagem, que não muda), com o conteúdo.
+    /// Todo arquivo da máquina (menos a imagem, que não muda), com a permissão e o conteúdo. Atalho
+    /// conta como atalho: é assim que o systemd guarda um serviço desligado à mão.
     fn retrato(raiz: &Path) -> BTreeMap<String, String> {
         fn entrar(pasta: &Path, raiz: &Path, tudo: &mut BTreeMap<String, String>) {
             for item in fs::read_dir(pasta).unwrap() {
                 let caminho = item.unwrap().path();
-                if caminho.is_dir() {
+                let nome = caminho.strip_prefix(raiz).unwrap().display().to_string();
+                if let Ok(alvo) = fs::read_link(&caminho) {
+                    tudo.insert(nome, format!("atalho para {}", alvo.display()));
+                } else if caminho.is_dir() {
                     entrar(&caminho, raiz, tudo);
                 } else {
-                    let nome = caminho.strip_prefix(raiz).unwrap().display().to_string();
-                    tudo.insert(nome, fs::read_to_string(&caminho).unwrap());
+                    let modo = fs::metadata(&caminho).unwrap().permissions().mode() & 0o777;
+                    let texto = fs::read_to_string(&caminho).unwrap();
+                    tudo.insert(nome, format!("{modo:o} {texto}"));
                 }
             }
         }
@@ -507,6 +526,23 @@ mod testes {
         falso: Falso,
     }
 
+    /// O falso de sempre, mas com o sysusers e o tmpfiles de verdade nisto: sem o arquivo, falham.
+    impl Executor for Maquina {
+        fn rodar(&self, programa: &str, args: &[&str]) -> Result<String, ErroHelper> {
+            let arquivo = args.last().unwrap_or(&"");
+            if [SYSUSERS, TMPFILES].contains(&programa) && !existe(self.pasta(), arquivo) {
+                return Err(ErroHelper::Comando {
+                    programa: programa.into(),
+                    detalhe: format!("{arquivo} não existe"),
+                });
+            }
+            self.falso.rodar(programa, args)
+        }
+        fn rodar_com_entrada(&self, p: &str, a: &[&str], e: &str) -> Result<String, ErroHelper> {
+            self.falso.rodar_com_entrada(p, a, e)
+        }
+    }
+
     impl Maquina {
         fn nova() -> Self {
             let raiz = raiz_com_a_imagem();
@@ -536,7 +572,7 @@ mod testes {
         fn amb(&self) -> Ambiente<'_> {
             Ambiente {
                 raiz: self.pasta().to_path_buf(),
-                executor: &self.falso,
+                executor: self,
             }
         }
         fn ir(&self) -> Plano {
@@ -666,6 +702,54 @@ mod testes {
         assert_eq!(retrato(m.pasta()), antes);
         assert!(m.voltar().nada_a_mudar());
         assert_eq!(retrato(m.pasta()), antes);
+    }
+
+    /// O caso de uma sede em uso: a entrada automática já tirada à mão, a Sala, a tranca e a guarda
+    /// desligadas à mão, e sem os arquivos dos agentes.
+    #[test]
+    fn sede_ja_desligada_a_mao_vai_e_volta_igual_a_antes() {
+        let do_pacote = "[Autologin]\n# Username for autologin session\n#User=\n\n[Users]\n";
+        for sobra in [None, Some("[Autologin]\n#User=sede\nSession=plasma\n")] {
+            let m = Maquina::sede();
+            por(m.pasta(), CONFIG_DO_LOGIN, do_pacote);
+            m.amb().remover(DESTINO_AUTOLOGIN).unwrap();
+            if let Some(texto) = sobra {
+                por(m.pasta(), DESTINO_AUTOLOGIN, texto);
+            }
+            m.amb().remover(DESTINO_SYSUSERS).unwrap();
+            m.amb().remover(DESTINO_TMPFILES).unwrap();
+            for unidade in [
+                "system/novasce-sede-guarda.service",
+                "user/novasce-sede.service",
+                "user/novasce-tranca.service",
+            ] {
+                let atalho = m.pasta().join("etc/systemd").join(unidade);
+                fs::create_dir_all(atalho.parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink("/dev/null", atalho).unwrap();
+            }
+            let antes = retrato(m.pasta());
+            assert_eq!(quem_entra_sozinho(m.pasta()), None);
+
+            let ida = m.ir();
+            assert!(!ida.linhas.iter().any(|l| l.contains("entra sozinha:")));
+            assert_eq!(texto_de(m.pasta(), CAMINHO_PAPEL), "autonoma\n");
+            assert_eq!(texto_de(m.pasta(), CONFIG_DO_LOGIN), do_pacote);
+            assert!(existe(m.pasta(), DESTINO_SYSUSERS));
+
+            assert_eq!(m.voltar().para, Papel::Sede);
+            assert_eq!(retrato(m.pasta()), antes);
+            assert!(m.voltar().nada_a_mudar());
+        }
+    }
+
+    #[test]
+    fn so_conta_escrita_e_entrada_automatica() {
+        for sim in ["User=ana", " User = ana", "Session=x\nUser[$i]=ana"] {
+            assert!(tem_conta(sim), "{sim}");
+        }
+        for nao in ["", "User=", "User= ", "#User=ana", "Session=x", "UserX=ana"] {
+            assert!(!tem_conta(nao), "{nao}");
+        }
     }
 
     #[test]
