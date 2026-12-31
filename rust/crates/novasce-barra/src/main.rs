@@ -12,10 +12,11 @@ mod servico {
     use novasce_casa::chaveiro::{Chaveiro, ChaveiroSistema, CONTA_TENANCY};
     use novasce_casa::config_casa::ConfigCasa;
     use novasce_casa::nucleo::Config;
-    use novasce_casa::sistema::{conta_atual, status_ostree};
+    use novasce_casa::sistema::{agora_unix, conta_atual, status_ostree};
     use novasce_casa::{descobertas, json_atomico, preferencias, versoes};
     use novasce_chamados::fila::Fila;
-    use novasce_chamados::pedido::{envio_para, esvaziar_fila, Envio};
+    use novasce_chamados::pedido::{rota_para, Correio, Rota};
+    use novasce_chamados::registro::Registro;
     use novasce_chamados::respostas::{self, novidades, textos, Acompanhamento};
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -291,13 +292,23 @@ mod servico {
         tela_da_classe(&tentar().unwrap_or_default(), ctx.conta_sede).to_string()
     }
 
-    fn envio(ctx: &Ctx) -> Box<dyn Envio> {
-        envio_para(
+    fn rota(ctx: &Ctx) -> Rota {
+        rota_para(
             &conta_atual(),
             &ctx.casa.sede.conta,
             ChaveiroSistema::da_pessoa(&ctx.c).ler(CONTA_TENANCY),
             &ctx.api,
         )
+    }
+
+    /// Os pedidos desta conta: a fila, o recibo e o caminho até o Tenancy.
+    fn com_correio<T>(ctx: &Ctx, f: impl FnOnce(&Correio) -> T) -> T {
+        f(&Correio {
+            rota: &rota(ctx),
+            fila: &Fila::da_pessoa(&ctx.c),
+            registro: &Registro::da_pessoa(&ctx.c),
+            agora: agora_unix().max(0) as u64,
+        })
     }
 
     fn avisar(titulo: &str, corpo: &str) {
@@ -478,10 +489,16 @@ mod servico {
         loop {
             std::thread::sleep(Duration::from_secs(120));
             contador += 1;
-            let fila = Fila::da_pessoa(&ctx.c);
-            if fila.tem_pendentes() {
-                for c in esvaziar_fila(envio(&ctx).as_ref(), &fila) {
-                    avisar(&format!("Chamado aberto{}", c.numero.map(|n| format!(" · {n}")).unwrap_or_default()), "O pedido que estava guardado saiu agora. A resposta chega aqui e no Tenancy.");
+            if Fila::da_pessoa(&ctx.c).tem_pendentes() {
+                for e in com_correio(&ctx, |c| c.esvaziar_fila()) {
+                    let titulo = match e.numero {
+                        Some(n) => format!("Chegou na Novasce: pedido {n}"),
+                        None => "Chegou na Novasce".into(),
+                    };
+                    avisar(
+                        &titulo,
+                        "O pedido que estava guardado saiu agora. A resposta volta na Ajuda, em Meus pedidos, e nos avisos.",
+                    );
                 }
             }
             if contador % 3 != 1 {
@@ -490,7 +507,7 @@ mod servico {
             let caminho = respostas::caminho(&ctx.c, via);
             let primeira_vez = !caminho.exists();
             let mut a: Acompanhamento = json_atomico::ler(&caminho);
-            let Ok(lista) = envio(&ctx).respostas(a.desde.as_deref()) else {
+            let Ok(lista) = rota(&ctx).principal().respostas(a.desde.as_deref()) else {
                 continue;
             };
             let novas = novidades(&lista, &mut a);
@@ -520,18 +537,24 @@ mod servico {
                     }
                     let mut escolha = String::new();
                     h.wait_for_action(|acao| escolha = acao.to_string());
-                    match escolha.as_str() {
-                        "resolveu" => {
-                            let _ = envio(&ctx2).retorno(&n.ticket_id, true);
-                        }
-                        "ainda-nao" => {
-                            let _ = envio(&ctx2).retorno(&n.ticket_id, false);
-                            avisar(
-                                "Avisamos a Novasce",
-                                "O chamado volta para a fila. A resposta nova chega aqui.",
-                            );
-                        }
-                        _ => {}
+                    let resolveu = match escolha.as_str() {
+                        "resolveu" => true,
+                        "ainda-nao" => false,
+                        _ => return,
+                    };
+                    let r = com_correio(&ctx2, |c| {
+                        c.responder(&n.ticket_id, resolveu, Some(n.quando.clone()))
+                    });
+                    match (r, resolveu) {
+                        (Err(_), _) => avisar(
+                            "A sua resposta não chegou",
+                            "Abra a Ajuda, em Meus pedidos, e responda de novo por lá.",
+                        ),
+                        (Ok(()), false) => avisar(
+                            "Pedido reaberto",
+                            "A Novasce já sabe o que foi tentado. A resposta nova chega aqui.",
+                        ),
+                        (Ok(()), true) => {}
                     }
                 });
             }
