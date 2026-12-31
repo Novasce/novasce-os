@@ -1,4 +1,5 @@
 //! Aviso de atualização: aparece uma vez; depois fica o sinal "x.y.z pronta". Nada reinicia à força.
+pub use novasce_casa::sistema::args_reiniciar;
 use novasce_casa::sistema::{versao_pronta, StatusOstree};
 pub use novasce_casa::versoes::NotasVersao;
 use novasce_casa::versoes::{aviso, Aviso};
@@ -38,18 +39,6 @@ pub fn decidir(
     } else {
         Passo::Avisar(a, imagem)
     }
-}
-
-pub fn args_reiniciar() -> Vec<&'static str> {
-    vec![
-        "busctl",
-        "--user",
-        "call",
-        "org.kde.Shutdown",
-        "/Shutdown",
-        "org.kde.Shutdown",
-        "logoutAndReboot",
-    ]
 }
 
 pub fn caminho(c: &novasce_casa::caminhos::Caminhos) -> std::path::PathBuf {
