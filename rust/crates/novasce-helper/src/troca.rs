@@ -303,7 +303,7 @@ pub fn planejar(amb: &Ambiente, para: Papel) -> Result<Plano, ErroHelper> {
         linhas.push("A guarda da TV e a tranca de 5 minutos param agora.".into());
     }
     if de != para {
-        linhas.push("Os agentes rodam depois de ligar, sem ninguém entrar.".into());
+        linhas.push("Os agentes já preparados rodam ao ligar, sem ninguém entrar.".into());
         linhas.push("Contas, arquivos e nome da máquina ficam como estão.".into());
     }
     Ok(Plano {

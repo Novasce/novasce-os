@@ -9,6 +9,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 - Imagem bootc sobre o Aurora (Fedora, KDE Plasma, Universal Blue). Uma receita (`Containerfile`), duas imagens: `ghcr.io/novasce/novasce-os:stable-nvidia` (base `aurora-nvidia-open:stable`) e `:stable-padrao` (base `aurora:stable`).
 - Conversa com a API do Tenancy pelas rotas `/os/*` (`rust/crates/novasce-core/src/tenancy.rs`, tipos em `contrato.rs`; endereços em `system_files/usr/share/novasce/config.toml`), com o GitHub (Device Flow do Começar), o Google Drive (rclone), o Flathub e o GHCR.
 - Pastas: `build_files/` (um script por assunto), `system_files/` (copiado para `/`), `marca/`, `rust/` (workspace dos serviços), `apps/` (cinco apps Tauri 2: `preparar`, `comecar`, `ajuda`, `voz`, `sede`), `ui/` (tokens e componentes React), `ajuda/` (fonte única da ajuda e do guia), `notas/`, `instalador/` (o ISO gerado na própria máquina), `tests/`.
+- Papéis, em `/etc/novasce/papel`: `sede` (TV, conta Sede sozinha, agentes), `notebook` (de uma pessoa) e `autonoma` (na tela, "Trabalha sozinha": agentes, sem TV, sem dormir e sem entrada automática). O tipo é o `Papel` de `novasce-core/src/contrato.rs`; o que cada um liga se confere em `novasce-helper/tests/unidades.rs`.
 - Crates de `rust/crates/`: `novasce-core` (config, contrato, token, leituras do sistema), `novasce-sinal` (sinal diário), `novasce-helper` (root pelo pkexec), `novasce-sinal-local` (root por socket), `novasce-casa` (peças comuns), `novasce-chamados`, `novasce-comecar`, `novasce-sincronizar`, `novasce-voz`, `novasce-camada` (janela em layer-shell), `novasce-barra`, `novasce-sede`.
 - `docs/roteiro-sede.md` é o teste na máquina, passo a passo. `docs/m3-interface-m1.md` é retrato de 23/10/2026, não estado.
 
@@ -65,6 +66,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 ### Máquina e sessão
 - Entrada automática sem `Relogin=true`: com ele, o Trocar usuário entrava de novo na Sede em vez de mostrar o login. Quem devolve a Sede é a guarda (`novasce-sede-guarda`).
 - A tela de login do Plasma não tem lista de contas escondidas: só some quem tem shell `nologin` ou `false`, e a entrada automática não olha o shell (`novasce-helper/src/acoes.rs`).
+- **O plasmalogin lê TODO arquivo de `/etc/plasmalogin.conf.d`, com qualquer final no nome:** renomear para `.desligado` não desliga, e a entrada automática volta (medido em máquina de verdade). O arquivo sai da pasta. Quem faz é o `novasce-helper trocar-papel`, que guarda o de antes em `/var/lib/novasce/troca-de-papel.json` (teste em `novasce-helper/src/troca.rs`).
 - Escolher no Trocar usuário uma sessão aberta pela entrada automática abre uma segunda sessão, que trava: voltar é ativar a que existe (`novasce-voltar-a-sede`, o mesmo `ativar` da tranca).
 - Conta nova nasce com a senha que a pessoa digitou: senha vazia vencida (`passwd -d` e `chage -d 0`) não passa pela tela de login do Plasma.
 - O Chrome do Flatpak não abre `file:///usr/share`: página local vai para `~/.var/app/<app>/` (`system_files/usr/libexec/novasce/sala`). Em quiosque, `--password-store=basic`, senão a carteira do KDE abre por cima.
@@ -84,10 +86,11 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 
 - Peça nova na imagem: compila no estágio `apps` (`Containerfile` ou `build_files/apps-m3.sh`), instala em `/out`, liga a unidade em `build_files/32-m3-servicos.sh` ou `60-servicos.sh` e ganha uma linha em `tests/imagem.sh` ou `tests/imagem-m3.sh`.
 - Script de montagem novo: `build_files/NN-assunto.sh`, com `set -euo pipefail`, falhando de propósito quando falta algo. O `rodar.sh` só roda `[0-9][0-9]-*.sh`, em ordem.
-- A imagem não carrega estado de máquina: papel, registro e contas nascem em `/etc` e `/var` pelo Preparar e pelo `novasce-helper` (fontes em `/usr/share/novasce/sede/`); pasta de estado nasce por `tmpfiles.d`, nunca em `system_files/var/`.
+- A imagem não carrega estado de máquina: papel, registro e contas nascem em `/etc` e `/var` pelo Preparar e pelo `novasce-helper` (fontes em `/usr/share/novasce/sede/` e `/usr/share/novasce/autonoma/`); pasta de estado nasce por `tmpfiles.d`, nunca em `system_files/var/`.
 - Config: padrão em `/usr/share/novasce/config.toml` e `apps.toml`; a máquina reforça em `/etc/novasce/` só a chave que muda. O `config.toml` recusa chave desconhecida: chave nova entra no `Config` de `novasce-core/src/config.rs` no mesmo PR.
 - Ação de root é subcomando do `novasce-helper`, chamado por `pkexec` (política `com.novasce.helper`: só `wheel`, local e ativo). O serviço root por socket (`novasce-sinal-local`) sabe quem pediu pelo `SO_PEERCRED`, nunca por campo da mensagem.
 - Segredo nunca na linha de comando (qualquer conta lê `/proc/<pid>/cmdline`): entrada padrão ou arquivo 0600 (`novasce-casa/src/arquivo_privado.rs`). Tipo que carrega token tem `Debug` escrito à mão, para o token não ir para log.
+- O Tenancy só conhece os papéis `sede` e `notebook`: a `autonoma` se registra como `sede` (`Papel::no_tenancy`).
 - Contrato com o Tenancy em camelCase. A máquina pode passar semanas numa versão: campo novo que o OS lê entra com `#[serde(default)]`, e as rotas `/os/*` não mudam de forma.
 - Apps Tauri: comando novo em `src-tauri/src/`, registrado no `generate_handler!`; no Começar e na Ajuda, o par em `src/ponte.ts` e `src/ponte-falsa.ts`. `VITE_PONTE=falsa npm exec -w apps/comecar -- vite` abre a tela no navegador, sem Tauri, e `?tela=` escolhe o passo.
 - Interface: hover, foco, pressionado e seleção só mudam cor, fundo, contorno e sombra (`propriedadesProibidasEmEstados`, de `@novasce/ui/teste`). Cores e movimento saem de `ui/src/tokens.ts` e `tokens.css`.

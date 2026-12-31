@@ -101,7 +101,13 @@ for f in novasce-agentes.sysusers novasce-agentes.tmpfiles 50-novasce-sede-sem-s
   conferir "arquivo da sede: $f" test -s "/usr/share/novasce/sede/$f"
 done
 conferir "agentes não nascem em todo notebook" test ! -e /usr/lib/sysusers.d/novasce-agentes.conf
-conferir "executor só na sede" grep -q 'ExecCondition=/usr/bin/grep -qx sede /etc/novasce/papel' /usr/lib/systemd/system/novasce-assistente.service
+conferir "executor só na sede e na que trabalha sozinha" grep -qx 'ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel' /usr/lib/systemd/system/novasce-assistente.service
+for u in system/novasce-sede-guarda user/novasce-sede user/novasce-tranca; do
+  conferir "só na sede: $u" grep -qx 'ExecCondition=/usr/bin/grep -qx sede /etc/novasce/papel' "/usr/lib/systemd/$u.service"
+done
+conferir "arquivo da autonoma: a tela não tranca sozinha" grep -qx 'Autolock=false' /usr/share/novasce/autonoma/kscreenlockerrc
+conferir "ajudante sabe trocar o papel" /usr/libexec/novasce/novasce-helper trocar-papel --help
+conferir "ajudante recusa papel que não existe" sh -c "/usr/libexec/novasce/novasce-helper papel servidor 2>/dev/null | grep 'Não conheço o papel' >/dev/null"
 conferir "executor marca a rodada" grep -q 'rodada.lock' /usr/lib/systemd/system/novasce-assistente.service
 conferir "sinal ligado" test "$(systemctl --root=/ is-enabled novasce-sinal.timer 2>/dev/null)" = enabled
 conferir "executor desligado até o doctor" test "$(systemctl --root=/ is-enabled novasce-assistente.timer 2>/dev/null)" != enabled
