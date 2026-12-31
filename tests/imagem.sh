@@ -40,7 +40,7 @@ conferir "conta nova nasce com o papel da Novasce" grep -qx 'Image=Novasce' "$LN
 conferir "conta que já existia ganha o papel da Novasce" grep -q 'wallpapers/Novasce' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/91-novasce-papel-de-parede.js
 conferir "logo teal do menu" grep -q 'fill="#00666C"' /usr/share/icons/hicolor/scalable/apps/novasce-logo.svg
 conferir "ícone start-here é o cata-vento" grep -q 'fill="#00666C"' /usr/share/icons/hicolor/scalable/places/distributor-logo-symbolic.svg
-conferir "fonte Inter instalada" sh -c 'fc-list : family | grep -q "^Inter"'
+conferir "fonte Inter instalada" sh -c 'fc-list : family | grep -qE "^Inter(,|\$)"'
 
 echo "== Boot"
 conferir "tema de boot é o novasce" grep -qx 'Theme=novasce' /etc/plymouth/plymouthd.conf
@@ -88,7 +88,8 @@ for peca in catavento trilho linha ponto nome pedido; do
   conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
 done
 conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /etc/plymouth/plymouthd.conf"
-conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs novasce-cara-nova /etc/plasmalogin.conf.d /usr/lib/plasmalogin"
+# O que o `novasce-cara entrada ligar` grava: o nome do fundo no plasmalogin.conf e a chave em /etc/novasce.
+conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs com.novasce.frequencia /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin && test ! -e /etc/novasce/entrada-cara-nova"
 
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version
