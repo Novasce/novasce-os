@@ -19,6 +19,7 @@
 | `rust/` | Workspace dos serviços: `novasce-core` (contrato com o Tenancy), `novasce-sinal`, `novasce-helper` (root pelo pkexec), `novasce-barra`, `novasce-sede` e os outros (lista no [AGENTS.md](AGENTS.md)) |
 | `ui/` | Tokens da marca e componentes React dos apps da casa |
 | `apps/` | Os apps da casa em Tauri 2: Preparar esta máquina, Começar, Ajuda, Voz, Sede e Ajustes |
+| `cara-nova/` | Os shaders da frequência e o pacote que instala a cara nova numa conta só ([docs/cara-nova.md](docs/cara-nova.md)) |
 | `ajuda/` | Fonte única da ajuda e do guia |
 | `instalador/` | O ISO gerado na própria máquina, a partir das imagens publicadas |
 | `notas/` | Notas de versão públicas, lidas pelo aviso de atualização |
@@ -40,6 +41,8 @@ O passo a passo, com o resultado esperado em cada passo, está em [docs/roteiro-
 | Mandar o sinal agora | `sudo systemctl start novasce-sinal` |
 | Log do sinal | `journalctl -u novasce-sinal` |
 | Preparar os agentes (só na sede) | `sudo novasce-primeiro-uso` |
+| Pôr a cara nova da mesa, só na sua conta | `novasce-cara ligar` |
+| Voltar à mesa de antes | `novasce-cara desligar` |
 | Log dos agentes | `journalctl -u novasce-assistente` e `state/` do executor |
 
 ## Desenvolver

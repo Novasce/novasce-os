@@ -68,6 +68,28 @@ for esquema in NovasceClaro NovasceGrafite; do
   conferir "$esquema sem o nome traduzido do Breeze" sh -c "! grep -q '^Name\[' /usr/share/color-schemes/$esquema.colors"
 done
 
+echo "== Cara nova (vem desligada)"
+conferir "comando da cara nova roda" /usr/bin/novasce-cara --help
+while read -r peca; do
+  conferir "peça: $peca" test -e "/usr/share/$peca"
+done <"$REPO/cara-nova/pecas.txt"
+for s in vert frag; do
+  conferir "shader compilado: fita.$s.qsb" test -s "/usr/share/plasma/wallpapers/com.novasce.frequencia/contents/ui/fita.$s.qsb"
+done
+for letra in 'Inter Tight' 'Instrument Serif'; do
+  conferir "letra instalada: $letra" sh -c "fc-list : family | grep -q '^$letra'"
+done
+for licenca in InterTight-OFL.txt InstrumentSerif-OFL.txt; do
+  conferir "licença da letra: $licenca" grep -q 'SIL Open Font License' "/usr/share/fonts/novasce-cara-nova/$licenca"
+done
+conferir "nenhuma letra sem licença na imagem" sh -c "! fc-list : family | grep -qi helonik"
+conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova -e com.novasce.caranova $LNF $PERFIL /etc/xdg"
+for peca in catavento trilho linha ponto nome pedido; do
+  conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
+done
+conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /etc/plymouth/plymouthd.conf"
+conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs novasce-cara-nova /etc/plasmalogin.conf.d /usr/lib/plasmalogin"
+
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version
 conferir "URL da Sala vem da config" test "$(/usr/bin/novasce-sinal url sala)" = "https://tenancy.novasce.com/sala"

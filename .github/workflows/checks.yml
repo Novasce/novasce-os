@@ -20,9 +20,11 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck build_files/*.sh tests/*.sh .github/scripts/*.sh instalador/*.sh \
-            system_files/usr/libexec/novasce/* system_files/usr/bin/novasce-primeiro-uso
+            cara-nova/*.sh system_files/usr/libexec/novasce/* system_files/usr/bin/novasce-primeiro-uso
       - name: versão do dia
         run: bash tests/versao.test.sh
+      - name: cara nova (guardar e devolver a mesa)
+        run: python3 -I tests/cara.test.py
       - name: instalador da casa (kickstart, política e pendrive)
         run: |
           python3 -m venv /tmp/ks

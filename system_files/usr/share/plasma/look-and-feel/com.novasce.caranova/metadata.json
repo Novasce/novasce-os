@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "Novasce" }],
+        "Description": "Só a abertura da cara nova. Quem liga é o novasce-cara ligar.",
+        "Id": "com.novasce.caranova",
+        "License": "GPLv2+",
+        "Name": "Novasce, abertura da cara nova",
+        "Version": "1.0",
+        "Website": "https://novasce.com"
+    }
+}

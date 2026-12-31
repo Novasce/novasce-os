@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "A frequência acorda, passa e descansa",
+        "Id": "com.novasce.frequencia",
+        "License": "Proprietária",
+        "Name": "Frequência da Novasce",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "Os aplicativos da casa numa linha, com nome",
+        "Id": "com.novasce.linha",
+        "License": "Proprietária",
+        "Name": "Linha de aplicativos",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

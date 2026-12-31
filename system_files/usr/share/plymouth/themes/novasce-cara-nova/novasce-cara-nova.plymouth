@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Novasce, cara nova
+Description=Fundo branco, o cata-vento verde parado e uma linha de progresso. Desligado: veja docs/cara-nova.md.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/novasce-cara-nova
+ScriptFile=/usr/share/plymouth/themes/novasce-cara-nova/novasce-cara-nova.script
