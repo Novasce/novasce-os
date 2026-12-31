@@ -31,6 +31,20 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 - A bandeja e o relógio são os do KDE: os quatro sinais da casa aparecem como na mesa de hoje.
 - Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte.
 
+## A abertura: da máquina ligando até a mesa
+
+São duas telas, e cada uma tem um dono. As duas mostram uma linha que conta o que já abriu, nunca o tempo que falta.
+
+| Tela | De quem | Onde | Estado |
+|---|---|---|---|
+| Ligar (Plymouth): cata-vento verde no branco, a linha e a senha do disco | da máquina inteira | `plymouth/themes/novasce-cara-nova`, peças em `marca/plymouth-cara-nova` | na imagem e desligada |
+| Carregar a mesa (KSplash) | de cada pessoa | `plasma/look-and-feel/com.novasce.caranova` | liga e desliga com o `novasce-cara` |
+
+A tela de ligar não muda para ninguém sem a palavra de quem administra o repositório. Quando vier:
+
+- **Em todas as máquinas, na próxima imagem:** `Theme=novasce-cara-nova` em `system_files/etc/plymouth/plymouthd.conf`; no `build_files/90-initramfs.sh` e no `tests/imagem.sh`, conferir o `novasce-cara-nova.script` no lugar do `novasce.script`; e tirar do `tests/imagem.sh` a linha "ligar da cara nova vem desligado".
+- **Numa máquina só, para ver antes (não provado nesta forma):** `sudo plymouth-set-default-theme novasce-cara-nova && sudo rpm-ostree initramfs --enable` e reiniciar. Volta com `sudo plymouth-set-default-theme novasce && sudo rpm-ostree initramfs --disable`.
+
 ## Como liga e como volta
 
 - `ligar` para o painel, copia os arquivos que vai mexer para `~/.local/state/novasce/cara/antes`, troca só as chaves listadas em `CHAVES` e `GRUPOS`, roda o `mesa.js` e confere que as três peças abriram. Se uma não abriu, volta na hora.
@@ -60,6 +74,15 @@ Mesa à parte na RTX 2060 (KWin 6.8.4 virtual, OpenGL ES da NVIDIA, 60 Hz), 30/1
 
 A frequência só fica viva uns 6 segundos depois que a pessoa chega; o resto do tempo é a linha de mesa parada.
 
+## A tela de entrar
+
+O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo vira a frequência, sem a saudação; o cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima; as cores e a letra entram no `kdeglobals` da conta do greeter. O relógio e a caixa de senha continuam os do Plasma.
+
+Ela é da máquina inteira, então vem desligada. Liga com `sudo novasce-cara entrada ligar`, só com a palavra de quem decide pela máquina, e volta com `sudo novasce-cara entrada desligar`, que devolve os dois arquivos byte a byte (`tests/cara.test.py`). O `ligar` grava a chave `/etc/novasce/entrada-cara-nova`, e o `novasce-login-qr` passa a desenhar também o `cartao.png`.
+
+- Provado no ensaio de 30/12/2026, numa mesa virtual: o greeter e o fundo da imagem, com os arquivos que o `ligar` grava, mostram a frequência, o cartão e o relógio escuro.
+- Não provado numa máquina de verdade: a tela de entrar real e a sincronia de cores da tela de login nas Configurações do KDE, que pode reescrever o `kdeglobals` do greeter.
+
 ## Armadilhas
 
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).
@@ -69,3 +92,5 @@ A frequência só fica viva uns 6 segundos depois que a pessoa chega; o resto do
 - O `OnFailure` do systemd dispara a cada queda do painel, não só na última: por isso o `caiu` conta.
 - Moldura com erro não deixa janela sem botão: o KWin cai na moldura padrão dele.
 - A cara nova não entra na tela Tema global do KDE de propósito: por lá, o KDE troca a mesa sem guardar a de antes.
+- A abertura da mesa (`com.novasce.caranova`) é um pacote de look-and-feel só com a abertura, porque o KSplash só acha tema assim. Ele aparece na tela de abertura do KDE; escolher por lá troca só a abertura, e ela fica até a pessoa escolher outra.
+- O fundo da tela de entrar vai no `/etc/plasmalogin.conf`: o que fica em `/etc/plasmalogin.conf.d` perde para o `/usr/lib/plasmalogin/defaults.conf` do pacote (medido em 30/12/2026, Plasma 6.8.4).

@@ -6,5 +6,9 @@
     <entry name="modo" type="String"><default>acorda</default></entry>
     <!-- A hora em que a peça abriu, em milissegundos: é o que o novasce-cara confere. -->
     <entry name="vivo" type="String"><default></default></entry>
+    <!-- Na tela de entrar não há pessoa ainda: sem saudação. -->
+    <entry name="saudacao" type="Bool"><default>true</default></entry>
+    <!-- Na tela de entrar, o cartão "Esqueceu a senha?" com o QR, que o novasce-login-qr gera (imagem transparente). -->
+    <entry name="cartao" type="String"><default></default></entry>
   </group>
 </kcfg>

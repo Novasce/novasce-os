@@ -6,3 +6,4 @@ kwin/decorations/kwin4_decoration_qml_novasce
 color-schemes/NovasceCaraNova.colors
 fonts/novasce-cara-nova
 novasce/cara-nova
+plasma/look-and-feel/com.novasce.caranova

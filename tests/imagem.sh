@@ -83,7 +83,12 @@ for licenca in InterTight-OFL.txt InstrumentSerif-OFL.txt; do
   conferir "licença da letra: $licenca" grep -q 'SIL Open Font License' "/usr/share/fonts/novasce-cara-nova/$licenca"
 done
 conferir "nenhuma letra sem licença na imagem" sh -c "! fc-list : family | grep -qi helonik"
-conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova $LNF $PERFIL /etc/xdg"
+conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova -e com.novasce.caranova $LNF $PERFIL /etc/xdg"
+for peca in catavento trilho linha ponto nome pedido; do
+  conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
+done
+conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /etc/plymouth/plymouthd.conf"
+conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs novasce-cara-nova /etc/plasmalogin.conf.d /usr/lib/plasmalogin"
 
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version

@@ -17,6 +17,7 @@ ANTES = {
     "kwinrc": "[Windows]\nFocusPolicy=FocusFollowsMouse\n",
     "plasma-org.kde.plasma.desktop-appletsrc": "[Containments][1]\nplugin=org.kde.plasma.folder\n",
     "plasmashellrc": "[Updates]\nperformed=a.js\n",
+    "ksplashrc": "[KSplash]\nEngine=KSplashQML\nTheme=com.novasce.desktop\n",
 }
 
 
@@ -48,6 +49,7 @@ class Cara(unittest.TestCase):
         self.assertNotIn("BackgroundNormal=1,2,3", self.le("kdeglobals"))
         self.assertIn("SingleClick=true", self.le("kdeglobals"))
         self.assertIn("name=novasce-cara-nova", self.le("plasmarc"))
+        self.assertIn("Theme=com.novasce.caranova", self.le("ksplashrc"))
         (self.config / "plasmashellrc").write_text("outro\n")
         self.c.devolve()
         for nome, texto in ANTES.items():
@@ -86,6 +88,38 @@ class Cara(unittest.TestCase):
             texto = (SHARE / "plasma/plasmoids" / peca).read_text(encoding="utf-8")
             self.assertIn('[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"]', texto, peca)
             self.assertNotIn('["novasce-tenancy", "Tenancy"', texto, peca)
+
+    def test_entrada_liga_e_volta_byte_a_byte(self):
+        from unittest import mock
+        casa = Path(self.tmp.name)
+        c = self.c
+        c.ENTRADA_CONFIG, c.ENTRADA_ESTADO, c.ENTRADA_CHAVE = casa / "greeter/.config", casa / "login/cara", casa / "etc/entrada-cara-nova"
+        c.ENTRADA_ETC = casa / "etc"
+        c.ENTRADA_CONFIG.mkdir(parents=True)
+        c.ENTRADA_ETC.mkdir()
+        antes = "[General]\nColorScheme=BreezeLight\n\n[Icons]\nTheme=breeze\n"
+        (c.ENTRADA_CONFIG / "kdeglobals").write_text(antes)
+        principal = "[Autologin]\n\n[General]\n\n[Users]\n"  # como vem no /etc/plasmalogin.conf
+        (c.ENTRADA_ETC / "plasmalogin.conf").write_text(principal)
+        refeito = []
+        with mock.patch.object(c.os, "getuid", return_value=0), mock.patch.object(c, "refaz_o_fundo", lambda: refeito.append(1)), mock.patch.object(c, "da_conta_do_greeter", lambda: None):
+            self.assertEqual(c.entrada("ligar"), 0)
+            g = (c.ENTRADA_CONFIG / "kdeglobals").read_text()
+            self.assertIn("ColorScheme=NovasceCaraNova", g)
+            self.assertIn("Theme=breeze", g)
+            self.assertTrue(c.ENTRADA_CHAVE.exists())
+            conf = (c.ENTRADA_ETC / "plasmalogin.conf").read_text()
+            self.assertIn("WallpaperPluginId=com.novasce.frequencia", conf)
+            self.assertIn("saudacao=false", conf)
+            self.assertIn("[Autologin]", conf)
+            self.assertEqual(c.entrada("ligar"), 0, "ligar de novo não guarda a cara nova como se fosse a de antes")
+            self.assertFalse(self.le("kwinrc") and "kwin4_decoration_qml_novasce" in self.le("kwinrc"), "a entrada não mexe na conta de quem roda")
+            self.assertEqual(c.entrada("desligar"), 0)
+        self.assertEqual((c.ENTRADA_CONFIG / "kdeglobals").read_text(), antes)
+        self.assertEqual((c.ENTRADA_ETC / "plasmalogin.conf").read_text(), principal)
+        self.assertFalse(c.ENTRADA_CHAVE.exists())
+        self.assertEqual(len(refeito), 2)
+        self.assertEqual(c.CONFIG, self.config, "a casa de quem roda volta a ser a de antes")
 
     def test_texto_de_tela_sem_travessao_nem_ponto_do_meio(self):
         arquivos = [RAIZ / "system_files/usr/bin/novasce-cara", RAIZ / "cara-nova/instalar.sh"]

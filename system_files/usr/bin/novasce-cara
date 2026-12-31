@@ -7,6 +7,9 @@
   novasce-cara medir      mede o gasto de processador e placa de vídeo (uns 50 segundos)
   novasce-cara remover    só na cópia instalada numa conta: desliga e apaga os arquivos
 
+  sudo novasce-cara entrada ligar|desligar|estado
+                          a tela de entrar da máquina inteira: só com a palavra de quem decide pela máquina
+
 Só mexe nas chaves listadas em CHAVES e GRUPOS, e troca inteiros os dois arquivos do painel (INTEIROS).
 O que a pessoa mudar no resto enquanto a cara nova está ligada continua valendo depois."""
 import hashlib
@@ -35,6 +38,7 @@ CHAVES = {  # arquivo > grupo > chave > valor. None: o valor sai na hora, em ves
         "[KDE]": {"contrast": "2", "frameContrast": "0.14"}},
     "plasmarc": {"[Theme]": {"name": "novasce-cara-nova"}},
     "kwinrc": {"[org.kde.kdecoration2]": {"library": "org.kde.kwin.aurorae", "theme": "kwin4_decoration_qml_novasce"}},
+    "ksplashrc": {"[KSplash]": {"Engine": "KSplashQML", "Theme": "com.novasce.caranova"}},  # a tela de carregar a mesa
 }
 GRUPOS = re.compile(r"\[(Colors:|ColorEffects:|WM\])")  # no kdeglobals, vêm inteiros do esquema de cores
 INTEIROS = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"]
@@ -42,7 +46,7 @@ INTEIROS = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"]
 SHARE = [  # tudo o que a cópia de uma conta instala em ~/.local/share
     "plasma/wallpapers/com.novasce.frequencia", "plasma/plasmoids/com.novasce.topo", "plasma/plasmoids/com.novasce.linha",
     "plasma/desktoptheme/novasce-cara-nova", "kwin/decorations/kwin4_decoration_qml_novasce",
-    "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova"]
+    "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova", "plasma/look-and-feel/com.novasce.caranova"]
 FUNDO = "plasma/wallpapers/com.novasce.frequencia/contents/ui/"
 PRECISA = [FUNDO + "main.qml", FUNDO + "fita.vert.qsb", FUNDO + "fita.frag.qsb", "novasce/cara-nova/mesa.js", *SHARE]
 VIVAS = ("com.novasce.topo", "com.novasce.linha", "com.novasce.frequencia")
@@ -406,7 +410,7 @@ def remover():
             shutil.rmtree(alvo)
         else:
             alvo.unlink(missing_ok=True)
-    for pasta in ("kwin/decorations", "kwin", "novasce"):  # só as que ficaram vazias
+    for pasta in ("kwin/decorations", "kwin", "novasce", "plasma/look-and-feel"):  # só as que ficaram vazias
         try:
             (DADOS / pasta).rmdir()
         except OSError:
@@ -519,10 +523,101 @@ def medir():
     return 0
 
 
+# --- a tela de entrar (máquina inteira, root) ---------------------------------------------------------
+# O Plasma Login Manager só aceita fundo, cores e ícones: o fundo vira a frequência sem saudação (com o
+# cartão do QR por cima, que o novasce-login-qr desenha), e as cores e a letra entram no kdeglobals do greeter.
+# O fundo vai no /etc/plasmalogin.conf: o que fica em /etc/plasmalogin.conf.d perde para o defaults.conf do
+# pacote (medido no ensaio de 30/12/2026), e o arquivo principal ganha dele.
+
+ENTRADA_CONFIG = Path("/var/lib/plasmalogin/.config")  # a casa da conta do greeter
+ENTRADA_ESTADO = Path("/var/lib/novasce-login/cara")
+ENTRADA_CHAVE = Path("/etc/novasce/entrada-cara-nova")  # o novasce-login-qr lê esta chave
+ENTRADA_CONTA = "plasmalogin"
+ENTRADA_ETC = Path("/etc")
+ENTRADA_FUNDO = {"plasmalogin.conf": {
+    "[Greeter]": {"WallpaperPluginId": "com.novasce.frequencia"},
+    "[Greeter][Wallpaper][com.novasce.frequencia][General]": {
+        "saudacao": "false", "cartao": "file:///var/lib/novasce-login/cartao.png"}}}
+
+
+def na_entrada(funcao):
+    """Roda guardar, vestir ou devolver duas vezes: as cores e a letra na casa do greeter, e o fundo no /etc."""
+    global CONFIG, ESTADO, CHAVES, INTEIROS
+    antes = CONFIG, ESTADO, CHAVES, INTEIROS
+    try:
+        CONFIG, ESTADO, CHAVES, INTEIROS = ENTRADA_CONFIG, ENTRADA_ESTADO, {"kdeglobals": antes[2]["kdeglobals"]}, []
+        r = funcao()
+        CONFIG, ESTADO, CHAVES = ENTRADA_ETC, ENTRADA_ESTADO / "fundo", ENTRADA_FUNDO
+        if funcao is guarda or funcao is veste or (funcao is devolve and (ESTADO / "antes").exists()):
+            ESTADO.mkdir(parents=True, exist_ok=True)
+            funcao()
+        return r
+    finally:
+        CONFIG, ESTADO, CHAVES, INTEIROS = antes
+
+
+def da_conta_do_greeter():
+    import pwd
+    try:
+        conta = pwd.getpwnam(ENTRADA_CONTA)
+    except KeyError:
+        return
+    for f in (ENTRADA_CONFIG.parent, ENTRADA_CONFIG, ENTRADA_CONFIG / "kdeglobals"):
+        if f.exists():
+            os.chown(f, conta.pw_uid, conta.pw_gid)
+
+
+def refaz_o_fundo():
+    roda("systemctl", "start", "novasce-login-qr.service", tempo=90)
+
+
+def entrada(acao):
+    if os.getuid() != 0:
+        diga("A tela de entrar é da máquina inteira: rode com sudo, e só com a palavra de quem decide pela máquina.")
+        return 1
+    ligada_ja = na_entrada(ligada)
+    if acao == "estado":
+        diga("Tela de entrar da cara nova:", "ligada" if ligada_ja else "desligada")
+        return 0
+    if acao == "ligar":
+        if ligada_ja:
+            diga("A tela de entrar da cara nova já está ligada.")
+            return 0
+        falta = [x for x in ("plasma/wallpapers/com.novasce.frequencia", "color-schemes/NovasceCaraNova.colors") if not (PECAS / x).exists()]
+        if falta:
+            diga("Faltam peças da cara nova, então nada mudou:", *falta, sep="\n  ")
+            return 1
+        ENTRADA_CONFIG.mkdir(parents=True, exist_ok=True)
+        na_entrada(guarda)
+        na_entrada(veste)
+        da_conta_do_greeter()
+        ENTRADA_CHAVE.parent.mkdir(parents=True, exist_ok=True)
+        ENTRADA_CHAVE.write_text("ligada pelo novasce-cara entrada ligar\n")
+        refaz_o_fundo()
+        diga("Pronto: a tela de entrar da cara nova aparece na próxima vez que ela abrir. Para voltar: sudo novasce-cara entrada desligar")
+        return 0
+    if acao == "desligar":
+        ENTRADA_CHAVE.unlink(missing_ok=True)
+        if ligada_ja:
+            na_entrada(devolve)
+            for pasta in (ENTRADA_ESTADO, ENTRADA_ESTADO / "fundo"):
+                shutil.rmtree(pasta / "ultima", ignore_errors=True)
+                if (pasta / "antes").exists():
+                    os.replace(pasta / "antes", pasta / "ultima")
+            da_conta_do_greeter()
+        refaz_o_fundo()
+        diga("A tela de entrar de antes volta na próxima vez que ela abrir.")
+        return 0
+    diga("Use: sudo novasce-cara entrada ligar, desligar ou estado")
+    return 2
+
+
 COMANDOS = {"ligar": ligar, "desligar": desligar, "estado": estado, "medir": medir, "remover": remover, "vigiar": vigiar, "caiu": caiu}
 
 
 def main(args):
+    if args[:1] == ["entrada"]:
+        return entrada(args[1] if len(args) == 2 else "")
     if len(args) != 1 or args[0] not in COMANDOS:
         diga(__doc__)
         return 0 if args in (["--help"], ["-h"]) else 2

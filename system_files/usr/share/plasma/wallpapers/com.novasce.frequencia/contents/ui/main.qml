@@ -57,12 +57,16 @@ WallpaperItem {
     Timer { id: volta; interval: 600; onTriggered: if (janelas.count === 0) raiz.acorda() } // só quando a mesa fica vazia de verdade
     Instantiator { id: vigias; model: janelas; delegate: QtObject { required property var model; readonly property bool cobre: (model.IsMaximized === true || model.IsFullScreen === true) && model.IsMinimized !== true; onCobreChanged: raiz.confere() } onObjectAdded: raiz.confere(); onObjectRemoved: Qt.callLater(raiz.confere) }
 
+    // Na tela de entrar: o cartão com o QR vem pronto, do tamanho da tela, e só se põe por cima.
+    Image { anchors.fill: parent; source: configuration.cartao || ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; smooth: true }
+
     KCoreAddons.KUser { id: pessoa }
     Row {
         id: saudacao
         property int hora: new Date().getHours()
         readonly property string nome: pessoa.fullName.trim().split(" ")[0] // conta sem nome: só a saudação
         readonly property real corpo: Math.max(46, Math.min(raiz.width * .066, raiz.height * .108, 112))
+        visible: configuration.saudacao !== false
         opacity: janelas.count ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 200 } }
         x: 28; y: Math.min(raiz.height * .13, 112) + 8
         Timer { interval: 60000; running: true; repeat: true; onTriggered: saudacao.hora = new Date().getHours() }
