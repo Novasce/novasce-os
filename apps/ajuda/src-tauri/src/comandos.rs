@@ -209,7 +209,7 @@ pub struct EsqueciVisao {
 
 #[tauri::command(async)]
 pub fn esqueci(s: State<Estado>) -> Result<EsqueciVisao, String> {
-    let m = s.sinal.maquina().map_err(|_| "Esta máquina ainda não foi registrada. Fale com o Eduardo.".to_string())?;
+    let m = s.sinal.maquina().map_err(|_| "Esta máquina ainda não foi registrada. Fale com quem administra.".to_string())?;
     let (titulo, linha) = esqueci::textos(&m.name, m.owner.as_ref().map(|o| o.first_name.as_str()));
     Ok(EsqueciVisao { svg: esqueci::qr_svg(&esqueci::url_esqueci(&s.config.tenancy_web, &m.id), 156)?, titulo, linha })
 }

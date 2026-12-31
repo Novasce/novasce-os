@@ -66,7 +66,7 @@ export const GUIAS: Guia[] = [
     passos: [
       { titulo: "As suas senhas", oQueFazer: "Guarde no Bitwarden.", ondeClicar: "No sinal de senhas da barra, em Abrir o Bitwarden.", oQueDeveAparecer: "O seu cofre, depois da senha mestra." },
       { titulo: "As senhas do time", oQueFazer: "Use o Cofre do Tenancy.", ondeClicar: "No sinal de senhas da barra, em Abrir o Cofre do time.", oQueDeveAparecer: "O Cofre no Tenancy. Cada senha revelada fica registrada." },
-      { titulo: "Esqueceu a senha do computador", oQueFazer: "Use o código da tela de login.", ondeClicar: "Aponte o celular para o código do canto da tela de login.", oQueDeveAparecer: "Um chamado no Tenancy já dizendo qual é a máquina. Só o Eduardo troca a senha." },
+      { titulo: "Esqueceu a senha do computador", oQueFazer: "Use o código da tela de login.", ondeClicar: "Aponte o celular para o código do canto da tela de login.", oQueDeveAparecer: "Um chamado no Tenancy já dizendo qual é a máquina. Só quem administra troca a senha." },
     ],
   },
   {
