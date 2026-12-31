@@ -86,6 +86,58 @@ describe("as quatro perguntas, do notebook apagado ao pronto", () => {
   });
 });
 
+describe("quem escolheu o papel errado volta", () => {
+  const voltar = (pessoa: Pessoa) => pessoa.click(botao("Voltar ao começo"));
+
+  it("da rede: a primeira pergunta volta com o papel marcado, e o outro vale", async () => {
+    const maquina = ligarMaquina();
+    const pessoa = userEvent.setup();
+    render(<App />);
+    await escolherPapel(pessoa, "Fica na TV");
+    await titulo("Qual é a rede?");
+    await voltar(pessoa);
+    await titulo("Para que ela serve?");
+    expect(screen.getByRole("radio", { name: "Fica na TV" })).toBeChecked();
+    expect(maquina.disco).toMatchObject({ passo: "papel", registro: null });
+    await escolherPapel(pessoa, "De uma pessoa");
+    await titulo("Qual é a rede?");
+    expect(maquina.disco.papel).toBe("notebook");
+  });
+
+  it("do código: o de antes não segue para a pergunta 4, e outro é pedido com o papel certo", async () => {
+    const maquina = ligarMaquina({ passo: "registro", papel: "sede" });
+    maquina.rede = NO_CABO;
+    const pessoa = userEvent.setup();
+    render(<App />);
+    await screen.findByText("R7M 2PX");
+    await voltar(pessoa);
+    await escolherPapel(pessoa, "De uma pessoa");
+    await screen.findByText("R7M 2PX");
+    expect(maquina.pedidos).toEqual(["registrar", "papel notebook", "registrar"]);
+    maquina.diz({ evento: "aprovado", maquina: "m2" });
+    await titulo("De quem ela é?");
+  });
+
+  it("das contas, já aprovada: outro papel pede outro código; o mesmo papel segue com o registro que tem", async () => {
+    const maquina = ligarMaquina({ passo: "dono", papel: "sede", registro: "aprovado" });
+    maquina.rede = NO_CABO;
+    maquina.registrada = true;
+    const pessoa = userEvent.setup();
+    render(<App />);
+    await titulo("Contas pessoais");
+    await voltar(pessoa);
+    await escolherPapel(pessoa, "Fica na TV");
+    expect(await screen.findByText("Aprovada.")).toBeInTheDocument();
+    await titulo("Contas pessoais");
+    expect(maquina.pedidos).not.toContain("registrar");
+
+    await voltar(pessoa);
+    await escolherPapel(pessoa, "De uma pessoa");
+    await screen.findByText("R7M 2PX");
+    expect(maquina.disco).toMatchObject({ papel: "notebook", passo: "registro", registro: null });
+  });
+});
+
 /** Desligar: a janela some e só o que foi para o disco sobra. */
 describe("desligar em cada pergunta e ligar de novo", () => {
   const ligar = (inicio: Parameters<typeof ligarMaquina>[0]) => {

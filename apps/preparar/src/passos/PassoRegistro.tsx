@@ -73,6 +73,11 @@ export function PassoRegistro({ registro, refazendo, despachar }: Props) {
 
   const iniciar = useCallback(async () => {
     despachar({ tipo: "registro-iniciado" });
+    // Quem voltou ao começo e ficou no mesmo papel já tem registro. Outro papel tira o de antes (o ajudante).
+    if (!refazendo && (await api.jaRegistrada().catch(() => false))) {
+      if (aqui.current) despachar({ tipo: "evento-do-registro", evento: { evento: "aprovado", maquina: "" } });
+      return;
+    }
     const internet = await esperarInternet(() => aqui.current);
     if (!aqui.current) return;
     if (!internet) return despachar({ tipo: "sem-internet" });
@@ -81,7 +86,7 @@ export function PassoRegistro({ registro, refazendo, despachar }: Props) {
     } catch (e) {
       despachar({ tipo: "evento-do-registro", evento: { evento: "erro", mensagem: frase(e) } });
     }
-  }, [despachar]);
+  }, [despachar, refazendo]);
 
   useEffect(() => {
     let ativo = true;
@@ -147,6 +152,7 @@ export function PassoRegistro({ registro, refazendo, despachar }: Props) {
         {tem("tentar") && <Botao variante="primario" onClick={() => void iniciar()}>Tentar de novo</Botao>}
         {tem("rede") && <Botao onClick={() => despachar({ tipo: "voltar-a-rede" })}>Voltar para a rede</Botao>}
         {tem("depois") && <Botao onClick={() => despachar({ tipo: "registrar-depois" })}>Registrar depois</Botao>}
+        <Botao disabled={aprovada} onClick={() => despachar({ tipo: "voltar-ao-papel" })}>Voltar ao começo</Botao>
       </div>
     </section>
   );

@@ -63,6 +63,6 @@ b { font-weight: 400; color: var(--nv-tinta); }
 
 .codigo { margin: 0; min-height: 62px; font: 400 56px/1.1 var(--nv-mono); letter-spacing: .06em; color: var(--nv-teal); }
 .aviso-erro { margin: 0; min-height: 22px; font-size: 15px; color: var(--nv-erro); }
-.acoes { margin-top: auto; display: flex; gap: 8px; min-height: 42px; }
+.acoes { margin-top: auto; display: flex; flex-wrap: wrap; gap: 8px; min-height: 42px; }
 .acoes--meio { margin-top: 0; }
 .acoes .nv-botao { min-width: 160px; }

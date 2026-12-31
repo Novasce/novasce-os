@@ -7,9 +7,13 @@ use std::time::Duration;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum FimDoRegistro {
-    Aprovado { machine_id: String },
+    Aprovado {
+        machine_id: String,
+    },
     Negado,
     Expirado,
+    /// Quem pediu o código não o quer mais: nada foi guardado.
+    Cancelado,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,17 +26,20 @@ pub enum ErroDoRegistro {
     SemToken,
 }
 
-pub struct Espera {
+pub struct Espera<'a> {
     pub intervalo: Duration,
     pub tentativas: u32,
+    /// Falso: o papel mudou no meio, e este código registraria a máquina com o papel errado.
+    pub ainda_vale: &'a dyn Fn() -> bool,
 }
 
-impl Default for Espera {
+impl Default for Espera<'_> {
     /// De 5 em 5 segundos, por pouco mais que os 10 minutos do código.
     fn default() -> Self {
         Self {
             intervalo: Duration::from_secs(5),
             tentativas: 125,
+            ainda_vale: &|| true,
         }
     }
 }
@@ -49,6 +56,9 @@ pub fn registrar(
     ao_receber_codigo(&resposta);
     for _ in 0..espera.tentativas {
         dormir(espera.intervalo);
+        if !(espera.ainda_vale)() {
+            return Ok(FimDoRegistro::Cancelado);
+        }
         let situacao = match cliente.esperar_registro(&resposta.poll_token) {
             Ok(situacao) => situacao,
             Err(ErroTenancy::Proibido(_)) => return Ok(FimDoRegistro::Negado),
@@ -66,6 +76,10 @@ pub fn registrar(
                 else {
                     return Err(ErroDoRegistro::SemToken);
                 };
+                // O papel pode ter mudado enquanto a resposta vinha.
+                if !(espera.ainda_vale)() {
+                    return Ok(FimDoRegistro::Cancelado);
+                }
                 guarda.salvar(&MaquinaSalva {
                     machine_id: machine_id.clone(),
                     machine_token,
@@ -135,10 +149,11 @@ mod testes {
 
     fn sem_dormir(_: Duration) {}
 
-    fn rapido(tentativas: u32) -> Espera {
+    fn rapido(tentativas: u32) -> Espera<'static> {
         Espera {
             intervalo: Duration::ZERO,
             tentativas,
+            ainda_vale: &|| true,
         }
     }
 
@@ -304,6 +319,43 @@ mod testes {
         let (fim, ouvido) = trocando(&servidor.url(), 3, false);
         assert_eq!(fim, FimDoRegistro::Expirado);
         assert_eq!(ouvido, ["R7M2PX", "venceu"]);
+    }
+
+    /// Voltar e escolher outro papel cancela o código de antes, mesmo que alguém o aprove depois.
+    #[test]
+    fn o_codigo_pedido_com_outro_papel_nao_registra_a_maquina() {
+        for ainda_vale_por in [1, 2] {
+            let (mut servidor, _codigo) = servidor_com_codigo();
+            let _espera = espera(
+                &mut servidor,
+                200,
+                r#"{"status":"approved","machineId":"m1","machineToken":"nvos_m_abc"}"#,
+            )
+            .create();
+            let pasta = tempfile::tempdir().unwrap();
+            let guarda = GuardaDoToken::em(pasta.path().join("maquina.json"));
+            // Muda antes de perguntar, ou enquanto a resposta vem.
+            let vezes = std::cell::Cell::new(0);
+            let ainda_vale = || {
+                vezes.set(vezes.get() + 1);
+                vezes.get() < ainda_vale_por
+            };
+            let fim = registrar_trocando_o_vencido(
+                &ClienteTenancy::novo(&servidor.url()),
+                &guarda,
+                &pedido(),
+                &Espera {
+                    ainda_vale: &ainda_vale,
+                    ..rapido(3)
+                },
+                &sem_dormir,
+                3,
+                &mut |_| true,
+            )
+            .unwrap();
+            assert_eq!(fim, FimDoRegistro::Cancelado);
+            assert_eq!(guarda.ler().unwrap(), None);
+        }
     }
 
     #[test]

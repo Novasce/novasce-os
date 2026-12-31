@@ -5,6 +5,7 @@ use crate::troca;
 use novasce_core::contrato::Papel;
 use novasce_core::gravar;
 use novasce_core::sistema::{ler_papel, CAMINHO_PAPEL};
+use novasce_core::token::CAMINHO_DA_MAQUINA;
 use std::fs;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -251,7 +252,15 @@ pub fn nome_para(papel: Papel, machine_id: &str) -> String {
 /// No notebook, tira o que era só da sede (reinstalar um notebook que voltou). Na máquina que
 /// trabalha sozinha, liga os agentes, tira o sono e a tranca e nenhuma conta entra sozinha.
 /// É o caminho do Preparar; a máquina já em uso troca pelo `trocar-papel`, que sabe voltar.
+///
+/// Quem voltou e escolheu outro papel perde o registro do papel errado, que sai antes de o papel mudar:
+/// uma queda no meio não deixa os dois desencontrados. A máquina já pronta fica com o dela até o novo
+/// ser aprovado.
 pub fn definir_papel(amb: &Ambiente, papel: Papel) -> Result<(), ErroHelper> {
+    let trocou = ler_papel(&amb.caminho(CAMINHO_PAPEL)).is_some_and(|antes| antes != papel);
+    if trocou && !amb.caminho(CAMINHO_PREPARADO).exists() {
+        amb.remover(CAMINHO_DA_MAQUINA)?;
+    }
     amb.gravar(
         CAMINHO_PAPEL,
         format!("{}\n", papel.como_texto()).as_bytes(),
@@ -722,6 +731,29 @@ pub(crate) mod testes {
         };
         definir_papel(&amb, Papel::Notebook).unwrap();
         assert!(falso.chamou(&format!("{HOSTNAMECTL} hostname novasce-notebook-c0ff")));
+    }
+
+    #[test]
+    fn trocar_de_papel_no_meio_do_preparar_tira_o_registro_do_papel_errado() {
+        let raiz = raiz_com_a_imagem();
+        let falso = Falso::com(&[]);
+        let amb = Ambiente {
+            raiz: raiz.path().to_path_buf(),
+            executor: &falso,
+        };
+        let registrada = || amb.caminho(CAMINHO_DA_MAQUINA).exists();
+        definir_papel(&amb, Papel::Sede).unwrap();
+        amb.gravar(CAMINHO_DA_MAQUINA, b"{}", 0o600).unwrap();
+        definir_papel(&amb, Papel::Sede).unwrap();
+        assert!(registrada(), "o mesmo papel: o registro continua valendo");
+        definir_papel(&amb, Papel::Notebook).unwrap();
+        assert!(!registrada(), "o registro era da TV");
+
+        // A máquina já pronta só troca de registro quando o novo é aprovado.
+        amb.gravar(CAMINHO_DA_MAQUINA, b"{}", 0o600).unwrap();
+        amb.gravar(CAMINHO_PREPARADO, b"ok", 0o644).unwrap();
+        definir_papel(&amb, Papel::Autonoma).unwrap();
+        assert!(registrada());
     }
 
     #[test]

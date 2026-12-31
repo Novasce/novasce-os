@@ -47,6 +47,7 @@ function Perguntas({ inicio }: { inicio: Inicio }) {
     void api.avancar(passo, registro).catch(() => undefined);
   }, [passo, registro]);
 
+  const voltar = () => despachar({ tipo: "voltar-ao-papel" });
   return (
     <div className="preparar">
       <aside className="lateral">
@@ -67,7 +68,7 @@ function Perguntas({ inicio }: { inicio: Inicio }) {
       </aside>
       <main className="conteudo">
         {estado.passo === "papel" && <PassoPapel atual={estado.papel} aoDefinir={(papel, nome) => despachar({ tipo: "papel-definido", papel, nome })} />}
-        {estado.passo === "rede" && <PassoRede aoConectar={(rede) => despachar({ tipo: "rede-pronta", rede })} />}
+        {estado.passo === "rede" && <PassoRede aoConectar={(rede) => despachar({ tipo: "rede-pronta", rede })} aoVoltar={voltar} />}
         {estado.passo === "registro" && <PassoRegistro registro={estado.registro} refazendo={estado.refazendo} despachar={despachar} />}
         {estado.passo === "dono" && estado.papel && (
           <PassoDono

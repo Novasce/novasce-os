@@ -55,6 +55,8 @@ export function ligarMaquina(antes: Partial<Inicio> = {}) {
   });
   falso.definirPapel.mockImplementation(async (papel) => {
     pedidos.push(`papel ${papel}`);
+    // Como o ajudante: outro papel tira o registro do papel de antes.
+    if (disco.papel !== null && disco.papel !== papel) maquina.registrada = false;
     disco.papel = papel;
     return (disco.nome = `novasce-${papel}-3f2a`);
   });

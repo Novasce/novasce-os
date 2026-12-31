@@ -53,6 +53,7 @@ export type Acao =
   | { tipo: "papel-definido"; papel: Papel; nome: string }
   | { tipo: "rede-pronta"; rede: string }
   | { tipo: "voltar-a-rede" }
+  | { tipo: "voltar-ao-papel" }
   | { tipo: "registro-iniciado" }
   | { tipo: "evento-do-registro"; evento: EventoDoHelper }
   | { tipo: "sem-internet" }
@@ -77,6 +78,9 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
       return { ...estado, rede: acao.rede, passo: "registro" };
     case "voltar-a-rede":
       return { ...estado, registro: PARADO, passo: "rede" };
+    // O registro não vai junto: se ele ainda serve para o papel escolhido, a própria máquina diz.
+    case "voltar-ao-papel":
+      return { ...estado, registro: PARADO, passo: "papel" };
     case "registro-iniciado":
       return { ...estado, registro: PARADO };
     case "evento-do-registro":

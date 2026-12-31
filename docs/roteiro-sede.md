@@ -240,6 +240,7 @@ São quatro perguntas. Fechar, desligar ou faltar luz em qualquer uma volta para
 | 7.3b Código recusado (teste opcional) | Recusar no Tenancy | "Quem administra recusou este código." e o botão **Pedir outro código** |
 | 7.3c Código vencido (teste opcional) | Esperar 10 minutos sem aprovar | O código troca sozinho, sem pedir a senha de administrador, e a linha diz que o de antes venceu. Depois de seis seguidos (uma hora), para e deixa pedir outro |
 | 7.3d Desligar no meio (teste opcional) | Com o código na tela, desligar no botão e ligar | Volta ao código, com um novo |
+| 7.3e Papel errado (teste opcional) | Com o código na tela, **Voltar ao começo**, escolher outro papel e seguir | Um código novo. O de antes não vale mais nesta máquina: se alguém o aprovar no Tenancy, ele fica lá como uma máquina que nunca dá sinal, e quem administra o apaga |
 | 7.4 Contas pessoais | Criar uma conta de teste ("Teste Sede", `teste@novasce.com`), digitar uma senha de teste duas vezes (8 caracteres ou mais) e clicar **Concluir** | Com as duas senhas diferentes, "As duas senhas não batem." e o **Criar a conta** apagado. Com as duas iguais: "Contas nesta máquina: teste." e a tela "Tudo pronto" |
 
 Conferência do Wi-Fi (só se o 7.2b foi feito). A senha vai só na conversa com o NetworkManager, nunca pela linha de comando. Depois de conectar:

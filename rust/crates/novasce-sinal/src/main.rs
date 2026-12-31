@@ -182,7 +182,7 @@ fn pair(config: &Config) -> ExitCode {
             eprintln!("O Tenancy recusou este código. Rode de novo para gerar outro.");
             ExitCode::from(1)
         }
-        Ok(FimDoRegistro::Expirado) => {
+        Ok(FimDoRegistro::Expirado | FimDoRegistro::Cancelado) => {
             eprintln!("O código venceu ou já foi usado. Rode de novo para gerar outro.");
             ExitCode::from(1)
         }

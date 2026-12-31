@@ -42,7 +42,7 @@ function notaDaRede(r: Rede): string {
   return { aberta: "Aberta, sem senha", senha: "Pede senha", outra: "Pede um cadastro: use outra ou o cabo" }[r.seguranca];
 }
 
-export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }) {
+export function PassoRede({ aoConectar, aoVoltar }: { aoConectar: (rede: string) => void; aoVoltar?: () => void }) {
   const [rede, setRede] = useState<EstadoRede | null>(null);
   const [idEscolhida, setIdEscolhida] = useState<string | null>(null);
   const [senha, setSenha] = useState("");
@@ -219,6 +219,7 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
         <Botao type="submit" variante="primario" disabled={ocupado || !podeIr}>
           {escolhida ? "Conectar" : "Continuar"}
         </Botao>
+        <Botao disabled={ocupado} onClick={aoVoltar}>Voltar ao começo</Botao>
       </div>
     </form>
   );

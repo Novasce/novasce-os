@@ -14,6 +14,7 @@ use novasce_helper::troca;
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{IsTerminal, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -185,7 +186,15 @@ fn texto_do_tenancy(erro: ErroTenancy) -> String {
     }
 }
 
+/// O papel como está no disco agora. O Preparar grava de novo a cada escolha, até a mesma: quem voltou à
+/// primeira pergunta cancela o código que tinha pedido.
+fn escolha_do_papel(caminho: &Path) -> Option<(u64, i64, i64)> {
+    let m = std::fs::metadata(caminho).ok()?;
+    Some((m.ino(), m.mtime(), m.mtime_nsec()))
+}
+
 fn registrar() -> Result<(), String> {
+    let escolha = escolha_do_papel(Path::new(CAMINHO_PAPEL));
     let papel = ler_papel(Path::new(CAMINHO_PAPEL))
         .ok_or("Defina o papel da máquina antes de registrar.")?;
     let pedido = PedidoDeRegistro {
@@ -198,7 +207,10 @@ fn registrar() -> Result<(), String> {
         &cliente()?,
         &GuardaDoToken::padrao(),
         &pedido,
-        &Espera::default(),
+        &Espera {
+            ainda_vale: &|| escolha_do_papel(Path::new(CAMINHO_PAPEL)) == escolha,
+            ..Espera::default()
+        },
         &std::thread::sleep,
         registro::CODIGOS_SEGUIDOS,
         &mut |aviso| {
@@ -216,6 +228,8 @@ fn registrar() -> Result<(), String> {
         }
         Ok(FimDoRegistro::Negado) => json!({"evento": "negado"}),
         Ok(FimDoRegistro::Expirado) => json!({"evento": "expirado"}),
+        // Quem pediu já está noutra pergunta: um evento daqui se misturaria com o do código novo.
+        Ok(FimDoRegistro::Cancelado) => return Ok(()),
         Err(ErroDoRegistro::Tenancy(ErroTenancy::SemModulo)) => json!({"evento": "sem-modulo"}),
         Err(erro) => return Err(erro.to_string()),
     });
@@ -253,6 +267,20 @@ mod testes {
             sem.comando,
             Comando::CriarConta { dono: None, .. }
         ));
+    }
+
+    #[test]
+    fn escolher_o_papel_de_novo_muda_a_escolha_mesmo_sendo_o_mesmo() {
+        let d = tempfile::tempdir().unwrap();
+        let papel = d.path().join("papel");
+        assert_eq!(escolha_do_papel(&papel), None);
+        let escolher = || {
+            novasce_core::gravar::de_uma_vez(&papel, b"sede\n", 0o644).unwrap();
+            escolha_do_papel(&papel)
+        };
+        let primeira = escolher();
+        assert_eq!(escolha_do_papel(&papel), primeira);
+        assert_ne!(escolher(), primeira);
     }
 
     #[test]

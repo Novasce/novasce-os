@@ -191,6 +191,9 @@ export function PassoDono({ papel, registrado, pessoaDeAntes, contas, despachar 
             É outra pessoa
           </Botao>
         )}
+        <Botao disabled={ocupado} onClick={() => despachar({ tipo: "voltar-ao-papel" })}>
+          Voltar ao começo
+        </Botao>
       </div>
     </form>
   );
