@@ -1,0 +1,67 @@
+/* A pele da janela Nuvem. O que funciona está nos .tsx: daqui para baixo é só aparência. */
+html, body, #raiz { height: 100%; margin: 0; }
+body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--nv-fonte); letter-spacing: var(--nv-espaco); -webkit-font-smoothing: antialiased; }
+p, h2, ul, blockquote { margin: 0; padding: 0; }
+ul { list-style: none; }
+.janela { display: grid; grid-template-columns: 220px 1fr; height: 100vh; }
+
+.partes { display: flex; flex-direction: column; gap: 2px; min-height: 0; border-right: 1px solid var(--line); padding: 22px 0 0; }
+.casa { display: flex; align-items: center; gap: 10px; padding: 0 20px 18px; font-size: 18px; letter-spacing: -.02em; }
+.partes button { flex: none; margin: 0 10px; padding: 10px; border: 0; border-radius: var(--nv-raio); background: none; color: var(--ink2); font: 400 16px/1.2 var(--nv-fonte); letter-spacing: inherit; text-align: left; cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva), color var(--nv-troca) var(--nv-curva); }
+.partes button:hover { background: var(--teal-soft); color: var(--ink); }
+.partes button:focus-visible { outline-offset: -2px; }
+.partes button[aria-current] { background: var(--escolha); color: var(--teal-deep); }
+.onda { flex: 1; max-height: 170px; margin-top: auto; }
+
+.parte { box-sizing: border-box; height: 100vh; min-width: 0; padding: 26px 32px 0; display: grid; grid-template-rows: 92px minmax(0, 1fr) 56px; }
+.resumo { margin-top: 10px; color: var(--ink2); }
+.da-nota { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conteudo { min-height: 0; overflow: auto; margin: 0 -4px; padding: 4px; }
+.pe { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); }
+.pe .status { flex: 1; line-height: 1.3; }
+.pe .link { flex: none; }
+.link:disabled { color: var(--nv-desligado); cursor: default; }
+
+.linhas { display: flex; flex-direction: column; }
+/* Fora da vista, a linha não se desenha: mil notas pesam como as dez que aparecem. */
+.linha { box-sizing: border-box; height: 46px; flex: none; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-height: 46px; }
+.linha.esqueleto { height: 30px; margin: 8px 0; border: 0; }
+.linha.resto { display: flex; align-items: center; padding: 0 10px; color: var(--ink2); }
+.linha-dentro { box-sizing: border-box; width: 100%; height: 45px; display: flex; align-items: center; gap: 12px; padding: 0 10px; border: 0; border-radius: var(--nv-raio); background: none; color: var(--ink); font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva); }
+.linha-dentro:hover { background: var(--teal-soft); }
+.linha-dentro:focus-visible { outline-offset: -2px; }
+.tipo { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--teal); stroke-width: 1.35; stroke-linejoin: round; }
+.nome { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onde { font-size: 14px; color: var(--ink2); }
+.marca { box-sizing: border-box; flex: none; min-width: 112px; padding: 3px 8px; border: 1px solid transparent; font-size: 14px; text-align: right; color: var(--ink2); }
+.marca.subindo { color: var(--teal-deep); }
+.marca.so-aqui, .marca.nao-sei, .marca.espera-rede { color: var(--alerta); }
+.downloads .marca.so-aqui { color: var(--ink2); }
+/* Só a nota se resolve num toque; a pasta apenas diz que tem uma dentro. */
+.marca.duas-versoes { color: var(--teal-deep); }
+.nota-da-lista .marca.duas-versoes { border-color: var(--teal); background: var(--nv-papel); color: var(--teal-deep); text-align: center; }
+
+.aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding: 8px 10px; font-size: 16px; color: var(--ink2); }
+.aviso p { max-width: 52ch; }
+
+.pergunta .conteudo { display: flex; flex-direction: column; gap: 18px; }
+.versoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; flex: 1 0 auto; }
+.versoes[data-quantas="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.versao { box-sizing: border-box; min-height: 260px; border: 1px solid var(--line); border-radius: var(--nv-raio-cartao); padding: 18px 20px 20px; display: flex; flex-direction: column; }
+.versao.esqueleto { border: 0; }
+.versao h2 { font: 400 21px/1.2 var(--nv-fonte); letter-spacing: -.025em; }
+.hora { margin-top: 4px; color: var(--ink2); }
+.versao .muda { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 16px 0; }
+/* A linha da nota aparece como foi escrita; a comprida quebra e para na quarta linha. */
+.versao blockquote { font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.versao .nv-botao { align-self: flex-start; min-width: 116px; }
+@media (max-height: 540px) {
+  .pergunta .conteudo { gap: 12px; }
+  .versao { min-height: 226px; padding: 12px 16px 14px; }
+  .versao h2 { font-size: 18px; }
+  .versao .muda { gap: 4px; padding: 8px 0; }
+  .versao blockquote { font-size: 15px; -webkit-line-clamp: 2; }
+}
+.as-duas { flex: none; display: flex; align-items: center; gap: 16px; padding: 0 0 12px; color: var(--ink2); }
+.as-duas .nv-botao { min-width: 116px; }
+.as-duas p { flex: 1; }

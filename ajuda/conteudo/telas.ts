@@ -24,10 +24,10 @@ export const TELAS: AjudaDeTela[] = [
   {
     tela: "arquivos", nome: "Arquivos",
     titulo: "Documentos fica salvo no seu Google Drive. O brain fica salvo no GitHub.",
-    resumo: "O sinal de nuvem da barra diz se está salvo, subindo ou com problema.",
+    resumo: "Toque no sinal de nuvem da barra: a janela mostra o que está salvo, o que está subindo e o que tem problema.",
     perguntas: [
       { titulo: "Arquivo de RH vai onde?", resposta: "No Tenancy, no cadastro do colaborador. Nunca no Drive." },
-      { titulo: "Apareceu uma cópia com o nome do computador", resposta: "O mesmo arquivo mudou em dois lugares. Nada foi apagado: abra as duas cópias e fique com a certa." },
+      { titulo: "Apareceu uma cópia com o nome do computador", resposta: "O mesmo arquivo mudou em dois lugares, e nada foi apagado. Se for nota do Brain, toque na nuvem da barra e escolha qual fica. Se for documento, abra os dois e fique com o certo." },
     ],
   },
   {
