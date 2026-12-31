@@ -121,14 +121,33 @@ SENTIDO_PROPRIO = {"folder-new", "folder-add", "folder-sync", "folder-stash"}  #
 TOPO = "text application image audio inode video message model multipart x-content x-epoc".split()
 
 
-def do_kde(raiz):
-    """{nome: {(contexto, tamanho): arquivo}} de um tema no arranjo do Breeze."""
+def do_kde(raiz, quebrados=None):
+    """{nome: {(contexto, tamanho): arquivo}} de um tema no arranjo do Breeze. Atalho que não leva a lugar nenhum fica
+    de fora, e vai para a lista `quebrados`: um descuido do Breeze não pode parar a montagem da semana."""
     nomes = {}
     for f in sorted(raiz.glob("*/*/*.svg")):
         contexto, tamanho = f.parts[-3:-1]
-        if "@" not in tamanho:
+        if "@" in tamanho:
+            continue
+        if f.exists():
             nomes.setdefault(f.stem, {})[contexto, tamanho] = f
+        elif quebrados is not None:
+            quebrados.append(f.relative_to(raiz))
     return nomes
+
+
+def por_tamanho(arquivos):
+    """{tamanho do nosso tema: arquivo do Breeze}. Se o Breeze só tem o nome em outros (96, 128, scalable), o mais próximo."""
+    def numero(tamanho):
+        return 16 if tamanho == "symbolic" else int(tamanho) if tamanho.isdigit() else max(TAMANHOS_KDE)
+    tem = {}
+    for (_, tamanho), f in arquivos.items():
+        tem.setdefault(numero(tamanho), f)
+    certos = {t: f for t, f in tem.items() if t in TAMANHOS_KDE}
+    if certos:
+        return certos
+    de, para = min(((d, p) for d in tem for p in TAMANHOS_KDE), key=lambda x: (abs(x[0] - x[1]), x))
+    return {para: tem[de]}
 
 
 def acha(nome, temos):
@@ -178,9 +197,12 @@ def liga(tema, icones, mime=Path("/usr/share/mime")):
     desenhos = dict(onde)
     if not desenhos:
         raise SystemExit(f"Nenhum desenho em {tema}")
-    breeze = do_kde(icones / "breeze")
+    quebrados = []
+    breeze = do_kde(icones / "breeze", quebrados)
     if not breeze:
         raise SystemExit(f"Não achei o Breeze em {icones}: o tema da casa herda dele")
+    for f in quebrados:
+        print(f"pulado, atalho quebrado no Breeze: {f}")
 
     def apelida(novo, desenho):
         if novo in onde:
@@ -206,10 +228,9 @@ def liga(tema, icones, mime=Path("/usr/share/mime")):
                 escalada.symlink_to(str(t))
     irmaos = icones.resolve() == tema.resolve().parent
     for nome in devolvidos:
-        for (_, tamanho), f in breeze[nome].items():
-            tamanho = "16" if tamanho == "symbolic" else tamanho
-            atalho = tema / "kde" / tamanho / f"{nome}.svg"
-            if tamanho.isdigit() and int(tamanho) in TAMANHOS_KDE and not atalho.is_symlink():
+        for tamanho, f in por_tamanho(breeze[nome]).items():
+            atalho = tema / "kde" / str(tamanho) / f"{nome}.svg"
+            if not atalho.is_symlink():
                 atalho.symlink_to(Path("../../..", *f.parts[-4:]) if irmaos else f)
     return len(desenhos), apelidos, feitos, len(devolvidos)
 

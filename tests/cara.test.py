@@ -1,9 +1,11 @@
 """Testa o que o novasce-cara faz com os arquivos da pessoa: guardar, vestir e devolver. Roda no macOS e no Linux."""
 import base64
+import contextlib
 import datetime
 import http.server
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -452,6 +454,32 @@ class Icones(unittest.TestCase):
 
     def test_sem_os_atalhos_a_conferencia_reclama(self):
         self.assertTrue(any("preferences-system-network" in e for e in self.n.confere(self.tema, self.icones)))
+
+    def test_tamanho_que_o_tema_nao_tem_usa_o_mais_proximo(self):
+        for nome in ("apps/96/preferences-system-novo", "apps/128/preferences-system-grande", "apps/8/preferences-system-mini", "apps/scalable/preferences-system-solto"):
+            f = self.icones / "breeze" / f"{nome}.svg"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("<svg/>")
+        self.liga()
+        self.assertEqual(self.n.confere(self.tema, self.icones), [])
+        for nome, tamanho in (("novo", "64"), ("grande", "64"), ("mini", "16"), ("solto", "64")):
+            self.assertIn("breeze", (self.tema / "kde" / tamanho / f"preferences-system-{nome}.svg").resolve(strict=True).parts, nome)
+        # Quem tem um tamanho do tema fica com ele: o vizinho não entra por cima.
+        self.assertFalse((self.tema / "kde/64/preferences-system-network.svg").is_symlink())
+
+    def test_atalho_quebrado_do_breeze_e_pulado_e_dito(self):
+        for nome in ("apps/48/preferences-system-sumiu", "apps/22/preferences-system-network", "mimetypes/64/application-x-sumiu", "apps/96/preferences-system-sumiu"):
+            f = self.icones / "breeze" / f"{nome}.svg"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.symlink_to("nao-existe.svg")
+        dito = io.StringIO()
+        with contextlib.redirect_stdout(dito):
+            self.liga()
+            self.assertEqual(self.n.confere(self.tema, self.icones), [])
+        for nome in ("apps/48/preferences-system-sumiu.svg", "apps/22/preferences-system-network.svg", "mimetypes/64/application-x-sumiu.svg"):
+            self.assertIn(nome, dito.getvalue())
+        self.assertFalse(any(f.is_symlink() and not f.exists() for f in self.tema.rglob("*")))
+        self.assertIn("breeze", self.alvo("preferences-system-network").parts, "o tamanho que presta continua valendo")
 
     def test_ligar_de_novo_da_no_mesmo(self):
         lista = lambda: sorted((str(f), os.readlink(f)) for f in self.tema.rglob("*") if f.is_symlink())

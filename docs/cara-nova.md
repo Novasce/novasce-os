@@ -46,7 +46,7 @@ Um tema de ícones na família dos sete da linha: grade de 24, traço de 1,35, p
 | Conferir numa máquina | `python3 -I cara-nova/icones/nomes.py --conferir /usr/share/icons/novasce-cara-nova` |
 
 - **Os outros nomes não estão no git.** São uns 1.200 atalhos que o `nomes.py` cria na montagem e no `instalar.sh`, com o Breeze e os tipos de arquivo daquela máquina.
-- **O KDE corta o nome antes de olhar o tema herdado.** Sem o atalho em `kde/`, `preferences-system-network` mostraria o nosso `preferences-system`. O `nomes.py` acha esses casos e devolve cada um ao Breeze; a montagem para se sobrar algum.
+- **O KDE corta o nome antes de olhar o tema herdado.** Sem o atalho em `kde/`, `preferences-system-network` mostraria o nosso `preferences-system`. O `nomes.py` acha esses casos e devolve cada um ao Breeze; a montagem para se sobrar algum. Nome que o Breeze só tem em 96 ou 128 usa o tamanho mais próximo, e atalho quebrado no Breeze é pulado e dito no registro da montagem.
 - **Marca dos outros não se redesenha.** WhatsApp, Claude, Chrome e os aplicativos do KDE com marca própria (Kate, Discover) mantêm o ícone deles. Arquivos e Ajustes têm o da casa, como já era na linha.
 - **O logo continua o vetor oficial:** `novasce-logo` e `novasce-atualizacao` não estão no tema.
 - **Brain e Espaços** têm desenho (`folder-novasce-brain` e `folder-novasce-espacos`), mas nada os põe nas pastas da pessoa ainda.
