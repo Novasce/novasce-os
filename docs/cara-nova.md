@@ -17,6 +17,8 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Peça | Onde (`system_files/usr/share/`) |
 |---|---|
 | Fundo com a saudação e a frequência | `plasma/wallpapers/com.novasce.frequencia` |
+| Fundo da tela de entrar | `plasma/wallpapers/com.novasce.entrada` |
+| Tela de trancar | `plasma/shells/com.novasce.tranca` |
 | "Buscar" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
 | Linha de aplicativos e "Tudo" | `plasma/plasmoids/com.novasce.linha` |
 | Barras brancas | `plasma/desktoptheme/novasce-cara-nova` |
@@ -54,12 +56,22 @@ O lugar de cada aplicativo sai da lista do `main.qml`, nunca do que está aberto
 
 ## A abertura: da máquina ligando até a mesa
 
-São duas telas, e cada uma tem um dono. As duas mostram uma linha que conta o que já abriu, nunca o tempo que falta.
+São três telas, e cada uma tem um dono. A linha conta o que já abriu, nunca o tempo que falta, e é a mesma do começo ao fim: enche na tela de ligar e, na de entrar, se estica e abre na frequência.
 
 | Tela | De quem | Onde | Estado |
 |---|---|---|---|
 | Ligar (Plymouth): cata-vento verde no branco, a linha e a senha do disco | da máquina inteira | `plymouth/themes/novasce-cara-nova`, peças em `marca/plymouth-cara-nova` | na imagem e desligada |
+| Entrar: a frequência, a hora e o campo do KDE | da máquina inteira | `plasma/wallpapers/com.novasce.entrada` | desligada; `sudo novasce-cara entrada ligar` |
 | Carregar a mesa (KSplash) | de cada pessoa | `plasma/look-and-feel/com.novasce.caranova` | liga e desliga com o `novasce-cara` |
+
+Como a tela de ligar funciona:
+
+- **A linha:** o systemd avisa o Plymouth a cada serviço que abre. O `novasce-cara-nova.script` tem 13 marcos, na ordem medida numa máquina virtual, e a linha anda quando um chega. Marco que não existe naquela máquina não segura a linha: o seguinte passa por ele.
+- **"Terminando a versão nova":** o `novasce-ligar-versao.service` compara a versão da imagem com a da última vez. Só fala quando ela subiu: nem na primeira vez, nem ao voltar de versão. Sem o tema da cara nova, sai sem fazer nada.
+- **A senha do disco:** o título, o campo com um ponto por letra e uma linha de aviso (senha errada, Caps Lock). O idioma do teclado não aparece ali.
+- **O fim:** o `ligar-pronta` roda antes do `plymouth quit` de fábrica, enche a linha e deixa a última imagem até a tela de entrar abrir. O `plymouth quit` continua lá: se o nosso falhar, é ele que tira a tela da frente.
+- **Com o tema quebrado** a tela fica preta, mas a senha do disco digitada às cegas vale e a máquina liga (provado).
+- As palavras são imagens feitas de `marca/plymouth-cara-nova/*.svg`: o initramfs não leva letra. Palavra nova é um SVG, o nome dele no `20-plymouth.sh` e no `tests/imagem.sh`.
 
 A tela de ligar não muda para ninguém sem a palavra de quem administra o repositório. Quando vier:
 
@@ -97,7 +109,11 @@ A frequência só fica viva uns 6 segundos depois que a pessoa chega; o resto do
 
 ## A tela de entrar
 
-O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo vira a frequência, sem a saudação; o cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima; as cores e a letra entram no `kdeglobals` da conta do greeter. O relógio e a caixa de senha continuam os do Plasma.
+O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo é o `com.novasce.entrada`: a linha da tela de ligar vira a frequência, com a hora e a data sem sombra (o relógio do KDE sai pelo `ShowClock=false`). O cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima; as cores e a letra entram no `kdeglobals` da conta do greeter. A caixa de senha, a senha errada, o Caps Lock e o teclado são do Plasma.
+
+Quando a pessoa começa a entrar, o KDE desfoca o fundo e muda as cores dele. O desenho fica por cima desse filtro e clareia para 30%.
+
+O fundo é outro programa, e erro nele não impede de entrar (provado numa máquina virtual, até entrar na conta): com o `Entrada.qml` quebrado fica o branco com a caixa da senha, sem a hora; com o `main.qml` quebrado, preto com a caixa da senha.
 
 Ela é da máquina inteira, então vem desligada. Liga com `sudo novasce-cara entrada ligar`, só com a palavra de quem decide pela máquina, e volta com `sudo novasce-cara entrada desligar`, que devolve os dois arquivos byte a byte (`tests/cara.test.py`). O `ligar` grava a chave `/etc/novasce/entrada-cara-nova`, e o `novasce-login-qr` passa a desenhar também o `cartao.png`.
 
@@ -111,10 +127,43 @@ sudo systemctl reboot -i
 **Antes de voltar a uma versão que não tem a cara nova** (`bootc rollback` ou outra imagem), desligue as duas: `sudo novasce-cara entrada desligar` e, em cada conta que ligou, `novasce-cara desligar`. O que o `ligar` grava mora no `/etc` e nas contas, e a versão antiga não tem as peças nem o comando para desfazer.
 
 - O comando recusa, sem mudar nada, se houver atalho simbólico na pasta da conta da tela de entrar.
-- Provado no ensaio de 30/12/2026, numa mesa virtual: o greeter e o fundo da imagem, com os arquivos que o `ligar` grava, mostram a frequência, o cartão e o relógio escuro.
-- Não provado numa máquina de verdade: a tela de entrar real e a sincronia de cores da tela de login nas Configurações do KDE, que pode reescrever o `kdeglobals` do greeter.
+- Provado em 31/12/2026 numa máquina virtual com a imagem publicada e estas peças: ligar, entrar, tela em pé e dois monitores.
+- Não provado numa máquina de verdade: a placa de vídeo, o cartão com celular e a sincronia de cores da tela de login nas Configurações do KDE, que pode reescrever o `kdeglobals` do greeter.
+
+## A tela de trancar
+
+Liga e desliga com o `novasce-cara`, junto com a mesa. **Depois do `ligar`, ela muda na próxima vez que a pessoa entrar; depois do `desligar`, volta na hora.** Quem já estava com a cara nova ligada antes desta versão desliga e liga de novo para ter a tranca.
+
+Quem tranca, confere a senha e abre é o KDE (`kscreenlocker`). Só a aparência é nossa, e nada nos nossos arquivos abre a máquina: o KDE só aceita sair depois que a senha passou.
+
+| Arquivo (`com.novasce.tranca/contents/lockscreen`) | O que faz |
+|---|---|
+| `LockScreen.qml` | a porta: só importa o `QtQuick` e escolhe a tela |
+| `Desenho.qml`, `Comum.qml` | a tela da casa; o que é igual em todos os monitores |
+| `Reserva.qml` | só um campo, para quando nem a da casa nem a do KDE abrem |
+
+- **A tela do KDE entra sozinha** se o desenho não abre, se em 3 segundos não tem campo à vista, se a placa de vídeo caiu ou se a pessoa usa outro jeito de entrar além da senha e da digital. **F8** troca para ela a pedido.
+- **Como liga:** `PLASMA_DEFAULT_SHELL` num complemento do `plasma-kwin_wayland.service` da pessoa e a chave `novasce` no `kscreenlockerrc`. Não se usa o `ShellPackage` do `plasmashellrc`, porque o painel lê o mesmo e trocaria a mesa.
+- **O fundo escolhido no KDE para o bloqueio fica como está:** ele só aparece quando a tela do KDE entra.
+- **Não aparecem na tela da casa:** a bateria e o controle da música que a do KDE mostra.
+- **Se o `LockScreen.qml` se corromper**, o KDE abre a tela azul de emergência dele, que no 6.8.4 não aceita nem a senha certa (é assim também sem a cara nova). Saída: Ctrl + Alt + F3, entrar com a mesma conta, `loginctl` para ver o número da sessão com `seat0` e `tty2`, `loginctl unlock-session NÚMERO` e Ctrl + Alt + F2.
+- **Não provado:** o leitor de digital, o cartão e uma placa de vídeo de verdade.
+
+Provado em 31/12/2026 numa máquina virtual, quebrando de propósito: em todos os casos a senha errada manteve trancada, e a certa abriu em todos menos na tela azul do KDE.
+
+Gasto parado, com a tela acesa, na mesma máquina virtual (sem placa de vídeo, processador da tranca e do KWin a cada 5 segundos):
+
+| Tela | Primeiros 5 s | Depois de 10 s |
+|---|---|---|
+| Da casa | 8,8 s | zero; 0,09 s na virada do minuto |
+| Do KDE | 2,0 s | de 0,7 a 0,8 s, sem parar |
+
+A frequência acorda quando a tela abre, e sem placa isso pesa no começo; depois ela só anda um passo por minuto.
 
 ## Armadilhas
+
+- A tela de entrar recusa o terceiro início em 30 segundos (`StartLimitBurst=2`): ensaio que reinicia o `plasmalogin` duas vezes seguidas vê uma tela preta que não é defeito.
+- Na tranca, o foco vai no `Loader`, não na tela que ele abriu: no item, o campo do KDE fica sem teclado.
 
 - O JavaScript do QML não tem tudo o que o do navegador tem: `flatMap` não existe no Qt 6 desta base, e o erro só aparece no registro do `plasmashell`, com a busca vazia.
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).
