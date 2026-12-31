@@ -21,7 +21,7 @@ desenhar = importlib.util.module_from_spec(spec)
 sys.dont_write_bytecode = True
 spec.loader.exec_module(desenhar)
 
-TAMANHOS = ((16, 16), (22, 22), (32, 24), (64, 24))  # pixels na tela, desenho usado
+TAMANHOS = ((16, 16), (22, 22), (32, 24), (64, 48))  # pixels na tela, desenho usado
 PRETO, CHUMBO, VERDE = QColor("#060808"), QColor("#3A4245"), QColor("#00666C")
 GRUPOS = (("places", "Pastas e lugares"), ("devices", "Discos e aparelhos"), ("mimetypes", "Arquivos"), ("status", "Sinais da barra"), ("apps", "Aplicativos"))
 COLUNAS, LARG, ALT, MARGEM = 7, 190, 106, 56

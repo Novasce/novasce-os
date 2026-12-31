@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 CONTEXTOS = ("places", "devices", "mimetypes", "status", "apps")
-PASTAS = ("16", "22", "scalable")
+PASTAS = ("16", "22", "scalable", "48")
 TAMANHOS_KDE = (16, 22, 24, 32, 48, 64)
 
 APELIDOS = {

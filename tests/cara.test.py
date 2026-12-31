@@ -190,7 +190,7 @@ class Icones(unittest.TestCase):
         self.assertEqual(lista(novo), lista(SHARE / TEMA), "rode: python3 -I cara-nova/icones/desenhar.py")
 
     def test_todo_desenho_e_da_familia(self):
-        for pasta, quadro, traco in (("16", "0 0 16 16", "1.01"), ("22", "1 1 22 22", "1.35"), ("scalable", "0 0 24 24", "1.35")):
+        for pasta, quadro, traco in (("16", "0 0 16 16", "1.01"), ("22", "1 1 22 22", "1.35"), ("scalable", "0 0 24 24", "1.35"), ("48", "0 0 24 24", "1")):
             arquivos = list((SHARE / TEMA).glob(f"*/{pasta}/*.svg"))
             self.assertEqual(len(arquivos), len(self.d.D))
             for f in arquivos:
@@ -198,7 +198,10 @@ class Icones(unittest.TestCase):
                 self.assertEqual(g.get("viewBox"), quadro, f)
                 self.assertEqual(g[1].get("stroke-width"), traco, f)
                 self.assertEqual((g[1].get("class"), g[1].get("stroke"), g[1].get("stroke-linecap")), ("ColorScheme-Text", "currentColor", "round"), f)
-                self.assertEqual(re.findall(r"#[0-9A-Fa-f]{3,8}", f.read_text()), ["#060808"], f)
+                # Só as pastas, de 23 pixels para cima, têm o fundo claro; o resto é só o traço.
+                claro = pasta in ("scalable", "48") and (f.stem == "folder" or f.stem.startswith("folder-"))
+                self.assertEqual(re.findall(r"#[0-9A-Fa-f]{3,8}", f.read_text()), ["#060808", "#DAEAEB"] if claro else ["#060808"], f)
+                self.assertEqual(sum(c.get("class") == "ColorScheme-Highlight" for c in g[1]), int(claro), f)
 
     def test_niveis_diferentes_tem_desenhos_diferentes(self):
         vistos = {}

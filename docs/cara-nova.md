@@ -34,7 +34,7 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 
 ## Os ícones da casa
 
-Um tema de ícones na família dos sete da linha: grade de 24, traço de 1,35, pontas redondas, sem fundo. Cada ícone tem dois desenhos, o de 24 (serve de 22 para cima) e um à parte para 16. A cor segue o esquema do KDE, e o que muda de um sinal para outro é a forma, nunca a cor.
+Um tema de ícones na família dos sete da linha: grade de 24, traço de 1,35, pontas redondas, sem fundo. Cada ícone tem dois desenhos, o de 24 (serve de 22 para cima) e um à parte para 16. De 40 pixels para cima o de 24 sai com o traço de 1, para não pesar. As pastas têm um fundo verde bem claro de 23 para cima, para achar uma pasta de relance: é a cor de destaque do esquema, e nenhum outro ícone tem. A cor segue o esquema do KDE, e o que muda de um sinal para outro é a forma, nunca a cor.
 
 | Quero | Onde |
 |---|---|

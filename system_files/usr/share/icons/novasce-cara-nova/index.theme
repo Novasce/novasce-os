@@ -16,7 +16,7 @@ PanelDefault=48
 PanelSizes=16,22,32,48,64,128,256
 DialogDefault=32
 DialogSizes=16,22,32,48,64,128,256
-Directories=places/16,places/22,places/scalable,devices/16,devices/22,devices/scalable,mimetypes/16,mimetypes/22,mimetypes/scalable,status/16,status/22,status/scalable,apps/16,apps/22,apps/scalable,kde/16,kde/22,kde/24,kde/32,kde/48,kde/64
+Directories=places/16,places/22,places/scalable,places/48,devices/16,devices/22,devices/scalable,devices/48,mimetypes/16,mimetypes/22,mimetypes/scalable,mimetypes/48,status/16,status/22,status/scalable,status/48,apps/16,apps/22,apps/scalable,apps/48,kde/16,kde/22,kde/24,kde/32,kde/48,kde/64
 ScaledDirectories=places/16@2x,places/16@3x,places/22@2x,places/22@3x,devices/16@2x,devices/16@3x,devices/22@2x,devices/22@3x,mimetypes/16@2x,mimetypes/16@3x,mimetypes/22@2x,mimetypes/22@3x,status/16@2x,status/16@3x,status/22@2x,status/22@3x,apps/16@2x,apps/16@3x,apps/22@2x,apps/22@3x,kde/16@2x,kde/16@3x,kde/22@2x,kde/22@3x
 
 [places/16]
@@ -30,8 +30,15 @@ Context=Places
 Type=Fixed
 
 [places/scalable]
-Size=48
+Size=32
 MinSize=23
+MaxSize=39
+Context=Places
+Type=Scalable
+
+[places/48]
+Size=48
+MinSize=40
 MaxSize=512
 Context=Places
 Type=Scalable
@@ -47,8 +54,15 @@ Context=Devices
 Type=Fixed
 
 [devices/scalable]
-Size=48
+Size=32
 MinSize=23
+MaxSize=39
+Context=Devices
+Type=Scalable
+
+[devices/48]
+Size=48
+MinSize=40
 MaxSize=512
 Context=Devices
 Type=Scalable
@@ -64,8 +78,15 @@ Context=MimeTypes
 Type=Fixed
 
 [mimetypes/scalable]
-Size=48
+Size=32
 MinSize=23
+MaxSize=39
+Context=MimeTypes
+Type=Scalable
+
+[mimetypes/48]
+Size=48
+MinSize=40
 MaxSize=512
 Context=MimeTypes
 Type=Scalable
@@ -81,8 +102,15 @@ Context=Status
 Type=Fixed
 
 [status/scalable]
-Size=48
+Size=32
 MinSize=23
+MaxSize=39
+Context=Status
+Type=Scalable
+
+[status/48]
+Size=48
+MinSize=40
 MaxSize=512
 Context=Status
 Type=Scalable
@@ -98,8 +126,15 @@ Context=Applications
 Type=Fixed
 
 [apps/scalable]
-Size=48
+Size=32
 MinSize=23
+MaxSize=39
+Context=Applications
+Type=Scalable
+
+[apps/48]
+Size=48
+MinSize=40
 MaxSize=512
 Context=Applications
 Type=Scalable

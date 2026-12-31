@@ -6,13 +6,18 @@
 
 Mesma família dos ícones de novasce/cara-nova/icones: grade de 24, traço de 1,35, pontas redondas, sem fundo.
 Cada ícone tem dois desenhos: o de 24, que serve de 22 para cima, e um à parte para 16, na grade de 16 com traço
-de 1, porque a 16 o de 24 embola.
+de 1, porque a 16 o de 24 embola. De 40 para cima, onde a pessoa olha as pastas, o de 24 sai com o traço mais fino:
+o de 1,35 ficaria com quase 4 pixels e pesaria na tela.
+
+As pastas têm um fundo verde bem claro de 23 para cima, para achar uma pasta de relance. Ele é a cor de destaque do
+esquema do KDE (ColorScheme-Highlight), e só ele: o estado continua na forma.
 
 A 16 o traço é 1,01 e não 1: com 1 exato, o Qt usa um atalho que deixa a diagonal cinza de um lado só.
 
 Um desenho é uma lista de caminhos separados por "|":
   M3 3h4      traço           ~M3 3h4    traço apagado (o nível que falta)
   *M3 3h4z    cheio           ~*M3 3h4z  cheio apagado
+  +M3 3h4z    fundo claro, por baixo de tudo, só de 23 pixels para cima
 Sinal não depende de cor: o que muda é a forma. A cor vem do esquema do KDE (ColorScheme-Text)."""
 import math
 import shutil
@@ -51,6 +56,8 @@ def apaga(desenho):
 # --- as bases que se repetem: pasta e folha -----------------------------------------------------------
 
 PASTA = ("M3.5 19.5v-14h6l2 2h9v12z", "M1.5 13.5v-11h4l1.5 2h7.5v9z")
+ABERTA = "M3.5 19.5l3-8h15l-3 8z"  # a frente da pasta aberta
+CLARO = "#DAEAEB"
 FOLHA = ("M5.5 3.5h9l4 4v13h-13zM14.5 3.5v4h4", "M3.5 14.5v-13h7l3 3v10zM10.5 1.5v3h3")
 FOLHA_CURTA = ("M5.5 11.5v-8h9l4 4v4M14.5 3.5v4h4", "M3.5 7.5v-6h7l3 3v3M10.5 1.5v3h3")
 NOTAS_16 = "M7.5 {0}.5v-4h3v4|*M6 {0}h2v2h-2zM9 {0}h2v2h-2z"  # música: duas notas em pixels inteiros
@@ -143,7 +150,10 @@ D = {}
 
 def poe(contexto, nome, rotulo, desenho):
     assert nome not in D, nome
-    D[nome] = (contexto, rotulo, *desenho)
+    grande, pequeno = desenho
+    if nome.split("-")[0] == "folder":
+        grande = junta(grande, "+" + (ABERTA if ABERTA in grande else PASTA[0]))
+    D[nome] = (contexto, rotulo, grande, pequeno)
 
 
 MONITOR_16 = "M1.5 2.5h13v9h-13zM6.5 11.5v3M9.5 11.5v3M4.5 14.5h7"
@@ -151,7 +161,7 @@ MONITOR_16 = "M1.5 2.5h13v9h-13zM6.5 11.5v3M9.5 11.5v3M4.5 14.5h7"
 # --- pastas e lugares ----------------------------------------------------------------------------------
 P = "places"
 poe(P, "folder", "Pasta", PASTA)
-poe(P, "folder-open", "Pasta aberta", ("M3.5 19.5v-14h6l2 2h7v4|M3.5 19.5l3-8h15l-3 8z", "M1.5 13.5v-11h4l1.5 2h5.5v2|M1.5 13.5l2-7h11l-2 7z"))
+poe(P, "folder-open", "Pasta aberta", ("M3.5 19.5v-14h6l2 2h7v4|" + ABERTA, "M1.5 13.5v-11h4l1.5 2h5.5v2|M1.5 13.5l2-7h11l-2 7z"))
 poe(P, "folder-documents", "Documentos", na(PASTA, "M8.5 11.5h7M8.5 14.5h4", "M5.5 7.5h5M5.5 10.5h3"))
 poe(P, "folder-pictures", "Imagens", na(PASTA, "M7.5 16.5l3-4 2.25 2.75 1.5-1.5 2.25 2.75|" + ponto(15, 11, 1), "M4.5 11.5l3-3 2 2 1-1 2 2|*M10 6h2v2h-2z"))
 poe(P, "folder-download", "Downloads", na(PASTA, "M12 10v6.5M9 13.5l3 3 3-3", "M8.5 6.5v5M6.5 9.5l2 2 2-2"))
@@ -280,22 +290,27 @@ poe(A, "unknown", "Sem ícone", ("M7.5 3.5h9a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-9a4 
 # --- gravar --------------------------------------------------------------------------------------------
 
 def svg(desenho, tamanho):
-    """tamanho: 16, 22 ou 24. O de 22 é o de 24 sem a margem: uma unidade vira um pixel inteiro."""
-    quadro, lado, traco = {16: ("0 0 16 16", 16, "1.01"), 22: ("1 1 22 22", 22, "1.35"), 24: ("0 0 24 24", 24, "1.35")}[tamanho]
+    """tamanho: 16, 22, 24 ou 48. O de 22 é o de 24 sem a margem: uma unidade vira um pixel inteiro. O de 48 é o de 24
+    com o traço fino."""
+    quadro, lado, traco = {16: ("0 0 16 16", 16, "1.01"), 22: ("1 1 22 22", 22, "1.35"), 24: ("0 0 24 24", 24, "1.35"), 48: ("0 0 24 24", 48, "1")}[tamanho]
     grupos = {}
     for p in desenho.split("|"):
+        if p.startswith("+"):
+            continue
         apagado = p.startswith("~")
         p = p.lstrip("~")
         cheio = p.startswith("*")
         grupos.setdefault((apagado, cheio), []).append(p.lstrip("*"))
-    corpo = ""
+    fundo = "".join(p[1:] for p in desenho.split("|") if p.startswith("+")) if tamanho > 22 else ""
+    corpo = f'<path class="ColorScheme-Highlight" fill="currentColor" stroke="none" d="{fundo}"/>' if fundo else ""
+    destaque = f".ColorScheme-Highlight{{color:{CLARO}}}" if fundo else ""
     for (apagado, cheio), ds in grupos.items():
         tipo = "fill" if cheio else "stroke"
         a = ' fill="currentColor" stroke="none"' if cheio else ""
         a += f' {tipo}-opacity="{APAGADO}"' if apagado else ""
         corpo += f'<path{a} d="{"".join(ds)}"/>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{lado}" height="{lado}" viewBox="{quadro}">'
-            '<style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#060808}</style>'
+            f'<style type="text/css" id="current-color-scheme">.ColorScheme-Text{{color:#060808}}{destaque}</style>'
             f'<g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-width="{traco}" stroke-linecap="round" stroke-linejoin="round">{corpo}</g></svg>\n')
 
 
@@ -309,7 +324,8 @@ def indice():
         for t in (16, 22):
             soltas.append((f"{c}/{t}", f"Size={t}\nContext={contexto}\nType=Fixed"))
             escaladas += [(f"{c}/{t}@{e}x", f"Size={t}\nScale={e}\nContext={contexto}\nType=Fixed") for e in (2, 3)]
-        soltas.append((f"{c}/scalable", f"Size=48\nMinSize=23\nMaxSize=512\nContext={contexto}\nType=Scalable"))
+        soltas.append((f"{c}/scalable", f"Size=32\nMinSize=23\nMaxSize=39\nContext={contexto}\nType=Scalable"))
+        soltas.append((f"{c}/48", f"Size=48\nMinSize=40\nMaxSize=512\nContext={contexto}\nType=Scalable"))
     for t in DO_KDE:
         soltas.append((f"kde/{t}", f"Size={t}\nContext=Actions\nType=Fixed"))
         if t < 24:
@@ -343,7 +359,7 @@ def grava(destino):
     if destino.exists():
         shutil.rmtree(destino)
     for nome, (contexto, _, grande, pequeno) in D.items():
-        for pasta, desenho, t in (("16", pequeno, 16), ("22", grande, 22), ("scalable", grande, 24)):
+        for pasta, desenho, t in (("16", pequeno, 16), ("22", grande, 22), ("scalable", grande, 24), ("48", grande, 48)):
             alvo = destino / contexto / pasta / f"{nome}.svg"
             alvo.parent.mkdir(parents=True, exist_ok=True)
             alvo.write_text(svg(desenho, t), encoding="utf-8")
