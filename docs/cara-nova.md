@@ -101,6 +101,16 @@ O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica den
 
 Ela é da máquina inteira, então vem desligada. Liga com `sudo novasce-cara entrada ligar`, só com a palavra de quem decide pela máquina, e volta com `sudo novasce-cara entrada desligar`, que devolve os dois arquivos byte a byte (`tests/cara.test.py`). O `ligar` grava a chave `/etc/novasce/entrada-cara-nova`, e o `novasce-login-qr` passa a desenhar também o `cartao.png`.
 
+**Se a tela de entrar falhar** (preta, sem a caixa de senha ou voltando sozinha): Ctrl + Alt + F3, entre com a conta de administrador e rode:
+
+```
+sudo novasce-cara entrada desligar
+sudo systemctl reboot -i
+```
+
+**Antes de voltar a uma versão que não tem a cara nova** (`bootc rollback` ou outra imagem), desligue as duas: `sudo novasce-cara entrada desligar` e, em cada conta que ligou, `novasce-cara desligar`. O que o `ligar` grava mora no `/etc` e nas contas, e a versão antiga não tem as peças nem o comando para desfazer.
+
+- O comando recusa, sem mudar nada, se houver atalho simbólico na pasta da conta da tela de entrar.
 - Provado no ensaio de 30/12/2026, numa mesa virtual: o greeter e o fundo da imagem, com os arquivos que o `ligar` grava, mostram a frequência, o cartão e o relógio escuro.
 - Não provado numa máquina de verdade: a tela de entrar real e a sincronia de cores da tela de login nas Configurações do KDE, que pode reescrever o `kdeglobals` do greeter.
 
