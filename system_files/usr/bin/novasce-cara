@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -296,7 +297,7 @@ def tira_guardas():
 def diga(*x, **k):
     try:
         print(*x, flush=True, **k)
-    except BrokenPipeError:  # quem lia fechou: o trabalho segue até o fim
+    except OSError:  # quem lia fechou, ou o terminal fechou: o trabalho segue até o fim
         sys.stdout = open(os.devnull, "w")
 
 
@@ -312,6 +313,7 @@ def ligar():
         diga("Nada mudou. Entre na sua mesa e rode de novo: a cara nova se liga com a mesa aberta.")
         return 1
     diga("Guardando a mesa de agora e pondo a cara nova. A tela pisca uma vez.")
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # fechar o terminal no meio deixaria a pessoa sem painel; os filhos herdam
     roda("systemctl", "--user", "stop", PAINEL, tempo=60)
     try:
         guarda()

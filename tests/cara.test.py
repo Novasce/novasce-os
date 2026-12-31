@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -158,6 +159,34 @@ class Cara(unittest.TestCase):
         with mock.patch.object(pwd, "getpwnam", return_value=mock.Mock(pw_uid=7, pw_gid=8)), mock.patch.object(c.os, "lchown", lambda *a: dados.append(a)), mock.patch.object(c.os, "chown", lambda *a: self.fail("chown segue o atalho")):
             c.da_conta_do_greeter()
         self.assertEqual(dados, [(f, 7, 8) for f in (c.ENTRADA_CONFIG.parent, c.ENTRADA_CONFIG, c.ENTRADA_CONFIG / "kdeglobals")])
+
+    def test_fechar_o_terminal_no_meio_nao_para_a_troca(self):
+        from unittest import mock
+        c, feito = self.c, []
+        antes = signal.getsignal(signal.SIGHUP)
+        self.addCleanup(signal.signal, signal.SIGHUP, antes)
+        self.addCleanup(setattr, sys, "stdout", sys.stdout)
+
+        class Fechado:  # o terminal que sumiu responde assim a quem escreve
+            def write(self, _):
+                raise OSError(5, "Input/output error")
+
+            def flush(self):
+                pass
+
+        def roda(*cmd, **_):
+            feito.append(cmd[2])
+            if cmd[2] == "stop":
+                sys.stdout = Fechado()
+                os.kill(os.getpid(), signal.SIGHUP)
+            return 0, "active"
+
+        with mock.patch.multiple(c, PRECISA=[], painel=lambda _: "active", roda=roda, avisa_programas=lambda: None, monta=lambda: False, faltando=lambda: ["com.novasce.topo"], solta_atalho=lambda: None):
+            self.assertEqual(c.ligar(), 1)
+        self.assertEqual([x for x in feito if x in ("stop", "start")][-1], "start", "o painel volta")
+        self.assertFalse(c.ligada())
+        for nome, texto in ANTES.items():
+            self.assertEqual(self.le(nome), texto, nome)
 
     def programa(self, nome):
         arq = SHARE / "plasma/plasmoids/com.novasce.topo/contents/code" / nome
