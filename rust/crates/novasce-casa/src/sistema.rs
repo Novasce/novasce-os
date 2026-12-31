@@ -12,6 +12,8 @@ pub struct Implantacao {
 pub struct StatusOstree {
     pub atual: Option<Implantacao>,
     pub pronta: Option<Implantacao>,
+    /// A que estava em uso antes da atual, para onde o `bootc rollback` volta.
+    pub anterior: Option<Implantacao>,
 }
 
 pub fn ler_status_ostree(json: &str) -> Result<StatusOstree, String> {
@@ -41,6 +43,8 @@ pub fn ler_status_ostree(json: &str) -> Result<StatusOstree, String> {
             s.atual = Some(i);
         } else if d.staged {
             s.pronta = Some(i);
+        } else if s.atual.is_some() && s.anterior.is_none() {
+            s.anterior = Some(i);
         }
     }
     Ok(s)
@@ -62,6 +66,19 @@ pub fn versao_pronta(s: &StatusOstree) -> Option<String> {
     let pronta = s.pronta.as_ref()?.versao.clone()?;
     let atual = s.atual.as_ref().and_then(|a| a.versao.clone());
     (Some(&pronta) != atual.as_ref()).then_some(pronta)
+}
+
+/// Reinicia pelo Plasma, que fecha a sessão com calma. Só pelo botão da pessoa.
+pub fn args_reiniciar() -> Vec<&'static str> {
+    vec![
+        "busctl",
+        "--user",
+        "call",
+        "org.kde.Shutdown",
+        "/Shutdown",
+        "org.kde.Shutdown",
+        "logoutAndReboot",
+    ]
 }
 
 pub fn dias_desde(timestamp: i64, agora: i64) -> i64 {
@@ -163,6 +180,7 @@ mod testes {
             Some("2026.10.23.1")
         );
         assert_eq!(versao_pronta(&s).as_deref(), Some("2026.10.30.1"));
+        assert_eq!(s.anterior.unwrap().versao.as_deref(), Some("2026.10.16.1"));
     }
 
     #[test]

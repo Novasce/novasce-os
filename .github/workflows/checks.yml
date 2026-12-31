@@ -25,10 +25,6 @@ jobs:
         run: bash tests/versao.test.sh
       - name: cara nova (guardar e devolver a mesa)
         run: python3 -I tests/cara.test.py
-      - name: cara nova (os avisos e as janelas ao lado)
-        run: |
-          python3 -I tests/avisos.test.py
-          node --test tests/ao-lado.test.js
       - name: instalador da casa (kickstart, política e pendrive)
         run: |
           python3 -m venv /tmp/ks
@@ -89,9 +85,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-layer-shell-dev libdbus-1-dev
       - run: npm ci
-      - name: os quatro apps compilam e testam
+      - name: os cinco apps compilam e testam
         run: |
-          for a in comecar ajuda voz sede; do
+          for a in comecar ajuda voz sede ajustes; do
             npm run build -w "apps/$a"
             cargo test --locked --manifest-path "apps/$a/src-tauri/Cargo.toml"
           done

@@ -472,5 +472,19 @@ class Icones(unittest.TestCase):
                     self.assertTrue(achado.stem.startswith(nivel[1]), f"{pedido} mostrou {achado.stem}")
 
 
+class Irmas(unittest.TestCase):
+    """Os avisos e o "Ao lado" têm arquivo próprio; rodam também daqui, para o passo da cara nova no CI valer por todos."""
+    def roda(self, *cmd):
+        p = subprocess.run(cmd, capture_output=True, text=True, cwd=RAIZ)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_avisos(self):
+        self.roda(sys.executable, "-I", "tests/avisos.test.py")
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_ao_lado(self):
+        self.roda("node", "--test", "tests/ao-lado.test.js")
+
+
 if __name__ == "__main__":
     unittest.main()
