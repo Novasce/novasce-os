@@ -28,11 +28,12 @@ Window {
     readonly property var fontes: ["krunner_services", "krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "novasce-busca", "locations", "calculator", "unitconverter"]
     // Os da casa: os quatro primeiros aparecem antes de digitar, e todos se acham por este nome.
     // Uma lista de arquivos vale o primeiro que existir: o Tenancy instalado passa na frente do da web, como na linha.
-    readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["systemsettings", "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
+    readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
         .map(a => [[].concat(a[0]).find(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== "") || "", a[1], a[2], [].concat(a[0])])
         .filter(a => a[0])
     // O que ficou para trás (o Tenancy da web, com o instalado na frente) também não aparece na busca: um Tenancy só.
-    readonly property var reservas: daCasa.reduce((r, a) => r.concat(a[3].filter(id => id !== a[0])), [])
+    // O painel completo do KDE continua se achando pelo nome dele, Configurações do Sistema.
+    readonly property var reservas: daCasa.reduce((r, a) => r.concat(a[3].filter(id => id !== a[0] && id !== "systemsettings")), [])
 
     function abre() { campo.text = ""; sel = 0; espera = false; visible = true; campo.forceActiveFocus(); executa("arquivos.py"); executa("tarefas.py") }
     function fecha() { visible = false; for (const t of [relogio, demora, vezDasTarefas, saida]) t.stop(); arquivos = ""; itens = []; tarefas = [] }

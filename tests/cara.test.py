@@ -110,6 +110,20 @@ class Cara(unittest.TestCase):
             self.assertIn('[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"]', texto, peca)
             self.assertNotIn('["novasce-tenancy", "Tenancy"', texto, peca)
 
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_ajustes_abre_os_da_casa_e_o_painel_do_kde_continua_na_busca(self):
+        base = r"readonly property var %s: (%s[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)"
+        js = """for (const temos of [["novasce-ajustes", "systemsettings", "com.novasce.Tenancy", "novasce-tenancy"], ["systemsettings"]]) {
+                const StandardPaths = { GenericDataLocation: 0, locate: (_, a) => temos.includes(a.split("/")[1].replace(".desktop", "")) ? a : "" };
+                """
+        linha = self.no_node("com.novasce.linha/contents/ui/main.qml", [base % ("apps", r"\[")], js + 'r.push(@0.filter(a => a[1] === "Ajustes").map(a => a[0])[0]) }')
+        # Numa imagem sem os Ajustes da casa, o do KDE continua no lugar.
+        self.assertEqual(linha, ["novasce-ajustes", "systemsettings"])
+        busca = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [base % ("daCasa", r"\["), r"readonly property var reservas: ([^\n]*)"],
+            js + 'const daCasa = @0; r.push([daCasa.find(a => a[1] === "Ajustes")[0], @1]) }')
+        # O Tenancy da web some da busca; o painel completo do KDE ainda se acha pelo nome dele.
+        self.assertEqual(busca, [["novasce-ajustes", ["novasce-tenancy"]], ["systemsettings", ["novasce-ajustes"]]])
+
     def test_entrada_liga_e_volta_byte_a_byte(self):
         from unittest import mock
         casa = Path(self.tmp.name)

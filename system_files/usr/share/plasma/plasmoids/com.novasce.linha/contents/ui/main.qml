@@ -18,8 +18,9 @@ PlasmoidItem {
     Component.onCompleted: Plasmoid.configuration.vivo = String(Date.now())
 
     // [arquivo .desktop, nome na linha, ícone]. Uma lista de arquivos vale o primeiro que existir:
-    // o Tenancy instalado (com.novasce.Tenancy, do Flatpak) passa na frente do Tenancy da web.
-    readonly property var apps: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["md.obsidian.Obsidian", "Notas", "notas"], ["systemsettings", "Ajustes", "ajustes"]]
+    // o Tenancy instalado (com.novasce.Tenancy, do Flatpak) passa na frente do Tenancy da web, e os Ajustes da casa, do
+    // painel do KDE, que fica a um toque dentro deles.
+    readonly property var apps: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["md.obsidian.Obsidian", "Notas", "notas"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"]]
         .map(a => [[].concat(a[0]).find(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== "") || "", a[1], a[2]])
         .filter(a => a[0])
     readonly property int lugares: apps.length + 1
