@@ -1783,6 +1783,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "novasce-internet"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zbus 4.4.0",
+]
+
+[[package]]
 name = "novasce-sede"
 version = "0.1.0"
 dependencies = [

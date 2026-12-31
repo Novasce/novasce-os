@@ -18,7 +18,7 @@ comandos() {
 for b in novasce-comecar novasce-ajuda novasce-voz novasce-sede novasce-ajustes novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede novasce-navegador-sede novasce-voz-medir claude codex gemini; do
   confere "bin $b" "test -x /usr/bin/$b"
 done
-for b in novasce-sinal-local novasce-login-qr git-credencial whisper-cli cli-primeiro-uso novasce-sede-guarda; do
+for b in novasce-sinal-local novasce-login-qr git-credencial whisper-cli cli-primeiro-uso novasce-sede-guarda novasce-internet; do
   confere "libexec $b" "test -x /usr/libexec/novasce/$b"
 done
 confere "modelos da voz" "test -s /usr/share/novasce/voz/ggml-small-q5_1.bin && test -s /usr/share/novasce/voz/ggml-base-q5_1.bin"
@@ -27,6 +27,8 @@ confere "apps.toml" "test -s /usr/share/novasce/apps.toml"
 confere "índice da ajuda" "test \$(jq length /usr/share/novasce/ajuda/indice.json) -gt 30"
 confere "notas de versão" "jq -e 'type == \"array\"' /usr/share/novasce/notas/versoes.json"
 confere "socket do sinal local" "systemctl is-enabled novasce-sinal-local.socket | grep -qx enabled"
+confere "serviço que sabe desde quando falta internet" "systemctl is-enabled novasce-internet.service | grep -qx enabled"
+confere "o nome do serviço no barramento" "grep -q 'own=\"com.novasce.Internet\"' /usr/share/dbus-1/system.d/com.novasce.Internet.conf"
 confere "QR do login" "systemctl is-enabled novasce-login-qr.path | grep -qx enabled"
 confere "guarda da Sede ligada" "systemctl is-enabled novasce-sede-guarda.service | grep -qx enabled"
 confere "Sede entra sozinha sem Relogin (que quebrava o Trocar usuário)" "grep -qx 'User=sede' /usr/share/novasce/sede/50-novasce-sede-autologin.conf && ! grep -qi '^Relogin' /usr/share/novasce/sede/50-novasce-sede-autologin.conf"
