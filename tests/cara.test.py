@@ -422,7 +422,8 @@ class Cara(unittest.TestCase):
         """O KDE dá o aplicativo com o código exec://, o mesmo do comando de terminal. Copiado do Plasma 6.8.4."""
         do_kde = [["exec:///usr/bin/konsole", "Konsole", "org.kde.konsole"], ["exec:///usr/bin/systemsettings", "Configurações do sistema", "systemsettings"],
                   ["exec:///usr/bin/konsole-comando", "Executar konsole", ""], ["exec:///usr/libexec/novasce/abrir-web tenancy", "Tenancy", "novasce-tenancy"],
-                  ["exec:///usr/bin/tenancy", "Tenancy", "com.novasce.Tenancy"], ["krunner_systemsettings_kcm_soundtheme", "Sons do sistema", "kcm_soundtheme"], ["krunner_keys", "Abrir nova janela - Konsole", ""]]
+                  ["exec:///usr/bin/tenancy", "Tenancy", "com.novasce.Tenancy"], ["krunner_systemsettings_kcm_soundtheme", "Sons do sistema", "kcm_soundtheme"], ["krunner_keys", "Abrir nova janela - Konsole", ""],
+                  ["exec:///usr/bin/novasce-ajuda --loja", "Loja", "novasce-loja"], ["exec:///usr/bin/novasce-ajuda --senhas", "Senhas", "novasce-senhas"]]
         f = r"\n    (function %s\(.*?\n    \})\n"
         linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
         r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
@@ -432,10 +433,11 @@ class Cara(unittest.TestCase):
             const busca = { rowCount: () => doKde.length, index: i => i, data: (i, papel) => papel === 2 ? (doKde[i][2] ? ["file:///usr/share/applications/" + doKde[i][2] + ".desktop"] : []) : doKde[i][papel] };
             const casa = ["com.novasce.Tenancy", "Tenancy", "tenancy"], atalhos = { count: 1, makeModelIndex: i => i, data: () => casa[0] }, app = () => casa, figura = n => n, achaArquivos = () => [];
             @1; @2; @3; @0;
-            for (termo of ["konsole", "sistema", "tenancy"]) { doKde = tudo.filter(m => liso(m[1]).includes(termo)); arruma(); r.push(itens.map(i => i.nome + ", " + i.tipo)) }""")
+            for (termo of ["konsole", "sistema", "tenancy", "loja", "senha"]) { doKde = tudo.filter(m => liso(m[1]).includes(termo)); arruma(); r.push(itens.map(i => i.nome + ", " + i.tipo)) }""")
         self.assertEqual(r[0], ["Konsole, Aplicativo"], "sem o comando de terminal e sem o atalho de teclado")
         self.assertEqual(r[1], ["Configurações do sistema, Aplicativo", "Sons do sistema, Ajuste"])
         self.assertEqual(r[2], ["Tenancy, Aplicativo"], "um Tenancy só")
+        self.assertEqual(r[3:], [["Loja, Aplicativo"], ["Senhas, Aplicativo"]])
 
     @unittest.skipUnless(shutil.which("node"), "sem node")
     def test_busca_fechada_nao_guarda_a_lista_e_clique_duplo_abre_uma_vez(self):
@@ -464,6 +466,35 @@ class Cara(unittest.TestCase):
             t("Key_Right"); t("Key_Left"); t("Key_Enter"); t("Key_Right"); t("Key_Down"); t("Key_Enter");
             t("Key_Delete"); t("Key_Delete", true); t("Key_Escape")""")
         self.assertEqual(r, ["traz 1", "fecha 11", "traz 1", "traz 1", "traz 1", "fecha 11", "sai"])
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_tudo_abre_a_loja_e_as_senhas(self):
+        """Depois das janelas vêm as duas portas: a seta chega nelas, Enter abre, e nada ali se fecha."""
+        linha = r"\n    (function %s\([^\n]*)"
+        r = self.no_node("com.novasce.linha/contents/ui/Tudo.qml", [r"readonly property var portas: (\[[^\n]*\n[^\n]*)", r"\n    (function porta\(.*?\n    \})\n", linha % "traz", linha % "encerra", linha % "anda"], """
+            for (const instaladas of [true, false]) {
+                const StandardPaths = { locate: (_, a) => instaladas ? a : "" }, portas = @0, quantas = 2, total = quantas + portas.length;
+                const TaskManager = { AbstractTasksModel: {} }, rolo = {}, fecha = () => r.push("sai");
+                const atalhos = { count: 2, makeModelIndex: i => i, data: i => "applications:" + ["novasce-loja", "novasce-senhas"][i] + ".desktop", requestActivate: i => r.push("abre " + i) };
+                const janelas = { makeModelIndex: i => i, requestActivate: i => r.push("traz " + i), requestClose: i => r.push("fecha " + i) }, qual = v => v < quantas ? v + 10 : -1;
+                let sel = 0, noFechar = false; @1; @2; @3; @4;
+                for (let i = 0; i < 5; i++) { traz(sel); encerra(sel); anda(1) }
+            }""")
+        self.assertEqual(r, ["traz 10", "sai", "fecha 10", "traz 11", "sai", "fecha 11", "abre 0", "sai", "abre 1", "sai", "traz 10", "sai", "fecha 10"]
+                         + ["traz 10", "sai", "fecha 10", "traz 11", "sai", "fecha 11"] * 2 + ["traz 10", "sai", "fecha 10"])
+
+    def test_loja_e_senhas_no_menu_e_na_busca(self):
+        """O menu do KDE e o motor da busca leem o arquivo .desktop: o nome, as palavras e o ícone nos dois temas."""
+        for peca, nome, palavra in (("loja", "Loja", "instalar"), ("senhas", "Senhas", "bitwarden")):
+            texto = (SHARE / f"applications/novasce-{peca}.desktop").read_text(encoding="utf-8")
+            self.assertIn(f"\nName={nome}\n", texto)
+            self.assertIn(f"\nExec=/usr/bin/novasce-ajuda --{peca}\n", texto)
+            self.assertIn(f"\nIcon=novasce-{peca}\n", texto)
+            self.assertIn(palavra + ";", texto)
+            self.assertNotIn("NoDisplay", texto)
+            self.assertIsNone(re.search("[\u2014\u00b7]", texto))
+            for f in (f"hicolor/scalable/status/novasce-{peca}.svg", f"novasce-cara-nova/apps/scalable/novasce-{peca}.svg", f"novasce-cara-nova/apps/16/novasce-{peca}.svg"):
+                self.assertTrue((SHARE / "icons" / f).exists(), f)
 
     def test_tarefas_do_tenancy(self):
         m, casa = self.programa("tarefas.py"), Path(self.tmp.name) / "pessoa"

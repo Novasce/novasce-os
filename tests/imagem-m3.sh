@@ -38,6 +38,13 @@ confere "polkit da sede" "test -s /usr/share/polkit-1/rules.d/50-novasce-sede.ru
 confere "executor do KRunner" "test -s /usr/share/krunner/dbusplugins/novasce-busca.desktop"
 confere "Começar no login" "grep -q -- '--se-pendente' /etc/xdg/autostart/novasce-comecar.desktop"
 confere "Ajustes no menu" "grep -qx 'Exec=/usr/bin/novasce-ajustes' /usr/share/applications/novasce-ajustes.desktop && desktop-file-validate /usr/share/applications/novasce-ajustes.desktop"
+for t in loja senhas; do
+  confere "$t no menu" "grep -qx 'Exec=/usr/bin/novasce-ajuda --$t' /usr/share/applications/novasce-$t.desktop && desktop-file-validate /usr/share/applications/novasce-$t.desktop"
+  confere "ícone de $t, com a cara nova e sem ela" "test -s /usr/share/icons/hicolor/scalable/status/novasce-$t.svg && test -s /usr/share/icons/novasce-cara-nova/apps/scalable/novasce-$t.svg"
+done
+comandos "o que a Loja usa do sistema" flatpak nmcli kioclient
+# "Ver todos os aplicativos" abre a primeira de [loja].completa; o Aurora instala o Bazaar no primeiro boot.
+confere "a loja completa do sistema" "test -e /usr/share/applications/org.kde.discover.desktop || grep -rqs io.github.kolunmi.Bazaar /usr/share/flatpak /usr/share/ublue-os /etc/ublue-os /etc/flatpak"
 comandos "o que os Ajustes usam do sistema" pactl kscreen-doctor systemsettings busctl rpm-ostree getent
 # A página do KDE que mudar de nome abriria o painel vazio.
 for k in kcm_networkmanagement kcm_pulseaudio kcm_kscreen kcm_users kcm_keys; do
@@ -56,7 +63,7 @@ confere "gitleaks segura token preparado" "gitleaks git --pre-commit --staged --
 
 python3 -c "import wave; w=wave.open('/tmp/silencio.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b'\0\0'*16000); w.close()"
 confere "whisper-cli carrega o modelo" "/usr/libexec/novasce/whisper-cli -m /usr/share/novasce/voz/ggml-base-q5_1.bin -f /tmp/silencio.wav -l pt -nt -np"
-confere "sem travessão nos textos da casa" "! grep -rl \$'\\xe2\\x80\\x94' /usr/share/novasce/apps.toml /usr/share/novasce/ajuda /usr/share/applications/novasce-ajuda.desktop /usr/share/applications/novasce-ajustes.desktop /usr/share/applications/novasce-comecar.desktop"
+confere "sem travessão nos textos da casa" "! grep -rl \$'\\xe2\\x80\\x94' /usr/share/novasce/apps.toml /usr/share/novasce/ajuda /usr/share/applications/novasce-ajuda.desktop /usr/share/applications/novasce-ajustes.desktop /usr/share/applications/novasce-comecar.desktop /usr/share/applications/novasce-loja.desktop /usr/share/applications/novasce-senhas.desktop"
 confere "letras da marca nos apps da casa" "fc-list : family | grep '^Inter Tight' >/dev/null && fc-list : family | grep '^Instrument Serif' >/dev/null"
 confere "licença ao lado das letras" "grep 'SIL Open Font License' /usr/share/fonts/novasce-cara-nova/InterTight-OFL.txt /usr/share/fonts/novasce-cara-nova/InstrumentSerif-OFL.txt >/dev/null"
 exit "$falhou"

@@ -116,12 +116,12 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
         <input className="busca" aria-label="Buscar na ajuda" placeholder="Buscar na ajuda" value={termo} onChange={(e) => { setTermo(e.target.value); setAberto(null); }} />
         <nav className="partes" aria-label="Partes da ajuda">
           {PARTES.map(([id, nome]) => (
-            <button key={id} type="button" className="item" aria-current={!procurando && parte === id ? "page" : undefined} onClick={() => ir(id)}>{nome}</button>
+            <button key={id} type="button" className="item" aria-current={!procurando && janela === "Ajuda" && parte === id ? "page" : undefined} onClick={() => ir(id)}>{nome}</button>
           ))}
         </nav>
         <div className="atalhos">
-          <button type="button" className="link" onClick={() => setAberto({ tipo: "loja" })}>Loja</button>
-          <button type="button" className="link" onClick={() => setAberto({ tipo: "senhas" })}>Senhas</button>
+          <button type="button" className="link" aria-current={janela === "Loja" ? "page" : undefined} onClick={() => setAberto({ tipo: "loja" })}>Loja</button>
+          <button type="button" className="link" aria-current={janela === "Senhas" ? "page" : undefined} onClick={() => setAberto({ tipo: "senhas" })}>Senhas</button>
           <button type="button" className="link" onClick={() => void ponte.abrirComecar()}>Abrir o Começar</button>
         </div>
         <Frequencia className="onda-central" acorda={`${inicial.tela} ${parte}`} />

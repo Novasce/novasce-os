@@ -18,7 +18,7 @@ export function Senhas({ voltar }: { voltar: () => void }) {
       <Titulo como="h2">As suas e as do time</Titulo>
       <p className="resumo">Cada senha mora num lugar só. Nenhuma aparece nesta tela.</p>
       <ul className="aplicativos senhas">
-        <Aplicativo app={BITWARDEN} uso={uso} nome={<>As suas<small>no Bitwarden</small></>} explica="As que só você usa. O Bitwarden abre com a sua senha mestra, que ninguém da casa tem." />
+        <Aplicativo app={BITWARDEN} uso={uso} nome={<>As suas<small>no Bitwarden</small></>} explica="As que só você usa. O Bitwarden abre com a sua senha mestra, que só você sabe." />
         <Linha
           nome={<>As do time<small>no Cofre do Tenancy</small></>}
           frase={

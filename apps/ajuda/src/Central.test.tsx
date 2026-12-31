@@ -77,6 +77,7 @@ describe("Central de ajuda", () => {
     const { unmount } = render(<Central inicial={{ modo, tela: "geral", detalhe: null }} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(titulo);
     expect(ponte.nomeDaJanela).toHaveBeenLastCalledWith(nome);
+    expect(screen.getByRole("button", { current: "page" })).toHaveTextContent(nome);
     await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(ponte.nomeDaJanela).toHaveBeenLastCalledWith("Ajuda");
     unmount();
