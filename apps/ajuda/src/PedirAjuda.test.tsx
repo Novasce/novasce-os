@@ -1,3 +1,4 @@
+import { InternetAgora, type Internet } from "@novasce/ui";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +13,9 @@ const PREPARO: PreparoPedido = { maquina: "Notebook de teste", versao: "2026.12.
 const enviado = { tipo: "enviado", numero: "#128", mensagem: null, id: null } as const;
 const guardado = { tipo: "guardado", numero: null, mensagem: null, id: "a1" } as const;
 
+const FORA: Internet = { tem: false, porque: "wifi-mudo", desde: null, desdeQueLigou: false };
+const TEM: Internet = { ...FORA, tem: true, porque: null };
+
 const verPedidos = vi.fn();
 let reabrir = () => {};
 function Tela() {
@@ -23,10 +27,12 @@ function Tela() {
 const mandar = () => screen.getByRole("button", { name: "Mandar" });
 const retrato = () => screen.queryByRole("img", { name: /O retrato desta tela/ });
 
-async function escrever(texto = "A impressora não aparece.") {
-  render(<Tela />);
+const com = (i: Internet | null) => <InternetAgora.Provider value={i}><Tela /></InternetAgora.Provider>;
+async function escrever(texto = "A impressora não aparece.", i: Internet | null = null) {
+  const tela = render(com(i));
   await screen.findByText(/^Vai junto/);
   await userEvent.type(screen.getByLabelText("O que aconteceu?"), texto);
+  return tela;
 }
 
 describe("Pedir ajuda", () => {
@@ -120,7 +126,7 @@ describe("Pedir ajuda", () => {
   it("sem internet: ficou guardado, e o Tentar agora responde na linha reservada", async () => {
     vi.mocked(ponte.enviarPedido).mockResolvedValue(guardado);
     vi.mocked(ponte.tentarAgora).mockResolvedValueOnce(guardado).mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce(enviado);
-    await escrever();
+    await escrever(undefined, FORA);
     await userEvent.click(mandar());
     expect(await screen.findByRole("heading")).toHaveTextContent("Ficou guardado.");
     expect(screen.getByText("Sem internet")).toBeInTheDocument();
@@ -135,6 +141,26 @@ describe("Pedir ajuda", () => {
     expect(ponte.tentarAgora).toHaveBeenCalledWith("a1");
     await tentar();
     expect(await screen.findByRole("heading", { name: "Chegou na Novasce." })).toBeInTheDocument();
+  });
+
+  it("a internet volta: o recibo passa a Chegou sem ninguém tocar", async () => {
+    vi.mocked(ponte.enviarPedido).mockResolvedValue(guardado);
+    vi.mocked(ponte.tentarAgora).mockResolvedValue(enviado);
+    const { rerender } = await escrever(undefined, FORA);
+    await userEvent.click(mandar());
+    expect(await screen.findByText("Sem internet")).toBeInTheDocument();
+    expect(ponte.tentarAgora).not.toHaveBeenCalled();
+    rerender(com(TEM));
+    expect(await screen.findByRole("heading", { name: "Chegou na Novasce." })).toBeInTheDocument();
+    expect(screen.queryByText("Sem internet")).toBeNull();
+  });
+
+  it("guardado com a internet de pé não culpa a internet", async () => {
+    vi.mocked(ponte.enviarPedido).mockResolvedValue(guardado);
+    await escrever(undefined, TEM);
+    await userEvent.click(mandar());
+    expect(await screen.findByText("O Tenancy não respondeu")).toBeInTheDocument();
+    expect(screen.queryByText("Sem internet")).toBeNull();
   });
 
   it("chamada de novo: retrato novo, texto pela metade fica, e o que a pessoa tirou continua fora", async () => {

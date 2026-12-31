@@ -35,7 +35,7 @@ pub fn ler(
     let falhou = |_| {
         Falha::nova(
             Tipo::SemServico,
-            "O sistema não disse de quem é esta conta.",
+            "O sistema não disse de quem é esta conta. Nada mudou nela. Tente de novo.",
         )
     };
     let grupos = s.rodar(&["id", "-nG", usuario]).map_err(falhou)?;

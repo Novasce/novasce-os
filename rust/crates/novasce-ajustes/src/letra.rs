@@ -191,7 +191,7 @@ impl<'a> Letra<'a> {
             .map_err(|_| {
                 Falha::nova(
                     Tipo::SemServico,
-                    "A tela não disse que tamanho está usando.",
+                    "A tela não disse que tamanho está usando. A letra não mudou. Tente de novo.",
                 )
             })
     }
@@ -217,7 +217,7 @@ impl<'a> Letra<'a> {
         if telas.is_empty() {
             return Err(Falha::nova(
                 Tipo::NaoDeu,
-                "Nenhuma tela apareceu para mudar.",
+                "Nenhuma tela respondeu, e a letra não mudou.",
             ));
         }
         let antes: Anotado = json_atomico::ler(&self.anotado);

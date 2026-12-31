@@ -89,3 +89,5 @@ body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--
 .esqueci { display: flex; gap: 28px; margin: auto; width: 620px; max-width: 100%; box-sizing: border-box; }
 .qr { width: 156px; height: 156px; flex: none; outline: 1px solid var(--line); background: var(--nv-papel); }
 .esqueci-texto { display: flex; flex-direction: column; gap: 12px; }
+.nao-abriu { box-sizing: border-box; height: 100vh; padding: 0 56px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; }
+.nao-abriu .resumo { max-width: 56ch; }

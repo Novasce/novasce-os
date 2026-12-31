@@ -75,7 +75,7 @@ while read -r peca; do
 done <"$REPO/cara-nova/pecas.txt"
 # Os avisos e o "Ao lado" usam estes pedaços do Plasma e do KWin: se um mudar de nome, a montagem para aqui.
 QML=/usr/lib64/qt6/qml/org/kde
-for modulo in notificationmanager plasma/clock taskmanager layershell; do
+for modulo in notificationmanager plasma/clock taskmanager layershell plasma/workspace/dbus; do
   conferir "módulo do Plasma: $modulo" test -f "$QML/$modulo/qmldir"
 done
 for nome in notificationsInhibitedUntil historyBlacklistedApplications invokeDefaultAction ExpiredRole CriticalUrgency; do

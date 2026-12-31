@@ -4,11 +4,12 @@ mod servico {
     use novasce_casa::config_casa::ConfigCasa;
     use novasce_casa::json_atomico;
     use novasce_casa::sistema::conta_atual;
-    use novasce_sincronizar::brain::{sincronizar_brain, Gitleaks};
+    use novasce_internet::Vigia;
+    use novasce_sincronizar::brain::{sem_internet, sincronizar_brain, Gitleaks};
     use novasce_sincronizar::documentos::{self, cache_bisync_padrao, ConfigDocs, ErroDocs};
     use novasce_sincronizar::estado::{
-        self, com_memoria, cor, dica, do_resumo_brain, problema, Cor, EstadoSync, Item, Motivo,
-        Situacao,
+        self, com_memoria, cor, dica, do_resumo_brain, problema, quem_nao_respondeu, Cor,
+        EstadoSync, Item, Motivo, Situacao,
     };
     use novasce_sincronizar::versoes;
     use std::sync::mpsc;
@@ -124,6 +125,11 @@ mod servico {
         let alca = servico.handle();
         servico.spawn();
 
+        // A volta da internet é mais um motivo para salvar, sem esperar a vez.
+        let tx_volta = tx.clone();
+        let internet = Vigia::nova(move || {
+            let _ = tx_volta.send(());
+        });
         let tx_obs = tx.clone();
         let mut observador =
             notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
@@ -158,8 +164,19 @@ mod servico {
             }
             let agora = chrono::Utc::now().to_rfc3339();
             let mut e: EstadoSync = json_atomico::ler(&estado::caminho(&c));
-            let resumo = sincronizar_brain(&c.brain(), &maquina, &Gitleaks, &agora);
-            e.brain = com_memoria(&e.brain, do_resumo_brain(&resumo, &agora), &agora);
+            let salvar = if internet.fora() {
+                sem_internet
+            } else {
+                sincronizar_brain
+            };
+            let resumo = salvar(&c.brain(), &maquina, &Gitleaks, &agora);
+            let brain = quem_nao_respondeu(
+                do_resumo_brain(&resumo, &agora),
+                internet.tem(),
+                "O GitHub",
+                "As notas estão",
+            );
+            e.brain = com_memoria(&e.brain, brain, &agora);
             e.duas_versoes = versoes::em_duvida(&c.brain()).map_or(0, |d| d.len());
             e.visto = Some(chrono::Utc::now().to_rfc3339());
             // O brain já tem resposta: ela não espera os Documentos, que podem demorar.
@@ -167,7 +184,7 @@ mod servico {
             if google_conectado() {
                 let caminho = estado::caminho(&c);
                 let mut parcial = e.clone();
-                let r = documentos::rodar(&docs, |p| {
+                let mut progresso = |p| {
                     let subindo = Item {
                         estado: Situacao::Subindo,
                         progresso: Some(p),
@@ -179,7 +196,12 @@ mod servico {
                     let _ = json_atomico::gravar(&caminho, &parcial);
                     let copia = parcial.clone();
                     alca.update(|t: &mut Nuvem| t.estado = copia);
-                });
+                };
+                let r = if internet.fora() {
+                    Err(ErroDocs::SemRede)
+                } else {
+                    documentos::rodar(&docs, &mut progresso)
+                };
                 let agora = chrono::Utc::now().to_rfc3339();
                 let novo = match r {
                     Ok(()) => Item {
@@ -205,6 +227,12 @@ mod servico {
                         format!("Os Documentos não subiram. Nada foi apagado. {m}"),
                     ),
                 };
+                let novo = quem_nao_respondeu(
+                    novo,
+                    internet.tem(),
+                    "O Google Drive",
+                    "Os Documentos estão",
+                );
                 e.documentos = com_memoria(&e.documentos, novo, &agora);
             } else {
                 e.documentos = Item::default();

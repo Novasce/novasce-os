@@ -1,5 +1,5 @@
-import { Botao, Titulo } from "@novasce/ui";
-import { useState } from "react";
+import { Botao, InternetAgora, Titulo } from "@novasce/ui";
+import { useContext, useState } from "react";
 import * as ponte from "./ponte";
 import type { PreparoPedido } from "./tipos";
 import type { PedidoEmCurso } from "./usePedido";
@@ -19,11 +19,13 @@ export function vaiJunto(p: PreparoPedido): string {
 
 function Recibo({ pedido, verPedidos }: { pedido: PedidoEmCurso; verPedidos: () => void }) {
   const chegou = pedido.fase === "chegou";
+  // Só fala da internet quando é ela que falta: o Tenancy também sai do ar.
+  const sem = useContext(InternetAgora)?.tem === false;
   return (
     <section className="recibo">
-      <span className="etq">{chegou ? (pedido.numero ? `Pedido ${pedido.numero}` : "Pedido") : "Sem internet"}</span>
+      <span className="etq">{chegou ? (pedido.numero ? `Pedido ${pedido.numero}` : "Pedido") : sem ? "Sem internet" : "O Tenancy não respondeu"}</span>
       <Titulo palavra={chegou ? "Chegou" : "guardado"}>{chegou ? "Chegou na Novasce." : "Ficou guardado."}</Titulo>
-      <p className="resumo">{chegou ? "A resposta volta aqui e nos avisos. Pode fechar." : "O pedido espera nesta máquina e sai sozinho quando ela voltar."}</p>
+      <p className="resumo">{chegou ? "A resposta volta aqui e nos avisos. Pode fechar." : `O pedido espera nesta máquina e sai sozinho quando ${sem ? "ela" : "ele"} voltar.`}</p>
       {/* A linha existe sempre, vazia, com a altura reservada: a resposta aparece sem mexer em nada. */}
       <span className="status" aria-live="polite">{pedido.tentando ? "Tentando mandar" : pedido.aviso}</span>
       <div className="acoes-pedir">

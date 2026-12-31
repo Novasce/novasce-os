@@ -1,3 +1,5 @@
+import type { Internet } from "@novasce/ui";
+
 export const PARTES = ["rede", "som", "letra", "conta", "atualizacao", "completos"] as const;
 export type Parte = (typeof PARTES)[number];
 
@@ -5,13 +7,14 @@ export type Falha = { tipo: "sem-permissao" | "sem-servico" | "senha" | "nao-deu
 
 export type Rede = { id: string; nome: string; sinal: number; seguranca: "aberta" | "senha" | "outra"; conectada: boolean; guardada: boolean };
 export type EstadoRede = {
-  internet: "sim" | "pagina" | "so-rede" | "nao";
-  semRedeDesde: number | null;
+  internet: Internet;
   cabo: boolean;
   wifi: "ligado" | "desligado" | "travado" | "sem-placa";
   redes: Rede[];
   soDaConta: boolean;
   podeTrocar: boolean;
+  /** A conta da Sala, que não é de ninguém: não tem notas, documentos nem cópia na nuvem. */
+  daSala: boolean;
 };
 export type Troca = { nome: string; daMaquina: boolean };
 

@@ -70,6 +70,17 @@ pub fn problema(motivo: Motivo, m: impl Into<String>) -> Item {
     }
 }
 
+/// O GitHub ou o Drive não responderam, mas a internet está de pé: a culpa não é dela.
+pub fn quem_nao_respondeu(item: Item, tem_internet: Option<bool>, quem: &str, o_que: &str) -> Item {
+    if item.motivo != Some(Motivo::SemRede) || tem_internet != Some(true) {
+        return item;
+    }
+    problema(
+        Motivo::Outro,
+        format!("{quem} não respondeu. {o_que} neste computador, e a próxima tentativa é sozinha."),
+    )
+}
+
 /// O item novo lembra do anterior: a última vez que deu certo e desde quando não dá.
 pub fn com_memoria(antes: &Item, mut novo: Item, agora: &str) -> Item {
     match novo.estado {
@@ -311,6 +322,27 @@ mod testes {
             "t",
         );
         assert_eq!(rede.mensagem.as_deref(), Some("Sem internet. As notas estão salvas neste computador e sobem quando a conexão voltar."));
+    }
+
+    #[test]
+    fn so_culpa_a_internet_quando_ela_falta() {
+        let caiu = problema(Motivo::SemRede, "Sem internet. As notas sobem depois.");
+        let troca =
+            |i: &Item, tem| quem_nao_respondeu(i.clone(), tem, "O GitHub", "As notas estão");
+        assert_eq!(troca(&caiu, Some(false)), caiu);
+        assert_eq!(troca(&caiu, None), caiu);
+        let github = troca(&caiu, Some(true));
+        assert_eq!(
+            github.mensagem.as_deref(),
+            Some("O GitHub não respondeu. As notas estão neste computador, e a próxima tentativa é sozinha.")
+        );
+        // A janela da nuvem decide pelo motivo: ela também não pode dizer "Sem internet".
+        assert_eq!(github.motivo, Some(Motivo::Outro));
+        let outro = problema(
+            Motivo::Outro,
+            "A varredura de segredo não rodou. Nada foi enviado.",
+        );
+        assert_eq!(troca(&outro, Some(true)), outro);
     }
 
     #[test]

@@ -120,7 +120,7 @@ pub fn conta_meu_dia(s: State<Estado>, ligado: bool) -> R<()> {
 
 #[tauri::command(async)]
 pub fn atualizacao_ler(s: State<Estado>) -> R<atualizacao::EstadoAtualizacao> {
-    let status = status_ostree().map_err(|_| Falha::nova(Tipo::SemServico, "O serviço de atualização não respondeu."))?;
+    let status = status_ostree().map_err(|_| Falha::nova(Tipo::SemServico, "O serviço de atualização não respondeu. A sua versão não mudou. Tente de novo."))?;
     let a = &s.casa.atualizacao;
     Ok(atualizacao::montar(&status, agora_unix(), || {
         versoes::buscar_remota(&a.notas_url).unwrap_or_else(|_| versoes::ler_local(&a.notas_local))

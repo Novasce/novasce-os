@@ -1,6 +1,7 @@
 use crate::Estado;
 use base64::Engine;
 use novasce_casa::chaveiro::{Chaveiro, CONTA_TENANCY};
+use novasce_casa::sinal_local::ErroLocal;
 use novasce_casa::sistema::{self, conta_atual};
 use novasce_casa::{abrir, descobertas, loja::Visao, movimento as mov, versoes};
 use novasce_chamados::dados_maquina::montar;
@@ -96,6 +97,19 @@ fn com_correio<T>(s: &Estado, f: impl FnOnce(&Correio) -> T) -> T {
     })
 }
 
+#[tauri::command(async)]
+pub fn internet() -> Option<novasce_internet::Estado> {
+    novasce_internet::ler()
+}
+
+/// Não saiu por causa da rede: o sistema confere na hora, e assim avisa a volta à tela.
+fn conferir_se_guardou(r: Resultado) -> ResultadoVisao {
+    if matches!(r, Resultado::Guardado { .. }) {
+        novasce_internet::conferir();
+    }
+    r.into()
+}
+
 #[tauri::command]
 pub fn tela_inicial(s: State<Estado>) -> crate::argumentos::TelaInicial {
     s.inicial.lock().unwrap().clone()
@@ -129,12 +143,12 @@ pub fn enviar_pedido(s: State<Estado>, texto: String, retrato: Option<u64>) -> R
         // Já foi, ou está na fila: o próximo pedido não leva o retrato deste.
         *s.print.lock().unwrap() = None;
     }
-    r.into()
+    conferir_se_guardou(r)
 }
 
 #[tauri::command(async)]
 pub fn tentar_agora(s: State<Estado>, id: String) -> ResultadoVisao {
-    com_correio(&s, |c| c.tentar(&id)).into()
+    conferir_se_guardou(com_correio(&s, |c| c.tentar(&id)))
 }
 
 #[tauri::command(async)]
@@ -146,6 +160,11 @@ pub fn meus_pedidos(s: State<Estado>, buscar: bool) -> Meus {
 pub fn responder_pedido(s: State<Estado>, id: String, resolveu: bool, ate: Option<String>) -> Result<(), String> {
     com_correio(&s, |c| c.responder(&id, resolveu, ate)).map_err(|e| match e {
         ErroEnvio::Recusado { mensagem, .. } => format!("A Novasce não recebeu. {mensagem}"),
+        // O Tenancy pode estar fora do ar com a internet de pé: a frase não culpa quem não tem culpa.
+        _ if novasce_internet::ler().is_some_and(|e| e.tem) => {
+            novasce_internet::conferir();
+            "O Tenancy não respondeu, e a sua resposta não saiu. Toque de novo daqui a pouco.".into()
+        }
         _ => "Sem internet. Toque de novo quando ela voltar.".into(),
     })
 }
@@ -158,7 +177,7 @@ pub fn pedido_e_este(s: State<Estado>, id: String, ticket_id: String) -> Result<
 
 #[tauri::command(async)]
 pub fn mandar_de_novo(s: State<Estado>, id: String) -> ResultadoVisao {
-    com_correio(&s, |c| c.mandar_de_novo(&id)).into()
+    conferir_se_guardou(com_correio(&s, |c| c.mandar_de_novo(&id)))
 }
 
 #[tauri::command(async)]
@@ -168,7 +187,7 @@ pub fn apagar_pedido(s: State<Estado>, id: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn ditar_iniciar(s: State<Estado>) -> Result<(), String> {
-    let g = Gravador::iniciar().map_err(|_| "Nenhum microfone encontrado. Confira o som nas Configurações.".to_string())?;
+    let g = Gravador::iniciar().map_err(|_| "Nenhum microfone, e o seu texto continua aqui. Ligue um, ou veja o Som nos Ajustes.".to_string())?;
     *s.gravador.lock().unwrap() = Some(g);
     Ok(())
 }
@@ -237,9 +256,18 @@ pub struct EsqueciVisao {
     linha: String,
 }
 
+/// Por que o código da senha não apareceu. Só diz que falta registrar quando falta mesmo.
+fn sem_codigo(e: &ErroLocal) -> &'static str {
+    match e {
+        ErroLocal::SemRede(_) => "Sem internet, e o código precisa dela. A senha não mudou. Fale com quem administra, ou espere: ele aparece quando ela voltar.",
+        ErroLocal::Recusado { codigo: 412, .. } => "Esta máquina ainda não foi registrada. Fale com quem administra.",
+        _ => "O código não veio, e a senha não mudou. Fale com quem administra.",
+    }
+}
+
 #[tauri::command(async)]
 pub fn esqueci(s: State<Estado>) -> Result<EsqueciVisao, String> {
-    let m = s.sinal.maquina().map_err(|_| "Esta máquina ainda não foi registrada. Fale com quem administra.".to_string())?;
+    let m = s.sinal.maquina().map_err(|e| sem_codigo(&e).to_string())?;
     let (titulo, linha) = esqueci::textos(&m.name, m.owner.as_ref().map(|o| o.first_name.as_str()));
     Ok(EsqueciVisao { svg: esqueci::qr_svg(&esqueci::url_esqueci(&s.config.tenancy_web, &m.id), 156)?, titulo, linha })
 }
@@ -291,6 +319,16 @@ pub fn movimento(s: State<Estado>) -> f32 {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_codigo_da_senha_so_culpa_o_registro_quando_falta_registro() {
+        let recusado = |codigo| ErroLocal::Recusado { codigo, mensagem: "cru".into() };
+        assert!(sem_codigo(&ErroLocal::SemRede("x".into())).starts_with("Sem internet"));
+        assert!(sem_codigo(&recusado(412)).contains("registrada"));
+        for e in [recusado(500), ErroLocal::SemServico("x".into())] {
+            assert!(!sem_codigo(&e).contains("registrada") && !sem_codigo(&e).contains("cru"));
+        }
+    }
 
     #[test]
     fn so_vai_o_retrato_que_a_pessoa_viu() {

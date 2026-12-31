@@ -1,10 +1,11 @@
+import { InternetAgora } from "@novasce/ui";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { oQueFalta, Passo3, rotuloTrazer } from "./Passo3";
 import * as ponte from "./ponte";
-import { estadoDeTeste } from "./teste-dados";
+import { estadoDeTeste, FORA, TEM } from "./teste-dados";
 import type { EstadoTela } from "./tipos";
 
 vi.mock("./ponte");
@@ -88,6 +89,20 @@ describe("passo 3", () => {
     expect(await screen.findByText(/A internet caiu antes de o brain/)).toBeInTheDocument();
     await userEvent.click(botao("Tentar de novo"));
     expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(ponte.githubIniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("a internet cai ao criar o brain: na volta termina sozinho, sem pedir o GitHub de novo", async () => {
+    vi.mocked(ponte.brainCriar).mockRejectedValueOnce({ tipo: "sem-internet", mensagem: "A internet caiu antes de o brain chegar a este computador. O que já foi feito está guardado." });
+    const { rerender } = render(<InternetAgora.Provider value={TEM}><Casa /></InternetAgora.Provider>);
+    await userEvent.click(botao("Conectar o GitHub e criar"));
+    await screen.findByText(/A internet caiu antes de o brain/);
+    rerender(<InternetAgora.Provider value={FORA}><Casa /></InternetAgora.Provider>);
+    expect(await screen.findByText(/Continua sozinho quando ela voltar/)).toBeInTheDocument();
+    expect(ponte.brainCriar).toHaveBeenCalledTimes(1);
+    rerender(<InternetAgora.Provider value={TEM}><Casa /></InternetAgora.Provider>);
+    expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument();
+    expect(ponte.brainCriar).toHaveBeenCalledTimes(2);
     expect(ponte.githubIniciar).toHaveBeenCalledTimes(1);
   });
 

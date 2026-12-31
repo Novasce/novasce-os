@@ -8,3 +8,4 @@ export { Ficha, type FichaProps } from "./Ficha";
 export { Titulo, partirTitulo, type TituloProps } from "./Titulo";
 export { Frequencia, ritmo, type FrequenciaProps } from "./Frequencia";
 export { semPontoDoMeio } from "./texto";
+export { desdeQuando, InternetAgora, linhaSemInternet, useInternet, useNaVolta, type Internet, type PonteDaInternet } from "./internet";

@@ -101,6 +101,7 @@ pub fn rodar() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            comandos::internet,
             comandos::tela_inicial,
             comandos::preparar_pedido,
             comandos::enviar_pedido,
@@ -127,6 +128,8 @@ pub fn rodar() {
         ])
         .setup(move |app| {
             mostrar(app.handle(), &inicial);
+            let alca = app.handle().clone();
+            std::thread::spawn(move || novasce_internet::ouvir(|e| drop(alca.emit("internet://mudou", e))));
             Ok(())
         })
         .run(tauri::generate_context!())

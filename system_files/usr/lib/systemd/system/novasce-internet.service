@@ -1,0 +1,23 @@
+[Unit]
+Description=Novasce OS: tem internet, e desde quando não tem
+After=dbus.service NetworkManager.service
+
+[Service]
+ExecStart=/usr/libexec/novasce/novasce-internet servir
+Restart=always
+RestartSec=2
+# A hora da queda mora aqui e só some quando a máquina reinicia.
+RuntimeDirectory=novasce-internet
+RuntimeDirectoryPreserve=yes
+# Só ouve o NetworkManager pelo barramento: não tem rede, nem como ter.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

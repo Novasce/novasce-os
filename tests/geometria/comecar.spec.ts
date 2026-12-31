@@ -72,6 +72,7 @@ for (const [falha, busca, comecar, frase, denovo, depois] of [
   ["sem rede", "tela=passo1&falha=rede", null, /O código continua valendo/, null, "Feito. Oi, Luan."],
   ["código vencido", "tela=passo1&falha=vencido", null, "O código venceu ou já foi usado. Peça outro.", "Pedir outro código", "Feito. Oi, Luan."],
   ["instalação que não terminou", "tela=passo2&falha=instalacao", "Instalar e entrar", /O Codex não terminou de instalar/, "Tentar de novo", /^Feito\. Entre com a sua conta/],
+  ["a internet cai ao instalar", "tela=passo2&falha=rede", "Instalar e entrar", /A internet caiu e o Codex não terminou de instalar.*Continua sozinho quando ela voltar\./, null, /^Feito\. Entre com a sua conta/],
   ["GitHub recusado", "tela=passo3&falha=github", "Conectar o GitHub e criar", /A conexão foi recusada no GitHub/, "Pedir outro código", /^Feito\. As suas notas/],
   ["espaço sem acesso", "tela=passo3&falha=espacos", "Conectar o GitHub e criar", /O Studio não veio/, "Tentar de novo", /^Feito\. As suas notas/],
 ] as const)

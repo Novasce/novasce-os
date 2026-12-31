@@ -135,7 +135,12 @@ fn json(s: &dyn Sistema, args: &[&str]) -> Result<Value, Falha> {
     let argv = [&["pactl", "-f", "json"], args].concat();
     s.rodar(&argv)
         .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
-        .map_err(|_| Falha::nova(Tipo::SemServico, "O som do computador não respondeu."))
+        .map_err(|_| {
+            Falha::nova(
+                Tipo::SemServico,
+                "O som do computador não respondeu. O volume ficou como estava. Tente de novo.",
+            )
+        })
 }
 
 pub fn ler(s: &dyn Sistema) -> Result<EstadoSom, Falha> {

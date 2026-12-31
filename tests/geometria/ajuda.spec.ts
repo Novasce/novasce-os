@@ -65,13 +65,24 @@ test("Meus pedidos: a resposta que não saiu avisa na linha reservada; a que sai
   const medir = async () => Promise.all((await cartoes.all()).map(caixa));
   const antes = await medir();
   await page.getByRole("button", { name: "Ainda não" }).click();
-  await expect(page.getByText("Sem internet. Toque de novo quando ela voltar.")).toBeVisible();
+  await expect(page.getByText(/A sua resposta sai quando ela voltar/)).toBeVisible();
   expect(await medir()).toEqual(antes);
   await page.goto(AJUDA);
   await page.getByRole("button", { name: "Meus pedidos" }).click();
   await page.getByRole("button", { name: "Resolveu" }).click();
   await expect(page.getByText("Isso resolveu?")).toHaveCount(0);
   await expect(page.locator('.pedido[data-estado="resolvido"]')).toHaveCount(2);
+});
+
+test("A internet volta: o recibo e a lista mudam sozinhos, sem mexer em nada", async ({ page }) => {
+  await escrever(page, "resultado=guardado&volta=3000");
+  await page.getByRole("button", { name: "Mandar" }).click();
+  await expect(page.getByText("Sem internet", { exact: true })).toBeVisible();
+  const partes = [".recibo .resumo", ".recibo .status", ".acoes-pedir", ".onda-central"];
+  const antes = await lugares(page, ...partes);
+  await expect(page.getByRole("heading", { name: "Chegou na Novasce." })).toBeVisible({ timeout: 8000 });
+  await expect(page.getByText("Sem internet", { exact: true })).toHaveCount(0);
+  expect(await lugares(page, ...partes)).toEqual(antes);
 });
 
 test("Central: trocar de parte ou abrir um guia não mexe na coluna da esquerda nem rola a página", async ({ page }) => {

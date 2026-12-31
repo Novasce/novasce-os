@@ -740,6 +740,96 @@ class ConfereImagem(unittest.TestCase):
                     os.symlink("/bin/bash", Path(t) / n)
 
 
+class SemInternet(unittest.TestCase):
+    """O que a mesa diz quando falta internet. A hora vem do serviço novasce-internet; sem ele, a mesa não diz nada."""
+    UI = SHARE / "plasma/wallpapers/com.novasce.frequencia/contents/ui"
+    TOPO = SHARE / "plasma/plasmoids/com.novasce.topo/contents/ui"
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_o_resumo(self):
+        regra = (self.UI / "internet.js").read_text(encoding="utf-8").replace(".pragma library", "", 1)
+        casos = """
+            const as = (d, h, m) => new Date(2026, 11, d, h, m) / 1000, agora = new Date(2026, 11, 31, 15, 0)
+            const diz = (o) => resumo(le(JSON.stringify({ tem: false, porque: "wifi-mudo", desde: null, desdeQueLigou: false, ...o })), agora)
+            console.log(JSON.stringify([
+                diz({ desde: as(31, 14, 5) }), diz({ desde: as(30, 23, 59) }), diz({ desde: as(28, 9, 0) }), diz({}),
+                diz({ desde: as(31, 8, 2), desdeQueLigou: true, porque: "sem-rede" }),
+                diz({ desde: as(31, 14, 5), porque: "wifi-desligado" }), diz({ desde: as(31, 14, 5), porque: "pagina" }),
+                ...["", undefined, "null", "{", '{"tem":true}'].map(t => resumo(le(t), agora))]))"""
+        p = subprocess.run(["node", "-e", regra + casos], capture_output=True, text=True, env={**os.environ, "TZ": "America/Maceio"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        fica = "As notas e os arquivos continuam aqui."
+        ditos = json.loads(p.stdout)
+        self.assertEqual(ditos[:7], [
+            f"Sem internet desde 14:05. {fica}", f"Sem internet desde ontem, 23:59. {fica}", f"Sem internet desde 28/12, 09:00. {fica}", f"Sem internet. {fica}",
+            f"Sem internet desde que o computador ligou, 08:02. {fica}",
+            f"Sem internet desde 14:05: o Wi-Fi está desligado. {fica}", "Sem internet desde 14:05. A rede pede que você entre numa página."])
+        self.assertEqual(ditos[7:], [""] * 5, "sem resposta do serviço, a mesa não inventa uma falta")
+        self.assertNotRegex("".join(ditos), "[\u2014\u2013\u00b7]")
+
+    def test_erro_na_frase_nao_derruba_a_mesa(self):
+        # O módulo do Plasma que ouve o barramento só entra pelo Internet.qml, e quem o usa fica atrás de um Loader.
+        for main in (self.UI / "main.qml", self.TOPO / "main.qml"):
+            texto = main.read_text(encoding="utf-8")
+            self.assertRegex(texto, r'Loader \{[^\n]*source: "SemInternet\.qml" \}')
+            self.assertNotIn("dbus", texto)
+        usam = [f.name for f in SHARE.glob("plasma/**/*.qml") if "workspace.dbus" in f.read_text(encoding="utf-8")]
+        self.assertEqual(usam, ["Internet.qml"])
+
+    def test_ninguem_fica_perguntando_se_a_rede_voltou(self):
+        for f in (self.UI / "Internet.qml", self.UI / "SemInternet.qml", self.TOPO / "SemInternet.qml"):
+            self.assertNotRegex(f.read_text(encoding="utf-8"), r"https?://|XMLHttpRequest|\bping\b|\bcurl\b|updateAll|update\(", f.name)
+        unidade = (RAIZ / "system_files/usr/lib/systemd/system/novasce-internet.service").read_text()
+        self.assertIn("PrivateNetwork=yes", unidade)
+
+
+@unittest.skipUnless(shutil.which("jq") and sys.platform == "linux", "precisa do jq e do date do Linux")
+class Sala(unittest.TestCase):
+    """Roda o script da Sala com o Chrome, o Tenancy e o serviço da internet de mentira."""
+    FALSOS = {
+        "id": "echo sede",
+        # Anota a página e fica aberto até alguém fechar, como o Chrome.
+        "flatpak": 'case $1 in run) echo "abre ${@: -1}" >>"$T/diario"; echo $$ >"$T/chrome"; exec sleep 60;; kill) echo fecha >>"$T/diario"; kill "$(cat "$T/chrome")";; esac',
+        "sleep": '[ "$1" = 60 ] && { echo espera-60 >>"$T/diario"; exec /usr/bin/sleep 0.05; }; exec /usr/bin/sleep 0.05',
+        "novasce-sinal": 'case $1 in url) echo https://exemplo.invalid/sala;; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
+        "novasce-internet": 'case $1 in agora) cat "$T/estado"; ! grep -q \'"tem":false\' "$T/estado";; esperar) echo esperar >>"$T/diario"; until grep -q \'"tem":true\' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac',
+    }
+
+    def test_sem_internet_diz_desde_quando_nao_bate_na_rede_e_abre_sozinha_na_volta(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            for nome, texto in self.FALSOS.items():
+                # O Chrome de mentira dorme pelo sleep de verdade.
+                (t / nome).write_text("#!/bin/bash\n" + texto.replace("exec sleep", "exec /usr/bin/sleep") + "\n")
+                (t / nome).chmod(0o755)
+            caiu = datetime.datetime.now().replace(second=0, microsecond=0) - datetime.timedelta(days=2)
+            (t / "estado").write_text(json.dumps({"tem": False, "desde": int(caiu.timestamp())}, separators=(",", ":")))
+            (t / "tenancy").touch()
+            (t / "papel").write_text("sede\n")
+            script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
+            for de, para in (("/usr/bin/novasce-sinal", t / "novasce-sinal"), ("/usr/libexec/novasce/novasce-internet", t / "novasce-internet"), ("/etc/novasce/papel", t / "papel"), ("/usr/share/novasce", SHARE / "novasce")):
+                self.assertIn(de, script)
+                script = script.replace(de, str(para))
+            diario = lambda: (t / "diario").read_text().split("\n") if (t / "diario").exists() else []
+            p = subprocess.Popen(["bash", "-c", script], env={"PATH": f"{t}:/usr/bin:/bin", "HOME": str(t), "T": str(t)}, start_new_session=True)
+            try:
+                def ate(linha):
+                    fim = time.time() + 15
+                    while linha not in diario():
+                        self.assertLess(time.time(), fim, diario())
+                        time.sleep(.02)
+                reserva = f"file://{t}/.var/app/com.google.Chrome/sala-reserva/index.html"
+                ate(f"abre {reserva}?sem-internet={caiu:%d/%m,%%20%H:%M}")
+                ate("esperar")
+                self.assertNotIn("rede", diario(), "bateu na rede sem internet")
+                (t / "estado").write_text('{"tem":true}')
+                ate("abre https://exemplo.invalid/sala")
+                self.assertNotIn("espera-60", diario(), "esperou o minuto em vez do aviso")
+            finally:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+
+
 class Irmas(unittest.TestCase):
     """Os avisos e o "Ao lado" têm arquivo próprio; rodam também daqui, para o passo da cara nova no CI valer por todos."""
     def roda(self, *cmd):

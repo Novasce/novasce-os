@@ -34,6 +34,11 @@ pub fn rodar() {
             conta: conta_atual(),
             parte: Mutex::new(parte),
         })
+        .setup(|app| {
+            let alca = app.handle().clone();
+            std::thread::spawn(move || novasce_internet::ouvir(|_| drop(alca.emit("internet://mudou", ()))));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             comandos::parte_inicial,
             comandos::movimento,

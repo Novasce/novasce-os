@@ -18,5 +18,6 @@ PlasmoidItem {
 
     fullRepresentation: Item {
         Botao { x: 14; y: (parent.height - height) / 2; texto: "Buscar"; onClicado: busca.troca() }
+        Loader { x: 178; y: (parent.height - 40) / 2; source: "SemInternet.qml" } // erro nele não tira o "Buscar"
     }
 }

@@ -1,5 +1,6 @@
-import { Botao } from "@novasce/ui";
-import { useState } from "react";
+import { Botao, InternetAgora } from "@novasce/ui";
+import { useContext, useState } from "react";
+import { comVolta } from "./frases";
 import * as ponte from "./ponte";
 import { Estado, FichaAoLado, Passo } from "./Passo";
 import type { EstadoTela } from "./tipos";
@@ -8,6 +9,7 @@ import { usarCodigo } from "./usarCodigo";
 export function Passo1({ estado, atualizar, aoTerminar }: { estado: EstadoTela; atualizar: () => Promise<unknown>; aoTerminar: () => void }) {
   const { f, tentar } = usarCodigo(ponte.tenancyIniciar, ponte.tenancyEsperar, () => void atualizar());
   const [semNavegador, setSemNavegador] = useState(false);
+  const internet = useContext(InternetAgora);
   const codigo = f.fase === "esperando" || f.fase === "erro" ? f.codigo : undefined;
   const semRede = (f.fase === "erro" && f.erro.tipo === "sem-internet") || (f.fase === "esperando" && f.semRede);
 
@@ -25,9 +27,9 @@ export function Passo1({ estado, atualizar, aoTerminar }: { estado: EstadoTela; 
       lado={<FichaAoLado id="tenancy" />}
       estado={
         f.fase === "pedindo" ? <Estado andando>Pedindo um código ao Tenancy.</Estado>
-        : f.fase === "erro" ? <Estado tom="erro">{f.erro.mensagem}</Estado>
+        : f.fase === "erro" ? <Estado tom="erro">{comVolta(f.erro, internet)}</Estado>
         : f.fase === "pronto" ? <Estado tom="ok">{estado.pessoa ? `Feito. Oi, ${estado.pessoa.firstName}.` : "Feito."}</Estado>
-        : semRede ? <Estado tom="erro" andando>Sem internet. O código continua valendo, e o Começar segue tentando.</Estado>
+        : semRede ? <Estado tom="erro" andando>Sem internet. O código continua valendo, e o Começar segue sozinho quando ela voltar.</Estado>
         : semNavegador && codigo ? <Estado tom="erro">{`O navegador não abriu. Abra ${codigo.url} nele e digite o código.`}</Estado>
         : <Estado tom="alerta" andando>Esperando você aprovar no navegador.</Estado>
       }

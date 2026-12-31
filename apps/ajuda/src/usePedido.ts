@@ -1,3 +1,4 @@
+import { useNaVolta } from "@novasce/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as ponte from "./ponte";
 import type { PreparoPedido } from "./tipos";
@@ -75,6 +76,9 @@ export function usePedido() {
     } else if (r?.tipo === "recusado") setAviso(`O pedido não entrou. ${r.mensagem ?? ""}`.trim());
     else setAviso("Ainda não saiu. O pedido continua guardado e sai sozinho.");
   };
+
+  // A barra manda o que está guardado logo que a internet volta. Aqui a tela descobre, e a frase some.
+  useNaVolta(fase === "guardado" && !tentando, () => void tentar());
 
   const falar = async () => {
     setAviso("");

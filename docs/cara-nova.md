@@ -20,6 +20,7 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Fundo da tela de entrar | `plasma/wallpapers/com.novasce.entrada` |
 | Tela de trancar | `plasma/shells/com.novasce.tranca` |
 | "Buscar" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
+| "Sem internet" no alto e a linha debaixo da saudação (`docs/sem-internet.md`) | `SemInternet.qml` do topo e do fundo, com o `Internet.qml` do fundo |
 | Linha de aplicativos e "Tudo" | `plasma/plasmoids/com.novasce.linha` |
 | Relógio e a gaveta dos avisos | `plasma/plasmoids/com.novasce.avisos` |
 | Barras brancas | `plasma/desktoptheme/novasce-cara-nova` |

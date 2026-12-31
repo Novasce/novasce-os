@@ -2153,6 +2153,7 @@ name = "novasce-ajustes"
 version = "0.1.0"
 dependencies = [
  "novasce-casa",
+ "novasce-internet",
  "serde",
  "serde_json",
  "zbus 4.4.0",
@@ -2164,6 +2165,7 @@ version = "0.1.0"
 dependencies = [
  "novasce-ajustes",
  "novasce-casa",
+ "novasce-internet",
  "novasce-sede",
  "serde",
  "serde_json",
@@ -2196,6 +2198,15 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 0.8.23",
  "ureq",
+]
+
+[[package]]
+name = "novasce-internet"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zbus 4.4.0",
 ]
 
 [[package]]
