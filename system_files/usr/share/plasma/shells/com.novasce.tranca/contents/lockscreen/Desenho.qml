@@ -12,6 +12,7 @@ import "../../../../wallpapers/com.novasce.frequencia/contents/ui" as Casa
 // Parada, a tela só se redesenha quando o minuto vira.
 Item {
     id: tela
+    property alias campo: campo
     property bool pronta: false // a porta confere: sem isto em 3 segundos, entra a tela do KDE
     readonly property bool serve: jeitos.count <= 1 // só senha (e o leitor de digital, que corre ao lado)
     property bool acordada: false // alguém está aqui
