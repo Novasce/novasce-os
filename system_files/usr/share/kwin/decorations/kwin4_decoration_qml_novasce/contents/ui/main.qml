@@ -22,6 +22,7 @@ Decoration {
             Row {
                 id: acoes
                 anchors { right: parent.right; rightMargin: 7; verticalCenter: parent.verticalCenter }
+                Loader { source: "AoLado.qml"; visible: status === Loader.Ready && decoration.client.maximizeable }
                 Palavra { buttonType: DecorationOptions.DecorationButtonMaximizeRestore; texto: raiz.cheia ? "Janela" : "Tela cheia"; visible: decoration.client.maximizeable }
                 Palavra { buttonType: DecorationOptions.DecorationButtonClose; texto: "Fechar"; visible: decoration.client.closeable }
             }

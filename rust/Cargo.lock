@@ -1678,6 +1678,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "novasce-ajustes"
+version = "0.1.0"
+dependencies = [
+ "novasce-casa",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zbus 4.4.0",
+]
+
+[[package]]
 name = "novasce-barra"
 version = "0.1.0"
 dependencies = [
@@ -1686,6 +1697,7 @@ dependencies = [
  "notify-rust",
  "novasce-casa",
  "novasce-chamados",
+ "novasce-sede",
  "serde",
  "serde_json",
  "tempfile",

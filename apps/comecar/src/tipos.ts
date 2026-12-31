@@ -22,6 +22,9 @@ export type EstadoTela = {
   manha: boolean;
   descobertas: Descobertas;
   ias: string[];
+  /** Já instaladas na conta: ao reabrir no meio do passo 2, não se instalam de novo. */
+  iasInstaladas: string[];
+  claudeLigado: boolean;
   githubConfigurado: boolean;
   githubLogin: string | null;
   brainRepo: string | null;
@@ -34,5 +37,4 @@ export type ErroVisao = { tipo: "sem-internet" | "recusado" | "sem-servico" | "s
 export type Codigo = { codigo: string; url: string; intervalo: number };
 export type Espera = "pendente" | "devagar" | "pronto";
 export type OrigemBrain = "modelo" | "vazio" | "ja-existia";
-export const NOME_IA: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini" };
-export const NOME_CLI: Record<string, string> = { claude: "Claude Code", chatgpt: "Codex", gemini: "Gemini CLI" };
+export const NOME_IA: Record<string, string> = { claude: "Claude", chatgpt: "Codex", gemini: "Gemini" };

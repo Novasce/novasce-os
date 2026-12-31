@@ -26,9 +26,6 @@ novasce-casa = { path = "../../../rust/crates/novasce-casa" }
 novasce-chamados = { path = "../../../rust/crates/novasce-chamados" }
 novasce-voz = { path = "../../../rust/crates/novasce-voz" }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-notify-rust = "4"
-
 [profile.release]
 lto = "thin"
 strip = true

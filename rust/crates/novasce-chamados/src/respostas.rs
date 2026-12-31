@@ -17,6 +17,7 @@ pub struct Novidade {
     pub titulo_chamado: String,
     pub tipo: TipoResposta,
     pub corpo: String,
+    pub quando: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -43,6 +44,7 @@ pub fn novidades(chamados: &[MeuChamado], a: &mut Acompanhamento) -> Vec<Novidad
                 titulo_chamado: c.title.clone(),
                 tipo: r.tipo,
                 corpo: r.body.clone(),
+                quando: r.created_at.clone(),
             });
         }
     }
@@ -52,27 +54,26 @@ pub fn novidades(chamados: &[MeuChamado], a: &mut Acompanhamento) -> Vec<Novidad
 }
 
 pub fn textos(n: &Novidade) -> Textos {
-    let num = n
-        .numero
-        .as_ref()
-        .map(|x| format!(" · {x}"))
-        .unwrap_or_default();
+    let com_numero = |antes: &str, ligacao: &str| match &n.numero {
+        Some(x) => format!("{antes} {ligacao} {x}"),
+        None => antes.to_string(),
+    };
     match n.tipo {
         TipoResposta::Solucao => Textos {
-            titulo: format!("A Novasce respondeu{num}"),
+            titulo: com_numero("A Novasce respondeu", "o pedido"),
             corpo: format!("{} Isso resolveu?", n.corpo),
             acoes: vec![("resolveu", "Resolveu"), ("ainda-nao", "Ainda não")],
         },
         TipoResposta::Pergunta => Textos {
-            titulo: format!("A Novasce perguntou{num}"),
+            titulo: com_numero("A Novasce fez uma pergunta", "sobre o pedido"),
             corpo: format!(
-                "{} Responda no Tenancy ou pelo Pedir ajuda, citando o chamado.",
+                "{} Responda no Tenancy, ou em Pedir ajuda dizendo o número do pedido.",
                 n.corpo
             ),
             acoes: vec![],
         },
         TipoResposta::Andamento => Textos {
-            titulo: format!("Andamento do chamado{num}"),
+            titulo: com_numero("Novidade", "no pedido"),
             corpo: n.corpo.clone(),
             acoes: vec![],
         },
@@ -108,7 +109,7 @@ mod testes {
         let mut a = Acompanhamento::default();
         let n = novidades(&chamados(), &mut a);
         let t = textos(&n[1]);
-        assert_eq!(t.titulo, "A Novasce respondeu · #128");
+        assert_eq!(t.titulo, "A Novasce respondeu o pedido #128");
         assert_eq!(
             t.corpo,
             "A impressora da sede foi adicionada. Tente de novo. Isso resolveu?"

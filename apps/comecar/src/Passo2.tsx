@@ -1,143 +1,117 @@
-import { fichaPorId } from "@novasce/ajuda";
-import { Botao, Campo, Ficha, Titulo } from "@novasce/ui";
+import { Botao } from "@novasce/ui";
 import { useState } from "react";
+import { lista } from "./frases";
+import { Marca } from "./Marca";
 import * as ponte from "./ponte";
-import { NOME_CLI, NOME_IA, type ErroVisao, type EstadoTela } from "./tipos";
+import { Estado, FichaAoLado, Passo } from "./Passo";
+import { NOME_IA, type ErroVisao, type EstadoTela } from "./tipos";
 
-type Fase =
-  | { tipo: "escolhendo" }
-  | { tipo: "instalando"; ia: string; n: number; total: number }
-  | { tipo: "feito"; ias: string[] }
-  | { tipo: "erro"; mensagem: string };
-const IAS = ["claude", "chatgpt", "gemini"];
-/** A chave pessoal mora em IA › Novasce AI Tools, aba Chaves (o /config/ia é o gasto da Casa, só do administrador). */
-export const CAMINHO_DA_CHAVE = "/ia?tab=chaves";
+const IAS = [
+  { id: "claude", nome: "Claude", quem: "Para quem assina o Claude, da Anthropic." },
+  { id: "chatgpt", nome: "Codex (OpenAI)", quem: "Para quem assina o ChatGPT." },
+  { id: "gemini", nome: "Gemini (Google)", quem: "Para quem assina o Gemini." },
+];
 
-const lista = (nomes: string[]) => (nomes.length < 2 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`);
+type Fase = { tipo: "parado" } | { tipo: "instalando"; ia: string; n: number; total: number } | { tipo: "erro"; mensagem: string };
 
-/** O que aparece antes de instalar: o que o botão vai fazer, sem surpresa. */
-function oQueVaiAcontecer(marcadas: string[]) {
-  if (!marcadas.length) return "Cada pessoa usa a assinatura dela. A Novasce não paga IA.";
-  const clis = lista(marcadas.map((ia) => NOME_CLI[ia]));
-  return marcadas.length === 1
-    ? `Instala o ${clis} e abre o login no navegador.`
-    : `Instala uma por vez (${clis}) e abre o login de cada uma no navegador.`;
-}
-
-/** Só o Claude e o Gemini ligam ao Tenancy por aqui; liga a primeira marcada. */
-function qualLiga(marcadas: string[]) {
-  return marcadas.find((x) => x !== "chatgpt");
-}
+const nomes = (ids: string[]) => lista(ids.map((ia) => NOME_IA[ia]));
 
 export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar: () => void }) {
   const [marcadas, setMarcadas] = useState<string[]>(estado.ias);
   const [vista, setVista] = useState(estado.ias[0] ?? "claude");
-  const [fase, setFase] = useState<Fase>({ tipo: "escolhendo" });
-  const [chave, setChave] = useState("");
-  const [ligacao, setLigacao] = useState<{ ok: boolean; texto: string } | null>(null);
-  const [ligando, setLigando] = useState(false);
+  const [fase, setFase] = useState<Fase>({ tipo: "parado" });
+  const [prontas, setProntas] = useState<string[]>(estado.iasInstaladas);
+  const [logins, setLogins] = useState<{ abertos: string[]; fechados: string[] }>({ abertos: [], fechados: [] });
+
+  const instalando = fase.tipo === "instalando";
+  const jaTem = marcadas.filter((ia) => prontas.includes(ia));
+  const feito = !instalando && marcadas.length > 0 && jaTem.length === marcadas.length;
 
   const alternar = (ia: string) => {
-    if (fase.tipo === "instalando") return;
+    if (instalando) return;
     setVista(ia);
-    setMarcadas((m) => (m.includes(ia) ? m.filter((x) => x !== ia) : [...m, ia]));
+    setFase({ tipo: "parado" });
+    setMarcadas((m) => IAS.map((x) => x.id).filter((x) => (x === ia ? !m.includes(x) : m.includes(x))));
   };
 
+  const abrirLogin = async (ia: string) => {
+    const abriu = await ponte.iaAbrirWeb(ia).then(() => true, () => false);
+    setLogins((l) => ({ abertos: [...l.abertos.filter((x) => x !== ia), ...(abriu ? [ia] : [])], fechados: [...l.fechados.filter((x) => x !== ia), ...(abriu ? [] : [ia])] }));
+  };
+
+  /** Uma por vez. A que já está pronta não se instala de novo, nem depois de uma falha, nem ao reabrir. */
   const instalar = async () => {
+    setFase({ tipo: "instalando", ia: marcadas.find((x) => !prontas.includes(x))!, n: marcadas.findIndex((x) => !prontas.includes(x)) + 1, total: marcadas.length });
+    await ponte.iaEscolher(marcadas);
     for (const [i, ia] of marcadas.entries()) {
+      if (prontas.includes(ia)) continue;
+      setVista(ia);
       setFase({ tipo: "instalando", ia, n: i + 1, total: marcadas.length });
       try {
         await ponte.iaInstalar(ia);
-        await ponte.iaAbrirWeb(ia);
       } catch (e) {
         setFase({ tipo: "erro", mensagem: (e as ErroVisao).mensagem });
         return;
       }
+      setProntas((p) => [...p, ia]);
+      await abrirLogin(ia);
     }
-    setFase({ tipo: "feito", ias: marcadas });
+    setFase({ tipo: "parado" });
   };
 
-  const iaDaLigacao = qualLiga(fase.tipo === "feito" ? fase.ias : marcadas);
-  const ligar = async () => {
-    if (!iaDaLigacao) return;
-    setLigando(true);
-    try {
-      await ponte.iaLigarTenancy(iaDaLigacao, chave);
-      setLigacao({ ok: true, texto: `Ligada. O ${NOME_IA[iaDaLigacao]} já enxerga o seu Tenancy.` });
-    } catch (e) {
-      setLigacao({ ok: false, texto: (e as ErroVisao).mensagem });
-    } finally {
-      setLigando(false);
+  const oQueHouve = () => {
+    if (fase.tipo === "instalando") {
+      const nome = NOME_IA[fase.ia];
+      return <Estado tom="alerta" andando>{fase.total > 1 ? `${fase.n} de ${fase.total}: ${nome}. Baixando e instalando.` : `${nome}. Baixando e instalando.`}</Estado>;
     }
+    if (fase.tipo === "erro") return <Estado tom="erro">{fase.mensagem}{jaTem.length ? ` Já pronto: ${nomes(jaTem)}.` : ""}</Estado>;
+    if (feito) {
+      const semLogin = logins.fechados.filter((x) => marcadas.includes(x));
+      if (semLogin.length) return <Estado tom="alerta">{`Instalado, mas o login não abriu no navegador: ${nomes(semLogin)}.`}</Estado>;
+      const abertos = marcadas.filter((x) => logins.abertos.includes(x));
+      if (abertos.length) return <Estado tom="ok">{`Feito. Entre com a sua conta no navegador que abriu: ${nomes(abertos)}.`}</Estado>;
+      return <Estado tom="ok">{`Já está neste computador: ${nomes(marcadas)}.`}</Estado>;
+    }
+    if (!marcadas.length) return <Estado>Marque a que você já assina. Pode ser mais de uma.</Estado>;
+    const faltam = marcadas.filter((x) => !prontas.includes(x));
+    return <Estado>{faltam.length === 1 ? `O botão instala o ${nomes(faltam)} e abre o login no navegador.` : `O botão instala uma por vez (${nomes(faltam)}) e abre o login de cada uma.`}</Estado>;
   };
-
-  const ficha = fichaPorId(vista)!;
-  const instalou = fase.tipo === "feito";
-  const instalando = fase.tipo === "instalando";
-  const motivoLigar = !instalou
-    ? "Primeiro instale a IA, no botão Instalar e entrar."
-    : !iaDaLigacao
-      ? "O Codex ainda não liga ao Tenancy por aqui."
-      : !chave.trim()
-        ? "Cole a chave primeiro."
-        : ligando
-          ? "Ligando."
-          : undefined;
 
   return (
-    <>
-      <span className="etq teal">Passo 2: IA</span>
-      <Titulo className="titulo-passo">Qual IA você já assina?</Titulo>
+    <Passo
+      etiqueta="Passo 2 de 3"
+      titulo="Qual IA você já assina?"
+      palavra="assina"
+      para="Ela escreve, revisa e organiza com você, dentro das suas notas. Cada pessoa usa a própria assinatura."
+      lado={<FichaAoLado id={vista} />}
+      estado={oQueHouve()}
+      acoes={
+        <>
+          {feito ? (
+            <Botao variante="primario" onClick={async () => { await ponte.iaConcluir(marcadas); aoTerminar(); }}>Continuar</Botao>
+          ) : (
+            <Botao variante="primario" desligado={instalando ? "Instalando." : marcadas.length ? undefined : "Marque pelo menos uma IA."} onClick={() => void instalar()}>
+              {fase.tipo === "erro" ? "Tentar de novo" : "Instalar e entrar"}
+            </Botao>
+          )}
+          {feito ? (
+            <Botao onClick={() => marcadas.forEach((ia) => void abrirLogin(ia))}>Abrir o login de novo</Botao>
+          ) : (
+            <Botao desligado={instalando ? "Instalando." : undefined} onClick={async () => { await ponte.iaConcluir([]); aoTerminar(); }}>Ainda não tenho IA</Botao>
+          )}
+        </>
+      }
+    >
       <div className="grid-3">
-        {IAS.map((ia) => (
-          <button key={ia} type="button" className="cartao ia-cartao" aria-pressed={marcadas.includes(ia)} aria-disabled={instalando || undefined} onClick={() => alternar(ia)}>
-            <b>{NOME_IA[ia]}</b>
-            <span>{fichaPorId(ia)!.paraQueServe}</span>
+        {IAS.map(({ id, nome, quem }) => (
+          <button key={id} type="button" className="cartao ia-cartao" aria-pressed={marcadas.includes(id)} aria-disabled={instalando || undefined} onClick={() => alternar(id)}>
+            <Marca ligada={marcadas.includes(id)} />
+            <b>{nome}</b>
+            <span>{quem}</span>
+            <span className="ia-pronta">{prontas.includes(id) ? "Instalada" : ""}</span>
           </button>
         ))}
       </div>
-      <span className={`status ${fase.tipo === "erro" ? "erro" : instalou ? "ok" : instalando ? "alerta" : ""}`} aria-live="polite">
-        {instalando && (
-          <>
-            <span className="ponto pulsa" style={{ background: "var(--alerta)" }} aria-hidden="true" />
-            {fase.total > 1 ? `Instalando o ${NOME_CLI[fase.ia]}, ${fase.n} de ${fase.total}` : `Instalando o ${NOME_CLI[fase.ia]}`}
-          </>
-        )}
-        {fase.tipo === "feito" &&
-          (fase.ias.length === 1
-            ? `Pronto. O login do ${NOME_IA[fase.ias[0]]} abriu no navegador.`
-            : `Pronto. Os logins de ${lista(fase.ias.map((ia) => NOME_IA[ia]))} abriram no navegador.`)}
-        {fase.tipo === "erro" && fase.mensagem}
-        {fase.tipo === "escolhendo" && oQueVaiAcontecer(marcadas)}
-      </span>
-      <div className="acoes">
-        {instalou ? (
-          <Botao variante="primario" onClick={async () => { await ponte.iaConcluir(marcadas); aoTerminar(); }}>Continuar</Botao>
-        ) : (
-          <Botao variante="primario" desligado={marcadas.length ? (instalando ? "Instalando." : undefined) : "Marque pelo menos uma IA."} onClick={() => void instalar()}>
-            Instalar e entrar
-          </Botao>
-        )}
-        <Botao desligado={instalando ? "Instalando." : undefined} onClick={async () => { await ponte.iaConcluir([]); aoTerminar(); }}>Ainda não tenho IA</Botao>
-      </div>
-      <Ficha oQueE={ficha.oQueE} paraQueServe={ficha.paraQueServe} comoFunciona={ficha.comoFunciona} quantoCusta={ficha.quantoCusta} precisaInstalar={ficha.precisaInstalar} comando={ficha.comando} />
-      <div className="cartao apagado">
-        <b>Depois de instalar: ligar a IA ao Tenancy (opcional)</b>
-        <span>
-          Ligada, a IA do computador passa a ver o seu quadro no Tenancy: as suas tarefas, os chamados e o seu dia, com o seu acesso.
-          {iaDaLigacao ? ` Liga uma IA: o ${NOME_IA[iaDaLigacao]}.` : ""}
-          {marcadas.includes("chatgpt") ? " O Codex ainda não liga por aqui." : ""}
-        </span>
-        <span>A chave é sua: crie no Tenancy, em IA, Novasce AI Tools, aba Chaves, e cole aqui.</span>
-        <div className="linha-codigo">
-          <Campo rotulo="Chave de IA do Tenancy" value={chave} onChange={(e) => setChave(e.target.value)} placeholder="cole a chave" />
-          <Botao desligado={motivoLigar} onClick={() => void ligar()}>Ligar</Botao>
-          <button type="button" className="link" onClick={() => void ponte.abrirTenancy(CAMINHO_DA_CHAVE)}>Criar a chave no Tenancy</button>
-        </div>
-        <span className={`status ${ligacao ? (ligacao.ok ? "ok" : "erro") : ""}`} aria-live="polite">
-          {ligacao ? ligacao.texto : motivoLigar && motivoLigar !== "Ligando." ? motivoLigar : ""}
-        </span>
-      </div>
-    </>
+    </Passo>
   );
 }

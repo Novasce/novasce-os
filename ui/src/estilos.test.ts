@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { propriedadesProibidasEmEstados } from "./test-utils/estados";
 
 const aqui = import.meta.dirname;
-const apps = ["preparar", "comecar", "ajuda", "voz"].map((a) => join(aqui, `../../apps/${a}/src/estilo.css`));
+const apps = ["preparar", "comecar", "ajuda", "voz", "ajustes"].map((a) => join(aqui, `../../apps/${a}/src/estilo.css`));
 const pecas = readdirSync(aqui).filter((f) => f.endsWith(".css")).map((f) => join(aqui, f));
 
 describe("folhas de estilo das telas da casa", () => {

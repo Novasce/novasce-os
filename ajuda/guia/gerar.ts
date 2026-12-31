@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSync } from "esbuild";
 import { montarIndice } from "../busca";
 import { gerarHtml } from "./html";
 
@@ -13,9 +14,10 @@ const arg = (nome: string, padrao: string) => {
 const versao = arg("versao", "v1");
 const data = arg("data", new Date().toLocaleDateString("pt-BR"));
 const catavento = readFileSync(join(aqui, "../../marca/catavento.svg"), "utf8").replace("<svg ", '<svg aria-hidden="true" ');
+const onda = buildSync({ entryPoints: [join(aqui, "onda.ts")], bundle: true, minify: true, write: false, format: "iife" }).outputFiles[0].text;
 
 const saida = join(aqui, "../saida");
 mkdirSync(saida, { recursive: true });
-writeFileSync(join(saida, `guia-novasce-os-${versao}.html`), gerarHtml({ versao, data, catavento }));
+writeFileSync(join(saida, `guia-novasce-os-${versao}.html`), gerarHtml({ versao, data, catavento, onda }));
 writeFileSync(join(saida, "indice.json"), JSON.stringify(montarIndice().map(({ texto: _t, ...i }) => i), null, 2));
 console.log(`Guia ${versao} e indice.json gravados em ${saida}`);

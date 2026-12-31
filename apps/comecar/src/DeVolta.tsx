@@ -1,57 +1,122 @@
-import { AnelProgresso, Botao, Frequencia, Titulo } from "@novasce/ui";
-import { useEffect, useState } from "react";
+import { Botao, Catavento, Frequencia, Titulo } from "@novasce/ui";
+import { useEffect, useState, type ReactNode } from "react";
 import * as ponte from "./ponte";
-import { NOME_IA, type EstadoTela } from "./tipos";
+import { NOME_IA, type ErroVisao, type EstadoTela } from "./tipos";
 import { usarCodigo } from "./usarCodigo";
 
-function GithubNaLinha({ aoConectar }: { aoConectar: () => void }) {
-  const [ligado, setLigado] = useState(false);
-  const { f } = usarCodigo(ponte.githubIniciar, ponte.githubEsperar, async () => { await ponte.brainCriar(); aoConectar(); }, ligado);
-  if (!ligado) return <Botao tamanho="pequeno" onClick={() => setLigado(true)}>Conectar o GitHub</Botao>;
-  if (f.fase === "esperando") return <span><span className="mono">{f.codigo.codigo}</span> aprove no navegador</span>;
-  if (f.fase === "erro") return <span style={{ color: "var(--erro)" }}>{f.erro.mensagem}</span>;
-  return <span style={{ color: "var(--muted)" }}>trazendo</span>;
+type Item = { nome: string; detalhe: ReactNode; tom?: "alerta" | "erro"; botao?: { texto: string; acao: () => void } };
+type Props = { estado: EstadoTela; atualizar: () => Promise<EstadoTela | null>; escolherIa: () => void };
+
+function Grupo({ titulo, vazio, itens }: { titulo: string; vazio: string; itens: Item[] }) {
+  return (
+    <section className="grupo" aria-label={titulo}>
+      <h2 className="etq teal">{titulo}</h2>
+      {itens.length === 0 ? <p className="solto">{vazio}</p> : null}
+      {itens.map((i) => (
+        <div key={i.nome} className="grupo-item">
+          <div className="grupo-texto"><b>{i.nome}</b><span className={i.tom}>{i.detalhe}</span></div>
+          {i.botao ? <Botao tamanho="pequeno" aria-label={`${i.botao.texto}: ${i.nome}`} onClick={i.botao.acao}>{i.botao.texto}</Botao> : null}
+        </div>
+      ))}
+    </section>
+  );
 }
 
-export function DeVolta({ estado, recarregar }: { estado: EstadoTela; recarregar: () => Promise<void> }) {
-  useEffect(() => {
-    const t = window.setInterval(() => void recarregar(), 2000);
-    return () => window.clearInterval(t);
-  }, [recarregar]);
-  const ia = estado.ias[0] ?? "claude";
-  const ok = (t: string) => <span style={{ color: "var(--ok)" }}>{t}</span>;
-  const alerta = (t: string) => <span style={{ color: "var(--alerta)" }}>{t}</span>;
-  const trazidos = estado.espacos.filter((e) => e.estado === "trazido").map((e) => e.nome);
-  const docs = estado.sincronizar?.documentos;
+export function DeVolta({ estado, atualizar, escolherIa }: Props) {
+  const [trazendo, setTrazendo] = useState(false);
+  const [erro, setErro] = useState<ErroVisao | null>(null);
+  const [google, setGoogle] = useState<{ esperando: boolean; erro: string }>({ esperando: false, erro: "" });
 
-  const linhaDocs = !estado.googleConectado ? (
-    <Botao tamanho="pequeno" onClick={() => void ponte.googleConectar().then(recarregar)}>Conectar o Google</Botao>
-  ) : docs?.estado === "subindo" && docs.progresso !== null ? (
-    <span style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="barra"><span style={{ width: `${docs.progresso}%` }} /></span><span className="mono" style={{ color: "var(--ink2)" }}>{docs.progresso}%</span></span>
-  ) : docs?.estado === "problema" ? alerta(docs.mensagem ?? "com problema") : ok("de volta");
+  useEffect(() => {
+    const t = window.setInterval(() => void atualizar(), 2000);
+    return () => window.clearInterval(t);
+  }, [atualizar]);
+
+  /** Traz o brain e os espaços de que a pessoa participa. O que já veio não vem de novo. */
+  const trazer = async () => {
+    setErro(null);
+    setTrazendo(true);
+    try {
+      const agora = (await atualizar()) ?? estado;
+      if (!agora.brainRepo) await ponte.brainCriar();
+      const slugs = agora.espacos.filter((e) => e.estado === "trazer").map((e) => e.slug);
+      if (slugs.length) await ponte.espacosTrazer(slugs, false);
+    } catch (e) {
+      setErro(e as ErroVisao);
+    }
+    await atualizar();
+    setTrazendo(false);
+  };
+  const { f, pedir, tentar } = usarCodigo(ponte.githubIniciar, ponte.githubEsperar, () => void trazer(), false);
+
+  const conectarGoogle = async () => {
+    setGoogle({ esperando: true, erro: "" });
+    try {
+      await ponte.googleConectar();
+      setGoogle({ esperando: false, erro: "" });
+      await atualizar();
+    } catch (e) {
+      setGoogle({ esperando: false, erro: (e as ErroVisao).mensagem });
+    }
+  };
+
+  const voltou: Item[] = [{ nome: "Tenancy", detalhe: estado.pessoa?.email ?? "a sua conta" }];
+  const voltando: Item[] = [];
+  const login: Item[] = [];
+
+  const faltam = estado.espacos.filter((e) => e.estado === "trazer").map((e) => e.nome);
+  const trazidos = estado.espacos.filter((e) => e.estado === "trazido").map((e) => e.nome);
+  if (estado.brainRepo) voltou.push({ nome: "O seu brain", detalhe: "na pasta Brain" });
+  if (trazidos.length) voltou.push({ nome: "Espaços", detalhe: trazidos.join(", ") });
+  if (estado.githubLogin) {
+    const nome = estado.brainRepo ? "Espaços" : "O seu brain";
+    if (trazendo) voltando.push({ nome, detalhe: "trazendo do GitHub" });
+    else if (!estado.brainRepo || faltam.length)
+      voltando.push({ nome, detalhe: erro?.mensagem ?? (estado.brainRepo ? faltam.join(", ") : "ainda não veio"), tom: erro ? "erro" : undefined, botao: { texto: erro ? "Tentar de novo" : "Trazer", acao: () => void trazer() } });
+  } else {
+    login.push({
+      nome: "GitHub",
+      ...(f.fase === "esperando" ? { detalhe: f.semRede ? "sem internet, o código continua valendo" : <><span className="mono">{f.codigo.codigo}</span> aprove no navegador</>, tom: f.semRede ? "erro" as const : undefined }
+        : f.fase === "erro" ? { detalhe: f.erro.mensagem, tom: "erro" as const, botao: { texto: "Tentar de novo", acao: tentar } }
+        : f.fase === "parado" ? { detalhe: "traz o seu brain e os espaços", botao: { texto: "Entrar", acao: () => void pedir() } }
+        : { detalhe: "pedindo um código" }),
+    });
+  }
+
+  const docs = estado.sincronizar?.documentos;
+  if (!estado.googleConectado)
+    login.push({ nome: "Google", detalhe: google.esperando ? "entre no navegador que abriu" : google.erro || "traz os seus documentos", tom: google.erro ? "erro" : undefined, botao: google.esperando ? undefined : { texto: google.erro ? "Tentar de novo" : "Entrar", acao: () => void conectarGoogle() } });
+  else if (docs?.estado === "salvo") voltou.push({ nome: "Documentos", detalhe: "do seu Google Drive" });
+  else if (docs?.estado === "problema") voltando.push({ nome: "Documentos", detalhe: docs.mensagem ?? "com problema", tom: "alerta" });
+  else
+    voltando.push({
+      nome: "Documentos",
+      detalhe: docs?.estado === "subindo" && docs.progresso !== null ? <span className="andamento"><span className="barra"><span style={{ width: `${docs.progresso}%` }} /></span><span className="mono">{docs.progresso}%</span></span> : "trazendo do Google Drive",
+    });
+
+  if (estado.iasInstaladas.length) for (const ia of estado.iasInstaladas) login.push({ nome: NOME_IA[ia], detalhe: "entre com a sua conta", botao: { texto: "Entrar", acao: () => void ponte.iaAbrirWeb(ia) } });
+  else login.push({ nome: "A sua IA", detalhe: "instale e entre de novo", botao: { texto: "Escolher", acao: escolherIa } });
+  login.push({ nome: "Senhas", detalhe: "no Bitwarden", botao: { texto: "Abrir", acao: () => void ponte.abrirBitwarden() } });
 
   return (
-    <>
+    <div className="volta">
       <div className="alto">
-        <AnelProgresso passos={estado.passosFeitos as 0 | 1 | 2 | 3} tamanho={64} />
+        <Catavento tamanho={48} cor="var(--teal)" />
         <div>
-          <Titulo palavra={estado.pessoa?.firstName}>{`Que bom ter você de volta, ${estado.pessoa?.firstName ?? ""}.`}</Titulo>
-          <p>Este é um notebook novo. Estamos trazendo o que era seu.</p>
+          <Titulo palavra="volta">{estado.pessoa ? `Que bom ter você de volta, ${estado.pessoa.firstName}.` : "Que bom ter você de volta."}</Titulo>
+          <p>Este computador é novo. O que era seu está chegando.</p>
         </div>
         <Frequencia className="alto-onda" />
       </div>
-      <div className="tabela-volta">
-        <div><span><b>Meu brain</b> {estado.brainRepo ?? "o seu brain"}</span>{estado.brainRepo ? ok("de volta") : <GithubNaLinha aoConectar={() => void recarregar()} />}</div>
-        <div><span><b>Espaços</b> {trazidos.join(", ") || "depois do brain"}</span>{trazidos.length ? ok("de volta") : <span style={{ color: "var(--muted)" }}>depois do brain</span>}</div>
-        <div><span><b>Documentos</b> Google Drive</span>{linhaDocs}</div>
-        <div><span><b>IA</b> {NOME_IA[ia]}</span>{alerta("entre de novo")}</div>
-        <div><span><b>Senhas</b> Bitwarden</span>{alerta("entre de novo")}</div>
+      <div className="grupos">
+        <Grupo titulo="Já voltou" vazio="" itens={voltou} />
+        <Grupo titulo="Está voltando" vazio="Nada no caminho agora." itens={voltando} />
+        <Grupo titulo="Pede login de novo" vazio="Nada. Está tudo ligado." itens={login} />
       </div>
-      <div style={{ fontSize: 14, color: "var(--muted)" }}>Pode começar a trabalhar. O resto chega sozinho. Logins de IA e senhas são pedidos de novo de propósito, por segurança.</div>
+      <p className="solto">Pode começar a trabalhar: o que está voltando chega sozinho. Os logins são pedidos de novo de propósito, por segurança.</p>
       <div className="acoes">
-        <Botao variante="primario" onClick={() => void ponte.iaAbrirWeb(ia)}>Entrar no {NOME_IA[ia]}</Botao>
-        <Botao onClick={async () => { await ponte.deVoltaConcluir(); await ponte.fechar(); }}>Depois</Botao>
+        <Botao variante="primario" onClick={async () => { await ponte.deVoltaConcluir(); await ponte.fechar(); }}>Abrir a mesa</Botao>
       </div>
-    </>
+    </div>
   );
 }

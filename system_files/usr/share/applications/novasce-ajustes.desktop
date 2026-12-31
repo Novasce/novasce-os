@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ajustes
+Comment=Rede, som, letra, conta e atualização
+Exec=/usr/bin/novasce-ajustes
+Icon=preferences-system
+Categories=Settings;
+Keywords=rede;wifi;internet;som;volume;microfone;letra;conta;atualização;versão;
+StartupWMClass=org.novasce.ajustes

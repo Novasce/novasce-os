@@ -15,6 +15,11 @@ impl Git for GitReal {
         let s = Command::new("git")
             .args(["clone", "--quiet", url])
             .arg(destino)
+            // O erro sai em inglês, para `falhas` reconhecer. Sem conta que sirva, falha em vez de
+            // perguntar usuário e senha numa janela que ninguém pediu.
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_ASKPASS", "true")
             .output()
             .map_err(|e| e.to_string())?;
         if s.status.success() {
@@ -23,6 +28,35 @@ impl Git for GitReal {
             Err(String::from_utf8_lossy(&s.stderr).trim().to_string())
         }
     }
+}
+
+pub const PASTA_OCUPADA: &str = "a pasta já existe e não está vazia";
+
+/// Clona numa pasta ao lado e só troca o nome no fim: fechar o Começar no meio não deixa uma pasta
+/// pela metade que, ao reabrir, pareceria pronta.
+pub fn clonar_inteiro(git: &dyn Git, url: &str, destino: &Path) -> Result<(), String> {
+    let nome = destino
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or("destino sem nome")?;
+    if std::fs::read_dir(destino).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(PASTA_OCUPADA.into());
+    }
+    let prefixo = format!(".{nome}.baixando-");
+    let pai = destino.parent().ok_or("destino sem pasta")?;
+    for sobra in std::fs::read_dir(pai).into_iter().flatten().flatten() {
+        if sobra.file_name().to_string_lossy().starts_with(&prefixo) {
+            let _ = std::fs::remove_dir_all(sobra.path());
+        }
+    }
+    let parcial = pai.join(format!("{prefixo}{}", std::process::id()));
+    let r = git
+        .clonar(url, &parcial)
+        .and_then(|()| std::fs::rename(&parcial, destino).map_err(|e| e.to_string()));
+    if r.is_err() {
+        let _ = std::fs::remove_dir_all(&parcial);
+    }
+    r
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -60,6 +94,19 @@ fn kit_minimo(destino: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Criado vazio pelo GitHub (`auto_init`), só com o README dele: é o que sobra quando a criação deu
+/// certo e a cópia para o computador falhou. Na volta ele aparece como "já existia", sem o kit.
+fn so_o_readme(destino: &Path) -> bool {
+    let nomes: Vec<String> = std::fs::read_dir(destino)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|n| n != ".git")
+        .collect();
+    nomes == ["README.md"]
+}
+
 /// `pausa_ms` é a espera entre conferências depois do "generate" (0 nos testes, 1000 no app).
 pub fn preparar_brain(
     api: &GithubApi,
@@ -74,25 +121,32 @@ pub fn preparar_brain(
         OrigemBrain::JaExistia
     } else if !modelo.trim().is_empty() && api.criar_do_modelo(modelo.trim(), login, &nome).is_ok()
     {
-        for _ in 0..15 {
-            if api.tem_commit(login, &nome).unwrap_or(false) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(pausa_ms));
-        }
         OrigemBrain::Modelo
     } else {
         api.criar_vazio(&nome)?;
         OrigemBrain::Vazio
     };
-    if !destino.join(".git").exists() {
-        git.clonar(&format!("https://github.com/{login}/{nome}.git"), destino)
-            .map_err(|m| ErroGithub::Recusado {
-                codigo: 0,
-                mensagem: m,
-            })?;
+    let trazer = !destino.join(".git").exists();
+    if trazer {
+        // O GitHub copia o modelo em segundo plano. Vale também para o que já existia: pode ser uma
+        // tentativa anterior que parou antes da cópia.
+        for _ in 0..15 {
+            if origem == OrigemBrain::Vazio || api.tem_commit(login, &nome).unwrap_or(false) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(pausa_ms));
+        }
+        clonar_inteiro(
+            git,
+            &format!("https://github.com/{login}/{nome}.git"),
+            destino,
+        )
+        .map_err(|m| ErroGithub::Recusado {
+            codigo: 0,
+            mensagem: m,
+        })?;
     }
-    if origem == OrigemBrain::Vazio {
+    if origem == OrigemBrain::Vazio || (trazer && so_o_readme(destino)) {
         kit_minimo(destino).map_err(|e| ErroGithub::Recusado {
             codigo: 0,
             mensagem: e.to_string(),
@@ -213,6 +267,72 @@ mod testes {
         .unwrap();
         assert_eq!(o, OrigemBrain::JaExistia);
         assert_eq!(git.0.borrow()[0], "https://github.com/luan/luan-brain.git");
+    }
+
+    /// Cai na primeira vez, deixando a pasta pela metade, e funciona na segunda.
+    #[derive(Default)]
+    struct GitQueCai(RefCell<u32>);
+    impl Git for GitQueCai {
+        fn clonar(&self, _url: &str, destino: &Path) -> Result<(), String> {
+            *self.0.borrow_mut() += 1;
+            std::fs::create_dir_all(destino.join(".git")).unwrap();
+            if *self.0.borrow() == 1 {
+                return Err("fatal: unable to access: Could not resolve host".into());
+            }
+            std::fs::write(destino.join("README.md"), "# luan-brain\n").unwrap();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn copia_que_caiu_no_meio_nao_parece_pronta_e_a_volta_termina() {
+        let mut s = mockito::Server::new();
+        s.mock("GET", "/repos/luan/luan-brain")
+            .with_status(200)
+            .with_body("{}")
+            .create();
+        s.mock("GET", "/repos/luan/luan-brain/commits?per_page=1")
+            .with_status(200)
+            .with_body("[]")
+            .create();
+        let d = tempfile::tempdir().unwrap();
+        let destino = d.path().join("Brain");
+        let (api, git) = (GithubApi::novo(&s.url(), "t".into()), GitQueCai::default());
+        // sobra de uma sessão que fechou no meio
+        std::fs::create_dir_all(d.path().join(".Brain.baixando-1/.git")).unwrap();
+        let e = preparar_brain(&api, "m", "luan", &destino, &git, 0).unwrap_err();
+        assert_eq!(crate::falhas::do_brain(&e).tipo, "sem-internet");
+        assert!(!destino.exists());
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0);
+
+        preparar_brain(&api, "m", "luan", &destino, &git, 0).unwrap();
+        // o que o GitHub criou só com o README ganha o kit que faltou, sem trocar o README
+        assert!(destino.join("AGENTS.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(destino.join("README.md")).unwrap(),
+            "# luan-brain\n"
+        );
+        // já está aqui: não clona outra vez
+        preparar_brain(&api, "m", "luan", &destino, &git, 0).unwrap();
+        assert_eq!(*git.0.borrow(), 2);
+    }
+
+    #[test]
+    fn pasta_da_pessoa_com_o_mesmo_nome_fica_como_esta() {
+        let d = tempfile::tempdir().unwrap();
+        let destino = d.path().join("Brain");
+        std::fs::create_dir_all(&destino).unwrap();
+        std::fs::write(destino.join("meu.txt"), "meu").unwrap();
+        let git = GitFalso::default();
+        assert_eq!(
+            clonar_inteiro(&git, "https://x", &destino).unwrap_err(),
+            PASTA_OCUPADA
+        );
+        assert!(git.0.borrow().is_empty());
+        assert_eq!(
+            std::fs::read_to_string(destino.join("meu.txt")).unwrap(),
+            "meu"
+        );
     }
 
     #[test]

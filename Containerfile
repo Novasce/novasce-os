@@ -34,7 +34,7 @@ RUN npm ci && cd apps/preparar && npx tauri build --no-bundle -- --locked
 RUN install -Dm0755 rust/target/release/novasce-sinal /out/usr/bin/novasce-sinal \
  && install -Dm0755 rust/target/release/novasce-helper /out/usr/libexec/novasce/novasce-helper \
  && install -Dm0755 apps/preparar/src-tauri/target/release/novasce-preparar /out/usr/bin/novasce-preparar
-# M3: whisper.cpp, índice da ajuda, serviços em Rust e os quatro apps Tauri da casa.
+# M3: whisper.cpp, índice da ajuda, serviços em Rust e os outros apps Tauri da casa.
 RUN bash build_files/apps-m3.sh
 # Cara nova: os shaders da frequência, compilados com o Qt da mesma base.
 COPY cara-nova cara-nova
