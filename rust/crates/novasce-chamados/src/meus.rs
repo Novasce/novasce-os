@@ -8,6 +8,9 @@ use serde::Serialize;
 
 /// Os estados do chamado na API: BACKLOG, FAZENDO, REVIEW e FEITO.
 const FEITO: &str = "FEITO";
+/// Sem data, a API só devolve o que mudou em 30 dias, e o pedido respondido antes disso voltaria a
+/// "Chegou". Esta é anterior ao primeiro chamado do Novasce OS.
+const DESDE_O_COMECO: &str = "2026-01-01T00:00:00Z";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -172,7 +175,7 @@ pub fn juntar(
 
 impl Correio<'_> {
     fn atualizar(&self, envio: &dyn Envio) -> bool {
-        match envio.respostas(None) {
+        match envio.respostas(Some(DESDE_O_COMECO)) {
             Ok(l) => {
                 self.registro.guardar_respostas(envio.via(), &l);
                 true

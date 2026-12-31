@@ -30,6 +30,8 @@ struct Tenancy {
     prints: Mutex<Vec<bool>>,
     retornos: Mutex<Vec<(String, bool)>>,
     titulo: Mutex<Option<&'static str>>,
+    /// Chamados sem nada novo há mais de 30 dias: sem `since`, a API não os devolve.
+    parados: Mutex<Vec<String>>,
 }
 
 impl Tenancy {
@@ -88,11 +90,19 @@ impl Envio for Falso {
             }),
         }
     }
-    fn respostas(&self, _: Option<&str>) -> Result<Vec<MeuChamado>, ErroEnvio> {
+    fn respostas(&self, since: Option<&str>) -> Result<Vec<MeuChamado>, ErroEnvio> {
         match *self.0.rede.lock().unwrap() {
             Rede::Fora => Err(ErroEnvio::SemRede("sem rede".into())),
             Rede::SemListaEPerde => Err(ErroEnvio::SemConfirmacao("lista ilegível".into())),
-            _ => Ok(self.0.chamados.lock().unwrap().clone()),
+            _ => {
+                let mut l = self.0.chamados.lock().unwrap().clone();
+                // Os parados mudaram pela última vez em 01/11/2026.
+                if since.is_none_or(|s| s > "2026-11-01T00:00:00Z") {
+                    let parados = self.0.parados.lock().unwrap();
+                    l.retain(|c| !parados.contains(&c.id));
+                }
+                Ok(l)
+            }
         }
     }
     fn retorno(&self, id: &str, resolvido: bool) -> Result<(), ErroEnvio> {
@@ -130,6 +140,7 @@ impl Maquina {
                 prints: Mutex::default(),
                 retornos: Mutex::default(),
                 titulo: Mutex::default(),
+                parados: Mutex::default(),
             }),
         };
         m.tenancy.entra("Um chamado antigo, de outro dia");
@@ -444,4 +455,28 @@ fn pedido_que_o_servidor_nunca_aceita_nao_segura_os_outros() {
     m.rede(Rede::Boa);
     assert_eq!((m.barra(5000), m.novos()), (1, 1));
     assert_eq!(m.fila().itens()[0].pedido.texto, "Quebra o servidor.");
+}
+
+#[test]
+fn pedido_respondido_ha_mais_de_30_dias_nao_volta_a_chegou() {
+    use crate::meus::Estado;
+    let m = Maquina::com(Rede::Boa);
+    m.manda();
+    m.tenancy.chamados.lock().unwrap()[1] = serde_json::from_value(serde_json::json!({
+        "id": "t2", "number": 2, "title": TEXTO, "status": "REVIEW",
+        "replies": [{"id": "r1", "type": "SOLUCAO", "body": "Troque o cabo.", "createdAt": "2026-11-01T00:00:00Z"}],
+    }))
+    .unwrap();
+    m.tenancy.parados.lock().unwrap().push("t2".into());
+    for via in [Via::Pessoa, Via::Maquina] {
+        m.registro()
+            .anotar(&crate::registro::Enviado {
+                via,
+                ..m.registro().ler().remove(0)
+            })
+            .unwrap();
+        let meus = m.com_correio(2000, via, |c| c.meus(true));
+        let p = meus.pedidos.iter().find(|p| p.id == "t2").unwrap();
+        assert_eq!((p.estado, p.respostas.len()), (Estado::Respondido, 1));
+    }
 }
