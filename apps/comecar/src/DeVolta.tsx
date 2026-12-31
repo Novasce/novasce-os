@@ -1,4 +1,4 @@
-import { AnelProgresso, Botao } from "@novasce/ui";
+import { AnelProgresso, Botao, Frequencia, Titulo } from "@novasce/ui";
 import { useEffect, useState } from "react";
 import * as ponte from "./ponte";
 import { NOME_IA, type EstadoTela } from "./tipos";
@@ -19,8 +19,8 @@ export function DeVolta({ estado, recarregar }: { estado: EstadoTela; recarregar
     return () => window.clearInterval(t);
   }, [recarregar]);
   const ia = estado.ias[0] ?? "claude";
-  const ok = (t: string) => <span style={{ color: "var(--ok)", fontWeight: 600 }}>{t}</span>;
-  const alerta = (t: string) => <span style={{ color: "var(--alerta)", fontWeight: 600 }}>{t}</span>;
+  const ok = (t: string) => <span style={{ color: "var(--ok)" }}>{t}</span>;
+  const alerta = (t: string) => <span style={{ color: "var(--alerta)" }}>{t}</span>;
   const trazidos = estado.espacos.filter((e) => e.estado === "trazido").map((e) => e.nome);
   const docs = estado.sincronizar?.documentos;
 
@@ -32,19 +32,20 @@ export function DeVolta({ estado, recarregar }: { estado: EstadoTela; recarregar
 
   return (
     <>
-      <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+      <div className="alto">
         <AnelProgresso passos={estado.passosFeitos as 0 | 1 | 2 | 3} tamanho={64} />
         <div>
-          <div style={{ font: "700 26px Inter, sans-serif" }}>Que bom ter você de volta, {estado.pessoa?.firstName}.</div>
-          <div style={{ fontSize: 15, color: "var(--ink2)", marginTop: 4 }}>Este é um notebook novo. Estamos trazendo o que era seu.</div>
+          <Titulo palavra={estado.pessoa?.firstName}>{`Que bom ter você de volta, ${estado.pessoa?.firstName ?? ""}.`}</Titulo>
+          <p>Este é um notebook novo. Estamos trazendo o que era seu.</p>
         </div>
+        <Frequencia className="alto-onda" />
       </div>
       <div className="tabela-volta">
-        <div><span><b>Meu brain</b> · {estado.brainRepo ?? "o seu brain"}</span>{estado.brainRepo ? ok("de volta") : <GithubNaLinha aoConectar={() => void recarregar()} />}</div>
-        <div><span><b>Espaços</b> · {trazidos.join(", ") || "depois do brain"}</span>{trazidos.length ? ok("de volta") : <span style={{ color: "var(--muted)" }}>depois do brain</span>}</div>
-        <div><span><b>Documentos</b> · Google Drive</span>{linhaDocs}</div>
-        <div><span><b>IA</b> · {NOME_IA[ia]}</span>{alerta("entre de novo")}</div>
-        <div><span><b>Senhas</b> · Bitwarden</span>{alerta("entre de novo")}</div>
+        <div><span><b>Meu brain</b> {estado.brainRepo ?? "o seu brain"}</span>{estado.brainRepo ? ok("de volta") : <GithubNaLinha aoConectar={() => void recarregar()} />}</div>
+        <div><span><b>Espaços</b> {trazidos.join(", ") || "depois do brain"}</span>{trazidos.length ? ok("de volta") : <span style={{ color: "var(--muted)" }}>depois do brain</span>}</div>
+        <div><span><b>Documentos</b> Google Drive</span>{linhaDocs}</div>
+        <div><span><b>IA</b> {NOME_IA[ia]}</span>{alerta("entre de novo")}</div>
+        <div><span><b>Senhas</b> Bitwarden</span>{alerta("entre de novo")}</div>
       </div>
       <div style={{ fontSize: 14, color: "var(--muted)" }}>Pode começar a trabalhar. O resto chega sozinho. Logins de IA e senhas são pedidos de novo de propósito, por segurança.</div>
       <div className="acoes">

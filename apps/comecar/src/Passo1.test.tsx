@@ -33,7 +33,7 @@ describe("passo 1", () => {
   it("sem internet mostra o estado da prancha 19", async () => {
     vi.mocked(ponte.tenancyIniciar).mockRejectedValue({ tipo: "sem-internet", mensagem: "Sem internet." });
     render(<Passo1 aoTerminar={() => {}} />);
-    expect(await screen.findByText("O passo 1 precisa de internet")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "O passo 1 precisa de internet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir o Wi-Fi" })).toBeInTheDocument();
   });
 });

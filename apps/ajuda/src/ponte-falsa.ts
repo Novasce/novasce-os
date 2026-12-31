@@ -10,5 +10,5 @@ export const prepararPedido = async (): Promise<PreparoPedido> => ({ linhaMaquin
 export const enviarPedido = async (): Promise<ResultadoPedido> => ({ tipo: q.get("resultado") === "guardado" ? "guardado" : "recusado", numero: null, mensagem: "O chamado não foi aberto. Exemplo de erro." });
 export const ditado = async () => "texto ditado de exemplo";
 export const instalados = async () => ["org.libreoffice.LibreOffice"];
-export const esqueci = async (): Promise<Esqueci> => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156"></svg>', titulo: "Esqueceu a senha?", linha: "Exemplo · dados fictícios." });
+export const esqueci = async (): Promise<Esqueci> => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156"></svg>', titulo: "Esqueceu a senha?", linha: "Exemplo, dados fictícios." });
 export const novidades = async (): Promise<Novidade[]> => [{ versao: "1.0.4", linha: "Exemplo de novidade." }];

@@ -1,5 +1,5 @@
 import { fichaPorId, guiaPorId, telaPorId } from "@novasce/ajuda";
-import { Botao, Ficha } from "@novasce/ui";
+import { Botao, Ficha, Titulo } from "@novasce/ui";
 
 /** "guia:primeiro-dia", "ficha:drive", "tela:comecar" ou "pergunta:comecar#0". */
 export function Detalhe({ alvo, voltar }: { alvo: string; voltar: () => void }) {
@@ -10,7 +10,7 @@ export function Detalhe({ alvo, voltar }: { alvo: string; voltar: () => void }) 
     if (g)
       corpo = (
         <>
-          <h2>{g.titulo}</h2>
+          <Titulo como="h2">{g.titulo}</Titulo>
           <p className="resumo">{g.resumo}</p>
           {g.passos.map((p) => (
             <div key={p.titulo} className="cartao">
@@ -30,12 +30,12 @@ export function Detalhe({ alvo, voltar }: { alvo: string; voltar: () => void }) 
       );
   } else if (tipo === "ficha") {
     const f = fichaPorId(id);
-    if (f) corpo = <><h2>{f.nome}</h2><Ficha oQueE={f.oQueE} paraQueServe={f.paraQueServe} comoFunciona={f.comoFunciona} quantoCusta={f.quantoCusta} precisaInstalar={f.precisaInstalar} comando={f.comando} /></>;
+    if (f) corpo = <><Titulo como="h2">{f.nome}</Titulo><Ficha oQueE={f.oQueE} paraQueServe={f.paraQueServe} comoFunciona={f.comoFunciona} quantoCusta={f.quantoCusta} precisaInstalar={f.precisaInstalar} comando={f.comando} /></>;
   } else if (tipo === "pergunta" || tipo === "tela") {
     const [tela, n] = id.split("#");
     const t = telaPorId(tela);
     const p = n !== undefined ? t.perguntas[Number(n)] : null;
-    corpo = p ? <><h2>{p.titulo}</h2><p className="resumo">{p.resposta}</p></> : <><h2>{t.titulo}</h2><p className="resumo">{t.resumo}</p></>;
+    corpo = p ? <><Titulo como="h2">{p.titulo}</Titulo><p className="resumo">{p.resposta}</p></> : <><Titulo como="h2">{t.titulo}</Titulo><p className="resumo">{t.resumo}</p></>;
   }
   return (
     <section className="detalhe">

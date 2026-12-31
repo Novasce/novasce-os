@@ -34,7 +34,7 @@ describe("textos das telas", () => {
   it("o registro esperando mostra o código e a validade", () => {
     expect(lerRegistro({ tipo: "esperando", codigo: "R7M2PX" })).toMatchObject({
       codigo: "R7M 2PX",
-      linha: "Esperando aprovação · o código vale 10 minutos",
+      linha: "Esperando aprovação: o código vale 10 minutos",
       tom: "alerta",
     });
   });

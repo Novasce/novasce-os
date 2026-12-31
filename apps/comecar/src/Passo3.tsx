@@ -1,5 +1,5 @@
 import { fichaPorId } from "@novasce/ajuda";
-import { Botao, Ficha } from "@novasce/ui";
+import { Botao, Ficha, Titulo } from "@novasce/ui";
 import { useState } from "react";
 import { SemInternet } from "./Estados";
 import * as ponte from "./ponte";
@@ -17,7 +17,7 @@ export function Passo3({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
   if (!estado.githubConfigurado) {
     return (
       <section className="estado-centro">
-        <h1>Passo 3 · GitHub e brain</h1>
+        <Titulo>Passo 3: GitHub e brain</Titulo>
         <p>O GitHub ainda não foi ligado ao Novasce OS pela Novasce.</p>
         <p>O resto do computador funciona normalmente. Quando a Novasce ligar, o Começar volta neste passo.</p>
         <Botao variante="primario" onClick={() => void ponte.fechar()}>Pular por agora</Botao>
@@ -42,8 +42,8 @@ export function Passo3({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
   const codigo = f.fase === "esperando" || f.fase === "pronto" ? f.codigo : undefined;
   return (
     <>
-      <span className="etq teal">Passo 3 · GitHub e brain</span>
-      <h1 className="titulo-passo">Seu brain fica guardado no seu GitHub, privado.</h1>
+      <span className="etq teal">Passo 3: GitHub e brain</span>
+      <Titulo className="titulo-passo" palavra="brain">Seu brain fica guardado no seu GitHub, privado.</Titulo>
       <div className="grid-2">
         <div className={`cartao ${conectado ? "" : "sel"}`}>
           <b>1. Conectar o GitHub</b>

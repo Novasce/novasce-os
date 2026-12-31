@@ -32,11 +32,11 @@ describe("passo 2", () => {
     for (const nome of [/^Claude/, /^ChatGPT/, /^Gemini/]) await userEvent.click(screen.getByRole("button", { name: nome }));
     expect(screen.getByText("Instala uma por vez (Claude Code, Codex e Gemini CLI) e abre o login de cada uma no navegador.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Instalar e entrar" }));
-    expect(await screen.findByText("Instalando o Claude Code · 1 de 3")).toBeInTheDocument();
+    expect(await screen.findByText("Instalando o Claude Code, 1 de 3")).toBeInTheDocument();
     soltas[0]();
-    expect(await screen.findByText("Instalando o Codex · 2 de 3")).toBeInTheDocument();
+    expect(await screen.findByText("Instalando o Codex, 2 de 3")).toBeInTheDocument();
     soltas[1]();
-    expect(await screen.findByText("Instalando o Gemini CLI · 3 de 3")).toBeInTheDocument();
+    expect(await screen.findByText("Instalando o Gemini CLI, 3 de 3")).toBeInTheDocument();
     soltas[2]();
     expect(await screen.findByText("Pronto. Os logins de Claude, ChatGPT e Gemini abriram no navegador.")).toBeInTheDocument();
   });

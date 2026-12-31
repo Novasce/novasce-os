@@ -64,7 +64,7 @@ describe("Preparar esta máquina", () => {
     await screen.findByText("Esta máquina já está na internet, pelo cabo.");
     await pessoa.click(screen.getByRole("button", { name: "Continuar" }));
     await pessoa.click(await screen.findByRole("button", { name: "Registrar depois" }));
-    expect(await screen.findByRole("heading", { name: "De quem é este notebook?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^De quem é este notebook/ })).toBeInTheDocument();
     expect(screen.getByLabelText("Nome completo")).toBeInTheDocument();
     expect(screen.getByLabelText("E-mail da Novasce")).toBeInTheDocument();
   });

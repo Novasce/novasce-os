@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Botao, Campo } from "@novasce/ui";
+import { Botao, Campo, Titulo } from "@novasce/ui";
 import { api, type MembroDoTime } from "../api";
 import type { Acao, Papel } from "../estado";
 
@@ -87,7 +87,7 @@ export function PassoDono({ papel, registrado, contas, despachar }: Props) {
 
   return (
     <section className="passo">
-      <h1>{titulo}</h1>
+      <Titulo tamanho="grande">{titulo}</Titulo>
       <p className="texto">{explicacao}</p>
       {avisoDoTime && (
         <p className="linha-estado linha-estado--alerta">
