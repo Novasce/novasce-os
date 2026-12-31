@@ -8,7 +8,7 @@ const caixa = async (l: Locator) => {
 
 test("passo 1: carregando e com código ocupam o mesmo lugar", async ({ page }) => {
   await page.goto("http://localhost:4310/?tela=passo1");
-  await expect(page.getByText("Passo 1 · Tenancy")).toBeVisible();
+  await expect(page.getByText("Passo 1: Tenancy")).toBeVisible();
   const cartao = page.locator(".cartao.sel").first();
   const ficha = page.locator(".ficha").first();
   const antes = [await caixa(cartao), await caixa(ficha)];

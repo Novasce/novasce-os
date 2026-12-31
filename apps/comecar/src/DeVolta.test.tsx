@@ -17,7 +17,7 @@ const estado = {
 describe("de volta", () => {
   it("o que mora na nuvem volta; o que é login, a pessoa refaz", async () => {
     render(<DeVolta estado={estado} recarregar={async () => {}} />);
-    expect(screen.getByText("Que bom ter você de volta, Luan.")).toBeInTheDocument();
+    expect(screen.getByRole("heading")).toHaveTextContent("Que bom ter você de volta, Luan.");
     expect(screen.getAllByText("de volta")).toHaveLength(2);
     expect(screen.getByText("62%")).toBeInTheDocument();
     expect(screen.getAllByText("entre de novo")).toHaveLength(2);

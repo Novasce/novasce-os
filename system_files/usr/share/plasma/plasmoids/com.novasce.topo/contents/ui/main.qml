@@ -4,7 +4,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 
-// O começo da barra de cima: o cata-vento e "Buscar ou pedir". Os sinais e o relógio são os do KDE, ao lado.
+// O começo da barra de cima: o cata-vento e "Buscar". Os sinais e o relógio são os do KDE, ao lado.
 PlasmoidItem {
     id: raiz
     preferredRepresentation: fullRepresentation
@@ -17,6 +17,6 @@ PlasmoidItem {
     Busca { id: busca }
 
     fullRepresentation: Item {
-        Botao { x: 14; y: (parent.height - height) / 2; texto: "Buscar ou pedir"; onClicado: busca.troca() }
+        Botao { x: 14; y: (parent.height - height) / 2; texto: "Buscar"; onClicado: busca.troca() }
     }
 }

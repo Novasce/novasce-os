@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { Botao } from "@novasce/ui";
+import { Botao, Titulo } from "@novasce/ui";
 import { api } from "../api";
 import { formatarCodigo, type Acao, type Registro } from "../estado";
 
@@ -15,7 +15,7 @@ export function lerRegistro(registro: Registro): Leitura {
     case "parado":
       return { codigo: null, linha: "Pedindo um código ao Tenancy.", tom: "neutro", acoes: [] };
     case "esperando":
-      return { codigo: formatarCodigo(registro.codigo), linha: "Esperando aprovação · o código vale 10 minutos", tom: "alerta", acoes: [] };
+      return { codigo: formatarCodigo(registro.codigo), linha: "Esperando aprovação: o código vale 10 minutos", tom: "alerta", acoes: [] };
     case "aprovado":
       return { codigo: null, linha: "Aprovada no Tenancy.", tom: "neutro", acoes: [] };
     case "negado":
@@ -73,7 +73,7 @@ export function PassoRegistro({ registro, despachar }: { registro: Registro; des
   const leitura = lerRegistro(registro);
   return (
     <section className="passo">
-      <h1>Registrar no Tenancy</h1>
+      <Titulo tamanho="grande">Registrar no Tenancy</Titulo>
       <p className="texto">
         No Tenancy, abra <b>Máquinas e telas</b> e aprove este código. A máquina só vai poder escrever o próprio estado:
         versão, atualização, disco e último sinal.

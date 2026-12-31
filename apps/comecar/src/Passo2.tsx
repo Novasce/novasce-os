@@ -1,5 +1,5 @@
 import { fichaPorId } from "@novasce/ajuda";
-import { Botao, Campo, Ficha } from "@novasce/ui";
+import { Botao, Campo, Ficha, Titulo } from "@novasce/ui";
 import { useState } from "react";
 import * as ponte from "./ponte";
 import { NOME_CLI, NOME_IA, type ErroVisao, type EstadoTela } from "./tipos";
@@ -86,8 +86,8 @@ export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
 
   return (
     <>
-      <span className="etq teal">Passo 2 · IA</span>
-      <h1 className="titulo-passo">Qual IA você já assina?</h1>
+      <span className="etq teal">Passo 2: IA</span>
+      <Titulo className="titulo-passo">Qual IA você já assina?</Titulo>
       <div className="grid-3">
         {IAS.map((ia) => (
           <button key={ia} type="button" className="cartao ia-cartao" aria-pressed={marcadas.includes(ia)} aria-disabled={instalando || undefined} onClick={() => alternar(ia)}>
@@ -100,7 +100,7 @@ export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
         {instalando && (
           <>
             <span className="ponto pulsa" style={{ background: "var(--alerta)" }} aria-hidden="true" />
-            {fase.total > 1 ? `Instalando o ${NOME_CLI[fase.ia]} · ${fase.n} de ${fase.total}` : `Instalando o ${NOME_CLI[fase.ia]}`}
+            {fase.total > 1 ? `Instalando o ${NOME_CLI[fase.ia]}, ${fase.n} de ${fase.total}` : `Instalando o ${NOME_CLI[fase.ia]}`}
           </>
         )}
         {fase.tipo === "feito" &&

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Botao } from "@novasce/ui";
+import { Botao, Titulo } from "@novasce/ui";
 import { api, type PlacaDeVideo } from "../api";
 import type { Papel } from "../estado";
 
@@ -75,7 +75,7 @@ export function PassoPapel({ aoDefinir }: { aoDefinir: (papel: Papel) => void })
   const linha = textoDaPlaca(placa);
   return (
     <section className="passo">
-      <h1>Qual é o papel desta máquina?</h1>
+      <Titulo tamanho="grande" palavra="papel">Qual é o papel desta máquina?</Titulo>
       <div className="cartoes" role="radiogroup" aria-label="Papel da máquina">
         {CARTOES.map((cartao) => (
           <button

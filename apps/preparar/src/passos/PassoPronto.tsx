@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Botao } from "@novasce/ui";
+import { Botao, Titulo } from "@novasce/ui";
 import { api } from "../api";
 import type { Papel } from "../estado";
 
@@ -15,7 +15,7 @@ export function PassoPronto({ papel, registrado }: { papel: Papel; registrado: b
 
   return (
     <section className="passo">
-      <h1>Máquina pronta</h1>
+      <Titulo tamanho="grande">Máquina pronta</Titulo>
       <p className="texto">
         {papel === "sede"
           ? "Reinicie. A sede entra sozinha na conta Sede e abre a Sala em tela cheia."

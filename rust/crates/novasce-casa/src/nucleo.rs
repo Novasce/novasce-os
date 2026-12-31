@@ -7,6 +7,7 @@ pub use novasce_core::contrato::{
     RespostaDoChamado as RespostaChamado, TipoDeResposta as TipoResposta,
     TokenDaPessoa as DeviceToken,
 };
+pub use novasce_core::gravar::{ao_lado, de_uma_vez, por_no_lugar};
 pub use novasce_core::token::{
     MaquinaSalva as TokenMaquina, CAMINHO_DA_MAQUINA as CAMINHO_MAQUINA,
 };

@@ -14,8 +14,8 @@ describe("Central de ajuda", () => {
 
   it("Nesta tela segue o app aberto, com o texto do canvas", async () => {
     render(<Central inicial={{ modo: "central", tela: "comecar", detalhe: null }} />);
-    expect(screen.getByText("Nesta tela · Começar")).toBeInTheDocument();
-    expect(screen.getByText("O Começar liga a sua conta do Tenancy, a sua IA e o seu brain.")).toBeInTheDocument();
+    expect(screen.getByText("Nesta tela: Começar")).toBeInTheDocument();
+    expect(screen.getByRole("heading")).toHaveTextContent("O Começar liga a sua conta do Tenancy, a sua IA e o seu brain.");
     expect(screen.getByRole("button", { name: "Primeiro dia" })).toBeInTheDocument();
     expect(await screen.findByText(/O Começar ficou mais curto/)).toBeInTheDocument();
   });
@@ -48,6 +48,6 @@ describe("Central de ajuda", () => {
 
   it("abre direto num detalhe pedido pela linha de comando", () => {
     render(<Central inicial={{ modo: "detalhe", tela: "geral", detalhe: "ficha:drive" }} />);
-    expect(screen.getByText("Arquivos na nuvem")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Arquivos na nuvem");
   });
 });

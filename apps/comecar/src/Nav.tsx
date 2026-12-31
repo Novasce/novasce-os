@@ -1,4 +1,4 @@
-import { AnelProgresso } from "@novasce/ui";
+import { AnelProgresso, Frequencia } from "@novasce/ui";
 import type { EstadoTela, Tela } from "./tipos";
 
 export function resumoDosPassos(feitos: number, tela: Tela): [string, string] {
@@ -34,6 +34,7 @@ export function Nav({ estado }: { estado: EstadoTela }) {
           );
         })}
       </div>
+      <Frequencia className="nav-onda" acorda={estado.tela} />
       <div className="rodape-nav">Dá para pular e voltar. O Começar fica no dock.</div>
     </nav>
   );

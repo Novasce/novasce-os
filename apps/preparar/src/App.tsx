@@ -1,5 +1,5 @@
 import { useReducer } from "react";
-import { Catavento } from "@novasce/ui";
+import { Catavento, Frequencia } from "@novasce/ui";
 import { estadoInicial, lateral, reduzir } from "./estado";
 import { PassoDono } from "./passos/PassoDono";
 import { PassoPapel } from "./passos/PassoPapel";
@@ -13,7 +13,7 @@ export function App() {
   return (
     <div className="preparar">
       <aside className="lateral">
-        <Catavento tamanho={60} cor="var(--nv-branco)" />
+        <Catavento tamanho={60} cor="var(--nv-teal)" />
         <p className="lateral__titulo">Preparar esta máquina</p>
         <ol className="lateral__passos">
           {lateral(estado).map((item) => (
@@ -26,6 +26,7 @@ export function App() {
             </li>
           ))}
         </ol>
+        <Frequencia className="lateral__onda" acorda={estado.passo} />
       </aside>
       <main className="conteudo">
         {estado.passo === "papel" && <PassoPapel aoDefinir={(papel) => despachar({ tipo: "papel-definido", papel })} />}

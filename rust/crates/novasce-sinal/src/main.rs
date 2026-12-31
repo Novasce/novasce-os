@@ -117,14 +117,21 @@ fn coletar_sinal() -> Sinal {
     let secure_boot = saida("/usr/bin/mokutil", &["--sb-state"])
         .map(|texto| secure_boot_ligado(&texto))
         .unwrap_or(false);
-    let na_sede = ler_papel(Path::new(CAMINHO_PAPEL)) == Some(Papel::Sede);
+    let papel = ler_papel(Path::new(CAMINHO_PAPEL));
     Sinal {
         os_version: versao_do_sistema(),
         staged_version: preparada,
         disk_encrypted: cifrado,
         secure_boot,
-        agents_idle: na_sede.then(|| agentes_ociosos(Path::new(TRAVA_DOS_AGENTES))),
+        agents_idle: agentes_no_sinal(papel, Path::new(TRAVA_DOS_AGENTES)),
     }
+}
+
+/// Só a máquina que roda os agentes diz se eles estão fora de uma rodada; as outras mandam `null`.
+fn agentes_no_sinal(papel: Option<Papel>, trava: &Path) -> Option<bool> {
+    papel
+        .is_some_and(Papel::roda_agentes)
+        .then(|| agentes_ociosos(trava))
 }
 
 fn saida(programa: &str, args: &[&str]) -> Option<String> {
@@ -146,7 +153,7 @@ fn pair(config: &Config) -> ExitCode {
         return ExitCode::from(1);
     };
     let pedido = PedidoDeRegistro {
-        role: papel,
+        role: papel.no_tenancy(),
         variant: ler_variante(Path::new(CAMINHO_VARIANTE)),
         hostname: nome_da_maquina(),
         os_version: versao_do_sistema(),
@@ -193,6 +200,18 @@ fn pair(config: &Config) -> ExitCode {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_sinal_fala_dos_agentes_so_onde_eles_rodam() {
+        let sem_trava = Path::new("/nao/existe/rodada.lock");
+        assert_eq!(agentes_no_sinal(Some(Papel::Sede), sem_trava), Some(true));
+        assert_eq!(
+            agentes_no_sinal(Some(Papel::Autonoma), sem_trava),
+            Some(true)
+        );
+        assert_eq!(agentes_no_sinal(Some(Papel::Notebook), sem_trava), None);
+        assert_eq!(agentes_no_sinal(None, sem_trava), None);
+    }
 
     #[test]
     fn comandos_conhecidos() {
