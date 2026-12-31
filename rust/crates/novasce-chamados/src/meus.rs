@@ -178,11 +178,12 @@ impl Correio<'_> {
         }
     }
 
-    pub fn meus(&self) -> Meus {
-        let mut em_dia = self.atualizar(self.rota.principal());
+    /// `buscar: false` lê só o que está na máquina, para a lista aparecer na hora.
+    pub fn meus(&self, buscar: bool) -> Meus {
+        let mut em_dia = buscar && self.atualizar(self.rota.principal());
         let enviados = self.registro.ler();
         let principal = self.rota.principal().via();
-        if principal != Via::Maquina && enviados.iter().any(|e| e.via == Via::Maquina) {
+        if buscar && principal != Via::Maquina && enviados.iter().any(|e| e.via == Via::Maquina) {
             em_dia &= self
                 .rota
                 .por(Via::Maquina)

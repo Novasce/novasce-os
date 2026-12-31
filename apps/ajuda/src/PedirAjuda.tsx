@@ -1,110 +1,79 @@
-import { Botao, Frequencia, Titulo, semPontoDoMeio } from "@novasce/ui";
-import { useEffect, useState } from "react";
+import { Botao, Titulo } from "@novasce/ui";
+import { useState } from "react";
 import * as ponte from "./ponte";
 import type { PreparoPedido } from "./tipos";
+import type { PedidoEmCurso } from "./usePedido";
 
-type Fase = "escrevendo" | "ouvindo" | "enviando" | "guardado";
+/** O que vai junto, em uma linha. Tem que dizer tudo o que sai: ver `dados_maquina.rs`. */
+export function vaiJunto(p: PreparoPedido): string {
+  const partes = [
+    p.maquina ? `o nome desta máquina (${p.maquina})` : "",
+    p.versao ? `a versão (${p.versao})` : "",
+    p.conta ? `a conta em uso (${p.conta})` : "",
+  ].filter(Boolean);
+  if (partes.length === 0) return "Vai junto: nada além do que está aqui.";
+  const lista = partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+  return `Vai junto: ${lista}. Nada além disso.`;
+}
 
-export function PedirAjuda() {
-  const [preparo, setPreparo] = useState<PreparoPedido | null>(null);
-  const [texto, setTexto] = useState("");
-  const [comPrint, setComPrint] = useState(true);
-  const [fase, setFase] = useState<Fase>("escrevendo");
-  const [aviso, setAviso] = useState("");
-  const [tentando, setTentando] = useState(false);
-  const [semConexao, setSemConexao] = useState(false);
+function Recibo({ pedido, verPedidos }: { pedido: PedidoEmCurso; verPedidos: () => void }) {
+  const chegou = pedido.fase === "chegou";
+  return (
+    <section className="recibo">
+      <span className="etq">{chegou ? (pedido.numero ? `Pedido ${pedido.numero}` : "Pedido") : "Sem internet"}</span>
+      <Titulo palavra={chegou ? "Chegou" : "guardado"}>{chegou ? "Chegou na Novasce." : "Ficou guardado."}</Titulo>
+      <p className="resumo">{chegou ? "A resposta volta aqui e nos avisos. Pode fechar." : "O pedido espera nesta máquina e sai sozinho quando ela voltar."}</p>
+      {/* A linha existe sempre, vazia, com a altura reservada: a resposta aparece sem mexer em nada. */}
+      <span className="status" aria-live="polite">{pedido.tentando ? "Tentando mandar" : pedido.aviso}</span>
+      <div className="acoes-pedir">
+        <Botao variante="primario" onClick={() => void ponte.fecharJanela()}>Fechar</Botao>
+        <Botao onClick={verPedidos}>Ver meus pedidos</Botao>
+        {chegou ? <Botao onClick={pedido.outro}>Pedir outra coisa</Botao> : <Botao desligado={pedido.tentando ? "Tentando." : undefined} onClick={() => void pedido.tentar()}>Tentar agora</Botao>}
+      </div>
+    </section>
+  );
+}
 
-  useEffect(() => {
-    void ponte.prepararPedido().then((p) => {
-      setPreparo(p);
-      setComPrint(Boolean(p.miniatura));
-    });
-  }, []);
+export function PedirAjuda({ pedido, verPedidos }: { pedido: PedidoEmCurso; verPedidos: () => void }) {
+  const [grande, setGrande] = useState(false);
+  const { preparo, fase, texto, retrato } = pedido;
+  if (fase === "chegou" || fase === "guardado") return <Recibo pedido={pedido} verPedidos={verPedidos} />;
 
-  const enviar = async () => {
-    setFase("enviando");
-    setAviso("");
-    const r = await ponte.enviarPedido(texto, comPrint);
-    if (r.tipo === "enviado") return void ponte.fecharJanela("pedir");
-    if (r.tipo === "guardado") return setFase("guardado");
-    setFase("escrevendo");
-    setAviso(r.mensagem ?? "O chamado não foi aberto.");
-  };
-
-  const tentarAgora = async () => {
-    setTentando(true);
-    setSemConexao(false);
-    let sairam = 0;
-    try {
-      sairam = await ponte.tentarAgora();
-    } catch {
-      sairam = 0;
-    }
-    setTentando(false);
-    if (sairam > 0) return void ponte.fecharJanela("pedir");
-    setSemConexao(true);
-  };
-
-  const falar = async () => {
-    if (fase === "ouvindo") {
-      try {
-        const t = await ponte.ditarParar();
-        setTexto((x) => (x ? `${x} ${t}` : t));
-      } catch (e) {
-        setAviso(String(e));
-      }
-      setFase("escrevendo");
-      return;
-    }
-    try {
-      await ponte.ditarIniciar();
-      setFase("ouvindo");
-    } catch (e) {
-      setAviso(String(e));
-    }
-  };
-
-  if (fase === "guardado")
-    return (
-      <section className="pedir">
-        <Titulo>O chamado não foi enviado</Titulo>
-        <p className="resumo">A internet caiu antes de chegar à Novasce. O pedido ficou guardado neste computador e sai sozinho quando a conexão voltar.</p>
-        {/* A linha existe sempre, vazia, com a altura reservada: a resposta aparece sem mexer em nada. */}
-        <span className={`status ${semConexao ? "alerta" : ""}`} aria-live="polite">
-          {tentando ? "Tentando enviar de novo" : semConexao ? "Ainda sem conexão. O pedido continua guardado e sai sozinho quando a internet voltar." : ""}
-        </span>
-        <Frequencia className="onda-pedir" />
-        <div className="acoes-pedir">
-          <Botao desligado={tentando ? "Tentando." : undefined} onClick={() => void tentarAgora()}>Tentar agora</Botao>
-          <Botao onClick={() => void ponte.fecharJanela("pedir")}>Fechar</Botao>
-        </div>
-      </section>
-    );
-
+  const enviando = fase === "enviando";
+  const falta = !texto.trim() ? "Conte o que aconteceu primeiro." : !preparo ? "Um instante: preparando o que vai junto." : fase === "ouvindo" ? "Termine de falar primeiro." : enviando ? "Mandando." : undefined;
   return (
     <section className="pedir">
       <Titulo como="label" htmlFor="o-que">O que aconteceu?</Titulo>
       <div className="caixa-texto">
-        <textarea id="o-que" value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} />
+        <textarea id="o-que" value={texto} readOnly={enviando} onChange={(e) => pedido.setTexto(e.target.value)} />
         <span className="falar">
-          <Botao tamanho="pequeno" onClick={() => void falar()}>{fase === "ouvindo" ? "Parar e escrever" : "Falar"}</Botao>
+          <Botao tamanho="pequeno" desligado={enviando ? "Mandando." : undefined} onClick={() => void pedido.falar()}>{fase === "ouvindo" ? "Parar e escrever" : "Falar"}</Botao>
         </span>
       </div>
-      <span className="etq">Vai junto</span>
-      <div className="vai-junto">
-        <div className="miniatura">{preparo?.miniatura ? <img src={preparo.miniatura} alt="Print desta tela" /> : null}</div>
-        <div className="marcas">
-          <label><input type="checkbox" checked={comPrint} disabled={!preparo?.miniatura} onChange={(e) => setComPrint(e.target.checked)} />Print desta tela</label>
-          <label><input type="checkbox" checked disabled />Dados da máquina: {semPontoDoMeio(preparo?.linhaMaquina ?? "")}</label>
-          <span style={{ color: "var(--muted)" }}>Nada além disso sai do computador.</span>
+      <div className="retrato">
+        <div className="moldura">
+          {retrato ? <img src={retrato.imagem} alt="O retrato desta tela, como vai para a Novasce" /> : <span>{!preparo ? "Buscando o retrato" : preparo.retrato ? "Não vai" : "Sem retrato"}</span>}
+        </div>
+        <div className="retrato-texto">
+          <span className="retrato-nome">O retrato desta tela</span>
+          <p className="resumo">{!preparo || preparo.retrato ? "Tire se tiver algo particular aberto." : "Este pedido vai sem retrato."}</p>
+          <div className="acoes-retrato">
+            <Botao tamanho="pequeno" desligado={!preparo?.retrato ? "Não há retrato." : enviando ? "Mandando." : undefined} onClick={() => pedido.setComRetrato(!pedido.comRetrato)}>{preparo?.retrato && !pedido.comRetrato ? "Pôr de volta" : "Tirar"}</Botao>
+            <Botao tamanho="pequeno" desligado={!retrato ? "Não há retrato." : undefined} onClick={() => setGrande(true)}>Ver grande</Botao>
+          </div>
         </div>
       </div>
-      <span className={`status ${aviso ? "erro" : ""}`} aria-live="polite">{fase === "enviando" ? "Enviando para a Novasce" : fase === "ouvindo" ? "Ouvindo: clique em Parar e escrever" : aviso}</span>
-      <Frequencia className="onda-pedir" />
+      <p className="resumo vai-junto">{preparo ? vaiJunto(preparo) : ""}</p>
       <div className="acoes-pedir">
-        <Botao variante="primario" desligado={!texto.trim() ? "Conte o que aconteceu primeiro." : fase === "enviando" ? "Enviando." : undefined} onClick={() => void enviar()}>Enviar para a Novasce</Botao>
-        <Botao onClick={() => void ponte.fecharJanela("pedir")}>Cancelar</Botao>
+        <Botao variante="primario" desligado={falta} onClick={() => void pedido.mandar()}>Mandar</Botao>
+        <span className={`status ${pedido.aviso ? "erro" : ""}`} aria-live="polite">{enviando ? "Mandando para a Novasce" : fase === "ouvindo" ? "Ouvindo: clique em Parar e escrever" : pedido.aviso}</span>
       </div>
+      {grande && retrato ? (
+        <div className="retrato-grande" role="dialog" aria-modal="true" aria-label="O retrato desta tela" onKeyDown={(e) => e.key === "Escape" && setGrande(false)}>
+          <img src={retrato.imagem} alt="O retrato desta tela, grande" />
+          <Botao autoFocus onClick={() => setGrande(false)}>Fechar</Botao>
+        </div>
+      ) : null}
     </section>
   );
 }

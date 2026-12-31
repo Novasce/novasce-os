@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Central } from "./Central";
@@ -10,40 +10,62 @@ describe("Central de ajuda", () => {
   beforeEach(() => {
     vi.mocked(ponte.novidades).mockResolvedValue([{ versao: "1.0.4", linha: "O Começar ficou mais curto e a impressora da sede aparece sozinha." }]);
     vi.mocked(ponte.recomendadosInstalados).mockResolvedValue([]);
+    vi.mocked(ponte.prepararPedido).mockResolvedValue({ maquina: "Notebook de teste", versao: "1", conta: null, retrato: null });
+    vi.mocked(ponte.meusPedidos).mockResolvedValue({ pedidos: [], emDia: true });
   });
 
   it("Nesta tela segue o app aberto, com o texto do canvas", async () => {
     render(<Central inicial={{ modo: "central", tela: "comecar", detalhe: null }} />);
     expect(screen.getByText("Nesta tela: Começar")).toBeInTheDocument();
     expect(screen.getByRole("heading")).toHaveTextContent("O Começar liga a sua conta do Tenancy, a sua IA e o seu brain.");
-    expect(screen.getByRole("button", { name: "Primeiro dia" })).toBeInTheDocument();
     expect(await screen.findByText(/O Começar ficou mais curto/)).toBeInTheDocument();
+  });
+
+  it("tem quatro partes, e diz em qual a pessoa está", async () => {
+    render(<Central inicial={{ modo: "central", tela: "geral", detalhe: null }} />);
+    const partes = within(screen.getByRole("navigation"));
+    expect(partes.getAllByRole("button").map((b) => b.textContent)).toEqual(["Nesta tela", "Guias", "Pedir ajuda", "Meus pedidos"]);
+    expect(partes.getByRole("button", { current: "page" })).toHaveTextContent("Nesta tela");
+    await userEvent.click(partes.getByRole("button", { name: "Meus pedidos" }));
+    expect(partes.getByRole("button", { current: "page" })).toHaveTextContent("Meus pedidos");
+    expect(await screen.findByText(/Nenhum pedido por aqui/)).toBeInTheDocument();
   });
 
   it("guia abre a régua no lugar e volta", async () => {
     render(<Central inicial={{ modo: "central", tela: "geral", detalhe: null }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Guias" }));
     await userEvent.click(screen.getByRole("button", { name: "Primeiro dia" }));
     expect(screen.getAllByText("O que fazer").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Onde clicar").length).toBeGreaterThan(0);
     expect(screen.getAllByText("O que deve aparecer").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(screen.getByText("Guias")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Guias" })).toBeInTheDocument();
   });
 
-  it("busca acha a ficha e abre os cinco campos", async () => {
+  it("busca acha a ficha, abre os cinco campos e volta para a busca", async () => {
     render(<Central inicial={{ modo: "central", tela: "geral", detalhe: null }} />);
     await userEvent.type(screen.getByLabelText("Buscar na ajuda"), "obsidian");
-    // O botão "Obsidian" das Fichas segue na coluna da direita; o primeiro da página é o resultado da busca.
-    const [resultado] = screen.getAllByRole("button", { name: /^Obsidian/ });
-    await userEvent.click(resultado);
+    await userEvent.click(screen.getAllByRole("button", { name: /^Obsidian/ })[0]);
     expect(screen.getByText("Para que serve")).toBeInTheDocument();
     expect(screen.getByText("Precisa instalar?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getAllByRole("button", { name: /^Obsidian/ }).length).toBeGreaterThan(0);
   });
 
-  it("Pedir ajuda abre a janela do pedido", async () => {
-    render(<Central inicial={{ modo: "central", tela: "geral", detalhe: null }} />);
+  it("trocar de parte não apaga o pedido pela metade", async () => {
+    render(<Central inicial={{ modo: "pedir", tela: "geral", detalhe: null }} />);
+    await userEvent.type(screen.getByLabelText("O que aconteceu?"), "A impressora");
+    await userEvent.click(screen.getByRole("button", { name: "Guias" }));
     await userEvent.click(screen.getByRole("button", { name: "Pedir ajuda" }));
-    expect(ponte.abrirPedir).toHaveBeenCalled();
+    expect(screen.getByLabelText("O que aconteceu?")).toHaveValue("A impressora");
+  });
+
+  it("chamada de novo pelo sinal da barra, vai para a parte pedida com retrato novo", async () => {
+    vi.mocked(ponte.prepararPedido).mockClear();
+    const { rerender } = render(<Central inicial={{ modo: "central", tela: "geral", detalhe: null }} />);
+    rerender(<Central inicial={{ modo: "pedir", tela: "geral", detalhe: null }} />);
+    expect(await screen.findByLabelText("O que aconteceu?")).toBeInTheDocument();
+    expect(ponte.prepararPedido).toHaveBeenCalledTimes(2);
   });
 
   it("abre direto num detalhe pedido pela linha de comando", () => {

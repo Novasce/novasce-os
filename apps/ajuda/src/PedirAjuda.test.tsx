@@ -1,109 +1,162 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PedirAjuda } from "./PedirAjuda";
+import { PedirAjuda, vaiJunto } from "./PedirAjuda";
 import * as ponte from "./ponte";
+import type { PreparoPedido } from "./tipos";
+import { usePedido } from "./usePedido";
 
 vi.mock("./ponte");
+
+const PREPARO: PreparoPedido = { maquina: "Notebook de teste", versao: "2026.12.30.1", conta: null, retrato: { id: 7, imagem: "data:image/png;base64,AA==" } };
+const enviado = { tipo: "enviado", numero: "#128", mensagem: null, id: null } as const;
+const guardado = { tipo: "guardado", numero: null, mensagem: null, id: "a1" } as const;
+
+const verPedidos = vi.fn();
+let reabrir = () => {};
+function Tela() {
+  const pedido = usePedido();
+  reabrir = pedido.reabrir;
+  return <PedirAjuda pedido={pedido} verPedidos={verPedidos} />;
+}
+
+const mandar = () => screen.getByRole("button", { name: "Mandar" });
+const retrato = () => screen.queryByRole("img", { name: /O retrato desta tela/ });
+
+async function escrever(texto = "A impressora não aparece.") {
+  render(<Tela />);
+  await screen.findByText(/^Vai junto/);
+  await userEvent.type(screen.getByLabelText("O que aconteceu?"), texto);
+}
 
 describe("Pedir ajuda", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(ponte.prepararPedido).mockResolvedValue({ linhaMaquina: "Novasce OS 1.0.3 · notebook do Luan · atualizado há 2 dias · disco cifrado", miniatura: "data:image/png;base64,AA==" });
+    vi.mocked(ponte.prepararPedido).mockResolvedValue(PREPARO);
   });
 
-  it("mostra o que vai junto e só envia com texto", async () => {
-    render(<PedirAjuda />);
-    expect(await screen.findByText(/Dados da máquina: Novasce OS 1.0.3/)).toBeInTheDocument();
-    expect(screen.getByText("Nada além disso sai do computador.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Enviar para a Novasce" })).toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("desmarcar o print manda sem print e fecha", async () => {
-    vi.mocked(ponte.enviarPedido).mockResolvedValue({ tipo: "enviado", numero: "#128", mensagem: null });
-    render(<PedirAjuda />);
-    await screen.findByText(/Dados da máquina/);
-    await userEvent.type(screen.getByLabelText("O que aconteceu?"), "A impressora da sede não aparece.");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Print desta tela" }));
-    await userEvent.click(screen.getByRole("button", { name: "Enviar para a Novasce" }));
-    expect(ponte.enviarPedido).toHaveBeenCalledWith("A impressora da sede não aparece.", false);
-    expect(ponte.fecharJanela).toHaveBeenCalledWith("pedir");
-  });
-
-  it("sem internet: guardado, diz o que vai acontecer", async () => {
-    vi.mocked(ponte.enviarPedido).mockResolvedValue({ tipo: "guardado", numero: null, mensagem: null });
-    render(<PedirAjuda />);
-    await screen.findByText(/Dados da máquina/);
+  it("diz em uma linha o que vai junto, e o botão só acende com uma frase", async () => {
+    render(<Tela />);
+    expect(await screen.findByText("Vai junto: o nome desta máquina (Notebook de teste) e a versão (2026.12.30.1). Nada além disso.")).toBeInTheDocument();
+    expect(screen.getByText("Tire se tiver algo particular aberto.")).toBeInTheDocument();
+    expect(mandar()).toHaveAttribute("aria-disabled", "true");
+    await userEvent.type(screen.getByLabelText("O que aconteceu?"), "   ");
+    expect(mandar()).toHaveAttribute("aria-disabled", "true");
     await userEvent.type(screen.getByLabelText("O que aconteceu?"), "Travou.");
-    await userEvent.click(screen.getByRole("button", { name: "Enviar para a Novasce" }));
-    expect(await screen.findByRole("heading", { name: "O chamado não foi enviado" })).toBeInTheDocument();
-    expect(screen.getByText("A internet caiu antes de chegar à Novasce. O pedido ficou guardado neste computador e sai sozinho quando a conexão voltar.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tentar agora" })).toBeInTheDocument();
+    expect(mandar()).not.toHaveAttribute("aria-disabled");
   });
 
-  async function ateOGuardado() {
-    vi.mocked(ponte.enviarPedido).mockResolvedValue({ tipo: "guardado", numero: null, mensagem: null });
-    render(<PedirAjuda />);
-    await screen.findByText(/Dados da máquina/);
+  it("pela conta da máquina, diz também a conta, porque ela vai", () => {
+    expect(vaiJunto({ ...PREPARO, conta: "exemplo" })).toBe("Vai junto: o nome desta máquina (Notebook de teste), a versão (2026.12.30.1) e a conta em uso (exemplo). Nada além disso.");
+    expect(vaiJunto({ ...PREPARO, maquina: null })).toBe("Vai junto: a versão (2026.12.30.1). Nada além disso.");
+  });
+
+  it("enquanto o retrato não aparece, não manda: a pessoa ainda não viu o que vai", async () => {
+    let chegar: (p: PreparoPedido) => void = () => {};
+    vi.mocked(ponte.prepararPedido).mockReturnValue(new Promise((r) => { chegar = r; }));
+    render(<Tela />);
     await userEvent.type(screen.getByLabelText("O que aconteceu?"), "Travou.");
-    await userEvent.click(screen.getByRole("button", { name: "Enviar para a Novasce" }));
-    await screen.findByRole("heading", { name: "O chamado não foi enviado" });
-  }
+    await userEvent.click(mandar());
+    expect(ponte.enviarPedido).not.toHaveBeenCalled();
+    chegar(PREPARO);
+    await waitFor(() => expect(mandar()).not.toHaveAttribute("aria-disabled"));
+    expect(retrato()).toBeInTheDocument();
+  });
 
-  const SEM_CONEXAO = "Ainda sem conexão. O pedido continua guardado e sai sozinho quando a internet voltar.";
+  it("manda com o número do retrato que está na tela e mostra que chegou, sem fechar", async () => {
+    vi.mocked(ponte.enviarPedido).mockResolvedValue(enviado);
+    await escrever();
+    await userEvent.click(mandar());
+    expect(ponte.enviarPedido).toHaveBeenCalledWith("A impressora não aparece.", 7);
+    expect(await screen.findByRole("heading", { name: "Chegou na Novasce." })).toBeInTheDocument();
+    expect(screen.getByText("A resposta volta aqui e nos avisos. Pode fechar.")).toBeInTheDocument();
+    expect(screen.getByText("Pedido #128")).toBeInTheDocument();
+    expect(ponte.fecharJanela).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Ver meus pedidos" }));
+    expect(verPedidos).toHaveBeenCalled();
+  });
 
-  it("tentar agora sem conseguir sair: diz que continua guardado, na linha já reservada, e não fecha", async () => {
-    vi.mocked(ponte.tentarAgora).mockResolvedValue(0);
-    await ateOGuardado();
-    const linha = document.querySelector(".status");
-    expect(linha).not.toBeNull();
+  it("tirar o retrato é um toque: some da tela e não vai", async () => {
+    vi.mocked(ponte.enviarPedido).mockResolvedValue(enviado);
+    await escrever();
+    await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
+    expect(retrato()).toBeNull();
+    await userEvent.click(mandar());
+    expect(ponte.enviarPedido).toHaveBeenCalledWith("A impressora não aparece.", null);
+  });
+
+  it("ver grande mostra o retrato inteiro, e fecha com Esc", async () => {
+    await escrever();
+    await userEvent.click(screen.getByRole("button", { name: "Ver grande" }));
+    expect(screen.getByRole("dialog", { name: "O retrato desta tela" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("só diz que chegou depois da resposta", async () => {
+    let responder: (r: typeof enviado) => void = () => {};
+    vi.mocked(ponte.enviarPedido).mockReturnValue(new Promise((r) => { responder = r; }));
+    await escrever();
+    await userEvent.click(mandar());
+    await userEvent.click(mandar());
+    expect(ponte.enviarPedido).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Mandando para a Novasce")).toBeInTheDocument();
+    expect(screen.queryByText(/Chegou/)).toBeNull();
+    responder(enviado);
+    expect(await screen.findByRole("heading", { name: "Chegou na Novasce." })).toBeInTheDocument();
+  });
+
+  it("recusado ou com erro: o texto fica, e a linha diz por quê", async () => {
+    vi.mocked(ponte.enviarPedido).mockResolvedValueOnce({ tipo: "recusado", numero: null, mensagem: "Texto comprido demais.", id: null }).mockRejectedValueOnce(new Error("x"));
+    await escrever();
+    await userEvent.click(mandar());
+    expect(await screen.findByText("O pedido não entrou. Texto comprido demais.")).toBeInTheDocument();
+    expect(screen.getByLabelText("O que aconteceu?")).toHaveValue("A impressora não aparece.");
+    await userEvent.click(mandar());
+    expect(await screen.findByText(/Veja em Meus pedidos/)).toBeInTheDocument();
+  });
+
+  it("sem internet: ficou guardado, e o Tentar agora responde na linha reservada", async () => {
+    vi.mocked(ponte.enviarPedido).mockResolvedValue(guardado);
+    vi.mocked(ponte.tentarAgora).mockResolvedValueOnce(guardado).mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce(enviado);
+    await escrever();
+    await userEvent.click(mandar());
+    expect(await screen.findByRole("heading")).toHaveTextContent("Ficou guardado.");
+    expect(screen.getByText("Sem internet")).toBeInTheDocument();
+    expect(screen.getByText("O pedido espera nesta máquina e sai sozinho quando ela voltar.")).toBeInTheDocument();
+    const linha = document.querySelector(".status")!;
     expect(linha).toHaveTextContent("");
-    expect(linha).toHaveAttribute("aria-live", "polite");
-    await userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
-    expect(await screen.findByText(SEM_CONEXAO)).toBe(linha);
-    expect(ponte.fecharJanela).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Tentar agora" })).not.toHaveAttribute("aria-disabled");
+    const tentar = () => userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
+    for (let i = 0; i < 2; i += 1) {
+      await tentar();
+      await waitFor(() => expect(linha).toHaveTextContent("Ainda não saiu. O pedido continua guardado e sai sozinho."));
+    }
+    expect(ponte.tentarAgora).toHaveBeenCalledWith("a1");
+    await tentar();
+    expect(await screen.findByRole("heading", { name: "Chegou na Novasce." })).toBeInTheDocument();
   });
 
-  it("tentar agora: enquanto espera o botão fica desligado e a mesma linha diz que está tentando", async () => {
-    let terminar: (n: number) => void = () => {};
-    vi.mocked(ponte.tentarAgora).mockReturnValue(new Promise<number>((r) => { terminar = r; }));
-    await ateOGuardado();
-    const linha = document.querySelector(".status");
-    await userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
-    expect(screen.getByRole("button", { name: "Tentar agora" })).toHaveAttribute("aria-disabled", "true");
-    expect(linha).toHaveTextContent("Tentando enviar de novo");
-    await userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
-    expect(ponte.tentarAgora).toHaveBeenCalledTimes(1);
-    terminar(0);
-    await waitFor(() => expect(linha).toHaveTextContent(SEM_CONEXAO));
-    expect(screen.getByRole("button", { name: "Tentar agora" })).not.toHaveAttribute("aria-disabled");
-  });
-
-  it("tentar agora de novo apaga o aviso antigo e, se o pedido sair, fecha a janela", async () => {
-    vi.mocked(ponte.tentarAgora).mockResolvedValueOnce(0).mockResolvedValueOnce(1);
-    await ateOGuardado();
-    await userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
-    await screen.findByText(SEM_CONEXAO);
-    await userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
-    await waitFor(() => expect(ponte.fecharJanela).toHaveBeenCalledWith("pedir"));
-    expect(screen.queryByText(SEM_CONEXAO)).toBeNull();
-  });
-
-  it("tentar agora que falha por erro também avisa, sem fechar", async () => {
-    vi.mocked(ponte.tentarAgora).mockRejectedValue(new Error("sem rede"));
-    await ateOGuardado();
-    await userEvent.click(screen.getByRole("button", { name: "Tentar agora" }));
-    expect(await screen.findByText(SEM_CONEXAO)).toBeInTheDocument();
-    expect(ponte.fecharJanela).not.toHaveBeenCalled();
+  it("chamada de novo: retrato novo, texto pela metade fica, e o que a pessoa tirou continua fora", async () => {
+    await escrever("Pela metade");
+    await userEvent.click(screen.getByRole("button", { name: "Tirar" }));
+    vi.mocked(ponte.prepararPedido).mockResolvedValue({ ...PREPARO, retrato: { id: 8, imagem: "data:image/png;base64,BB==" } });
+    reabrir();
+    await waitFor(() => expect(ponte.prepararPedido).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("O que aconteceu?")).toHaveValue("Pela metade");
+    expect(retrato()).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Pôr de volta" }));
+    vi.mocked(ponte.enviarPedido).mockResolvedValue(enviado);
+    await userEvent.click(mandar());
+    expect(ponte.enviarPedido).toHaveBeenCalledWith("Pela metade", 8);
   });
 
   it("falar acrescenta o texto ditado", async () => {
+    vi.mocked(ponte.ditarIniciar).mockResolvedValue(undefined);
     vi.mocked(ponte.ditarParar).mockResolvedValue("Não imprime.");
-    render(<PedirAjuda />);
-    await screen.findByText(/Dados da máquina/);
+    render(<Tela />);
+    await screen.findByText(/^Vai junto/);
     await userEvent.click(screen.getByRole("button", { name: "Falar" }));
-    await userEvent.click(screen.getByRole("button", { name: "Parar e escrever" }));
-    expect(screen.getByLabelText("O que aconteceu?")).toHaveValue("Não imprime.");
+    await userEvent.click(await screen.findByRole("button", { name: "Parar e escrever" }));
+    await waitFor(() => expect(screen.getByLabelText("O que aconteceu?")).toHaveValue("Não imprime."));
   });
 });

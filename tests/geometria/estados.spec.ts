@@ -72,11 +72,18 @@ for (const tela of ["passo1", "passo2", "passo3", "espacos", "fim"])
     await estadosNaoMovem(page);
   });
 
-for (const [nome, busca] of [["central", "janela=central&tela=comecar"], ["recomendados", "janela=central&modo=recomendados"], ["esqueci", "janela=central&modo=esqueci"], ["pedir", "janela=pedir"]])
+for (const [nome, busca, pronto] of [
+  ["Nesta tela", "tela=comecar", "Nesta tela: Começar"],
+  ["Guias", "", "Fichas"],
+  ["Pedir ajuda", "modo=pedir", /^Vai junto: \S/],
+  ["Meus pedidos", "pedidos=todos", "Isso resolveu?"],
+  ["recomendados", "modo=recomendados", "Já instalado"],
+  ["esqueci", "modo=esqueci", "Esqueceu a senha?"],
+] as const)
   test(`Ajuda, ${nome}: estado não move nada`, async ({ page }) => {
     await page.goto(`http://localhost:4311/?${busca}`);
-    if (nome === "pedir") await expect(page.getByText(/Dados da máquina: \S/)).toBeVisible();
-    if (nome === "recomendados") await expect(page.getByText("Já instalado")).toBeVisible();
+    if (nome === "Guias" || nome === "Meus pedidos") await page.getByRole("button", { name: nome }).click();
+    await expect(page.getByText(pronto).first()).toBeVisible();
     await estadosNaoMovem(page);
   });
 
@@ -174,7 +181,7 @@ test("Voz: o texto e o nível mudam, a pílula e o lugar das barras não", async
 });
 
 test("a frequência descansa e não acorda com a digitação", async ({ page }) => {
-  await page.goto("http://localhost:4311/?janela=pedir");
+  await page.goto("http://localhost:4311/?modo=pedir");
   const onda = page.locator(".nv-frequencia canvas");
   await expect(onda).toHaveCount(1);
   await expect(onda).toHaveAttribute("data-estado", /descansando|sem-desenho/, { timeout: 12_000 });

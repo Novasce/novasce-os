@@ -1,13 +1,14 @@
 html, body, #raiz { height: 100%; margin: 0; }
 body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--nv-fonte); letter-spacing: var(--nv-espaco); -webkit-font-smoothing: antialiased; }
-.central { display: grid; grid-template-columns: 1.15fr 1fr .95fr; height: 100vh; }
-.col { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
-.col-1, .col-2 { border-right: 1px solid var(--line); }
-/* A coluna da casa: o que se lê rola em cima, e a frequência tem o lugar dela embaixo, sempre o mesmo. */
-.col-1 { padding: 0; gap: 0; overflow: hidden; }
-.col-1 .rola { flex: 1; min-height: 0; overflow: auto; padding: 22px 24px 8px; display: flex; flex-direction: column; gap: 12px; }
-.col-1 .onda-central { flex: none; height: 150px; }
-.col-23 { grid-column: 2 / 4; }
+.central { display: grid; grid-template-columns: 272px minmax(0, 1fr); height: 100vh; }
+/* A coluna da casa: a busca, as quatro partes e, embaixo, o lugar da frequência, sempre o mesmo. */
+.lado { box-sizing: border-box; min-height: 0; padding: 24px 20px 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 18px; }
+.partes { display: flex; flex-direction: column; gap: 4px; }
+.partes .item { font-size: 16px; }
+.partes .item[aria-current="page"] { background: var(--escolha); color: var(--teal-deep); }
+.atalhos { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 0 10px; }
+.onda-central { flex: none; height: 150px; margin: auto -20px 0; }
+.palco { box-sizing: border-box; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 26px 32px; }
 .busca { box-sizing: border-box; flex: none; width: 100%; height: 42px; border: 1px solid var(--line2); border-radius: var(--nv-raio); background: var(--nv-papel); padding: 0 12px; font: 400 16px var(--nv-fonte); letter-spacing: var(--nv-espaco); color: var(--ink); }
 .busca::placeholder { color: var(--nv-desligado); opacity: 1; }
 .resumo { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink2); }
@@ -26,8 +27,8 @@ body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--
 .linhas .item:hover { color: var(--teal); }
 .item.forte { color: var(--teal); }
 .fichas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.novidades { font-size: 15px; line-height: 1.45; color: var(--ink2); min-height: 40px; }
-.rodape-col { margin-top: auto; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.nesta-tela, .guias { display: flex; flex-direction: column; gap: 14px; }
+.novidades { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; min-height: 62px; }
 .detalhe { display: flex; flex-direction: column; gap: 12px; }
 .detalhe > .nv-botao { align-self: flex-start; }
 .detalhe .nv-titulo { margin-top: 6px; }
@@ -37,18 +38,40 @@ body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--
 .problemas { border-collapse: collapse; width: 100%; font-size: 14px; color: var(--ink2); }
 .problemas th, .problemas td { border-bottom: 1px solid var(--line); padding: 9px 12px 9px 0; text-align: left; vertical-align: top; }
 .problemas th { font-weight: 400; color: var(--teal); }
-.pedir { box-sizing: border-box; height: 100vh; padding: 24px 30px; display: flex; flex-direction: column; gap: 14px; }
+.pedir { display: flex; flex-direction: column; gap: 14px; }
 .caixa-texto { position: relative; }
-.caixa-texto textarea { box-sizing: border-box; display: block; width: 100%; min-height: 128px; resize: none; border: 1px solid var(--line2); border-radius: var(--nv-raio-cartao); padding: 14px 14px 50px; font: 400 16px/1.45 var(--nv-fonte); letter-spacing: var(--nv-espaco); color: var(--ink); }
+.caixa-texto textarea { box-sizing: border-box; display: block; width: 100%; height: 156px; resize: none; border: 1px solid var(--line2); border-radius: var(--nv-raio-cartao); padding: 14px 14px 50px; font: 400 16px/1.45 var(--nv-fonte); letter-spacing: var(--nv-espaco); color: var(--ink); }
 .caixa-texto textarea:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; border-color: var(--teal); }
 .caixa-texto .falar { position: absolute; right: 12px; bottom: 12px; }
-.vai-junto { display: flex; gap: 14px; align-items: flex-start; }
-.miniatura { box-sizing: border-box; width: 180px; height: 101px; flex: none; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
-.miniatura img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.marcas { display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: var(--ink2); }
-.marcas label { display: flex; gap: 8px; align-items: center; }
-.onda-pedir { flex: 1; margin: 0 -30px; }
-.acoes-pedir { display: flex; gap: 8px; }
+.retrato { display: flex; gap: 18px; align-items: center; }
+/* O retrato inteiro, sem corte: a pessoa confere o que vai. A moldura não muda quando ele sai. */
+.moldura { box-sizing: border-box; width: 240px; height: 135px; flex: none; border: 1px solid var(--line); background: var(--surface); display: grid; place-items: center; overflow: hidden; font-size: 14px; color: var(--ink2); }
+.moldura img { width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; }
+.retrato-texto { display: flex; flex-direction: column; gap: 6px; }
+.retrato-nome { font-size: 18px; letter-spacing: -.025em; }
+.acoes-retrato { display: flex; gap: 8px; margin-top: 6px; }
+/* Largura fixa: "Tirar" vira "Pôr de volta" sem empurrar o vizinho. */
+.acoes-retrato .nv-botao { width: 122px; }
+.vai-junto { min-height: 44px; }
+.acoes-pedir { display: flex; gap: 10px; align-items: center; }
+.acoes-pedir .nv-botao { flex: none; }
+.acoes-pedir .status { min-height: 40px; }
+.retrato-grande { position: fixed; inset: 0; box-sizing: border-box; padding: 20px; background: var(--nv-papel); display: flex; flex-direction: column; gap: 14px; align-items: center; }
+.retrato-grande img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; outline: 1px solid var(--line); }
+.recibo { display: flex; flex-direction: column; gap: 14px; padding-top: 90px; }
+.recibo .resumo { font-size: 18px; }
+.recibo .status { min-height: 40px; }
+.meus { display: flex; flex-direction: column; gap: 10px; }
+.lista-pedidos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.pedido { gap: 8px; }
+.pedido-alto { display: flex; gap: 16px; align-items: baseline; }
+.pedido-alto b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pedido-estado { flex: none; color: var(--teal); font-size: 15px; }
+.pedido[data-estado="espera-rede"] .pedido-estado, .pedido[data-estado="conferir"] .pedido-estado { color: var(--alerta); }
+.pedido[data-estado="recusado"] .pedido-estado { color: var(--erro); }
+.pedido .nota { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.pedido-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.pergunta { margin-right: 6px; font-size: 16px; color: var(--ink); }
 .grade-recomendados { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .esqueci { display: flex; gap: 28px; margin: auto; width: 620px; max-width: 100%; box-sizing: border-box; }
 .qr { width: 156px; height: 156px; flex: none; outline: 1px solid var(--line); background: var(--nv-papel); }

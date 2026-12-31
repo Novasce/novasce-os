@@ -376,7 +376,7 @@ fn meus_pedidos_sem_rede_mostra_a_ultima_lista_e_o_que_espera() {
     use crate::meus::Estado;
     let m = Maquina::com(Rede::Boa);
     m.manda();
-    let ver = |agora| m.com_correio(agora, Via::Pessoa, |c| c.meus());
+    let ver = |agora| m.com_correio(agora, Via::Pessoa, |c| c.meus(true));
     assert!(ver(2000).em_dia);
     m.rede(Rede::Fora);
     m.manda();
@@ -388,6 +388,8 @@ fn meus_pedidos_sem_rede_mostra_a_ultima_lista_e_o_que_espera() {
         [Estado::EsperaRede, Estado::Chegou, Estado::Chegou]
     );
     assert_eq!(v.pedidos[1].texto, TEXTO);
+    let na_hora = m.com_correio(3000, Via::Pessoa, |c| c.meus(false));
+    assert_eq!(na_hora, v);
 }
 
 #[test]
