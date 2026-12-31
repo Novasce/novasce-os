@@ -24,7 +24,7 @@ test -f "$NOVA/novasce-cara-nova.plymouth"
 test -f "$NOVA/novasce-cara-nova.script"
 sed 's/fill="currentColor"/fill="#00666C"/' /ctx/marca/catavento.svg |
   rsvg-convert -h 368 --keep-aspect-ratio -o "$NOVA/catavento.png"
-for peca in trilho linha ponto branco ligando versao desligando reiniciando titulo campo caps errada errada-caps; do
+for peca in trilho linha ponto branco ligando versao desligando reiniciando titulo campo caps errada errada-caps vazia; do
   rsvg-convert "/ctx/marca/plymouth-cara-nova/$peca.svg" -o "$NOVA/$peca.png"
 done
 

@@ -125,7 +125,7 @@ Como a tela de ligar funciona:
 
 - **A linha:** o systemd avisa o Plymouth a cada serviço que abre. O `novasce-cara-nova.script` tem 13 marcos, na ordem medida numa máquina virtual, e a linha anda quando um chega. Marco que não existe naquela máquina não segura a linha: o seguinte passa por ele.
 - **"Terminando a versão nova":** o `novasce-ligar-versao.service` compara a versão da imagem com a da última vez. Só fala quando ela subiu: nem na primeira vez, nem ao voltar de versão. Sem o tema da cara nova, sai sem fazer nada.
-- **A senha do disco:** o título, o campo com um ponto por letra e uma linha de aviso (senha errada, Caps Lock). O idioma do teclado não aparece ali.
+- **A senha do disco:** o título, o campo com um ponto por letra e uma linha de aviso (senha errada, Enter sem senha, Caps Lock). O idioma do teclado não aparece ali.
 - **O fim:** o `ligar-pronta` roda antes do `plymouth quit` de fábrica, enche a linha e deixa a última imagem até a tela de entrar abrir. O `plymouth quit` continua lá: se o nosso falhar, é ele que tira a tela da frente.
 - **Com o tema quebrado** a tela fica preta, mas a senha do disco digitada às cegas vale e a máquina liga (provado).
 - As palavras são imagens feitas de `marca/plymouth-cara-nova/*.svg`: o initramfs não leva letra. Palavra nova é um SVG, o nome dele no `20-plymouth.sh` e no `tests/imagem.sh`.

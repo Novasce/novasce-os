@@ -112,8 +112,8 @@ total_pontos = 0;
 
 pedindo = 0;    // a tela da senha está de pé
 digitou = 0;    // letras no campo agora
-enviou = 0;     // a pessoa apertou Enter com alguma coisa digitada
-errou = 0;
+enviou = 0;     // a tela da senha saiu: 1 com alguma coisa digitada, 2 com o campo vazio
+errou = 0;      // 1: a senha não abriu; 2: Enter sem senha
 pedido = "";    // o que o sistema perguntou por último
 
 fun avisa(nome) {
@@ -218,9 +218,9 @@ fun senha_cb(pergunta, quantos) {
   if (global.pedindo == 0) {
     mostra_senha(1);
     global.pedindo = 1;
-    // A mesma pergunta de novo, depois de um Enter: a senha não abriu. Outra pergunta é outro disco.
+    // A mesma pergunta de novo, depois de um Enter: a senha não abriu, ou faltou. Outra pergunta é outro disco.
     global.errou = 0;
-    if (global.enviou == 1 && pergunta == global.pedido) global.errou = 1;
+    if (pergunta == global.pedido) global.errou = global.enviou;
     global.pedido = pergunta;
     global.enviou = 0;
   }
@@ -237,6 +237,7 @@ Plymouth.SetDisplayPasswordFunction(senha_cb);
 
 fun normal_cb() {
   if (global.pedindo == 1) {
+    global.enviou = 2;
     if (global.digitou > 0) global.enviou = 1;
     global.pedindo = 0;
     global.digitou = 0;
@@ -256,6 +257,7 @@ fun quadro_cb() {
       nome = "errada";
       if (caps) nome = "errada-caps";
     }
+    if (global.errou == 2) nome = "vazia";
     avisa(nome);
   } else if (global.ligando == 1) {
     global.agora = global.agora + (global.alvo - global.agora) * 0.15;

@@ -103,7 +103,7 @@ for licenca in InterTight-OFL.txt InstrumentSerif-OFL.txt; do
 done
 conferir "nenhuma letra sem licença na imagem" sh -c "! fc-list : family | grep -qi helonik"
 conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova -e com.novasce.caranova -e Theme=novasce-cara-nova $LNF $PERFIL /etc/xdg"
-for peca in catavento trilho linha ponto branco ligando versao desligando reiniciando titulo campo caps errada errada-caps; do
+for peca in catavento trilho linha ponto branco ligando versao desligando reiniciando titulo campo caps errada errada-caps vazia; do
   conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
 done
 conferir "aviso da versão nova na tela de ligar" systemctl is-enabled novasce-ligar-versao.service
