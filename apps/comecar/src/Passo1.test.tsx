@@ -1,39 +1,91 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Passo1 } from "./Passo1";
 import * as ponte from "./ponte";
+import { estadoDeTeste } from "./teste-dados";
 
 vi.mock("./ponte");
 
-describe("passo 1", () => {
-  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
-  afterEach(() => vi.useRealTimers());
+const codigo = { codigo: "ABCD-EFGH", url: "https://t/os/entrar", intervalo: 0.01 };
+const mostrar = (aoTerminar = () => {}) => {
+  const atualizar = vi.fn(async () => null);
+  render(<Passo1 estado={{ ...estadoDeTeste, pessoa: { firstName: "Luan", name: "Luan Exemplo", email: "luan@exemplo.com" } }} atualizar={atualizar} aoTerminar={aoTerminar} />);
+  return atualizar;
+};
 
-  it("mostra o código, abre o Tenancy e espera", async () => {
-    vi.mocked(ponte.tenancyIniciar).mockResolvedValue({ codigo: "ABCD-EFGH", url: "https://t/os/entrar", intervalo: 5 });
+describe("passo 1", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(ponte.abrirUrl).mockResolvedValue();
+    vi.mocked(ponte.tenancyIniciar).mockResolvedValue(codigo);
     vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pendente");
-    render(<Passo1 aoTerminar={() => {}} />);
+  });
+
+  it("diz para que serve antes de pedir, mostra o código e abre o navegador", async () => {
+    mostrar();
+    expect(screen.getByText(/É onde ficam as suas tarefas/)).toBeInTheDocument();
     expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
-    expect(screen.getByText("Esperando você aprovar no navegador")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Esperando você aprovar no navegador.");
     await userEvent.click(screen.getByRole("button", { name: "Entrar no Tenancy" }));
     expect(ponte.abrirUrl).toHaveBeenCalledWith("https://t/os/entrar");
   });
 
-  it("avisa quando aprovado", async () => {
-    const fim = vi.fn();
-    vi.mocked(ponte.tenancyIniciar).mockResolvedValue({ codigo: "ABCD-EFGH", url: "https://t/os/entrar", intervalo: 1 });
+  it("aprovado, diz oi e o mesmo botão vira Continuar", async () => {
     vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pronto");
-    render(<Passo1 aoTerminar={fim} />);
-    await screen.findByText("ABCD-EFGH");
-    await vi.advanceTimersByTimeAsync(1100);
-    expect(fim).toHaveBeenCalled();
+    const fim = vi.fn();
+    const atualizar = mostrar(fim);
+    expect(await screen.findByText("Feito. Oi, Luan.")).toBeInTheDocument();
+    expect(atualizar).toHaveBeenCalled();
+    expect(fim).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Entrar no Tenancy" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(fim).toHaveBeenCalledTimes(1);
   });
 
-  it("sem internet mostra o estado da prancha 19", async () => {
-    vi.mocked(ponte.tenancyIniciar).mockRejectedValue({ tipo: "sem-internet", mensagem: "Sem internet." });
-    render(<Passo1 aoTerminar={() => {}} />);
-    expect(await screen.findByRole("heading", { name: "O passo 1 precisa de internet" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir o Wi-Fi" })).toBeInTheDocument();
+  it("sem rede para pedir o código: diz e deixa tentar de novo", async () => {
+    vi.mocked(ponte.tenancyIniciar).mockRejectedValueOnce({ tipo: "sem-internet", mensagem: "Sem internet. Nada do que você já fez se perdeu." });
+    mostrar();
+    expect(await screen.findByText("Sem internet. Nada do que você já fez se perdeu.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir o Wi-Fi" }));
+    expect(ponte.abrirWifi).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
+  });
+
+  it("rede que cai na espera não joga o código fora: quando volta, termina com ele", async () => {
+    vi.mocked(ponte.tenancyEsperar).mockRejectedValue({ tipo: "sem-internet", mensagem: "Sem internet." });
+    mostrar();
+    expect(await screen.findByText(/O código continua valendo/)).toBeInTheDocument();
+    expect(screen.getByText("ABCD-EFGH")).toBeInTheDocument();
+    vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pronto");
+    expect(await screen.findByText("Feito. Oi, Luan.")).toBeInTheDocument();
+    expect(ponte.tenancyIniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("serviço que falha na espera: tentar de novo continua do mesmo código", async () => {
+    vi.mocked(ponte.tenancyEsperar).mockRejectedValueOnce({ tipo: "sem-servico", mensagem: "O serviço da máquina não respondeu." });
+    mostrar();
+    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Esperando você aprovar no navegador.")).toBeInTheDocument();
+    expect(ponte.tenancyIniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("código vencido: diz e pede outro", async () => {
+    vi.mocked(ponte.tenancyEsperar).mockRejectedValueOnce({ tipo: "recusado", mensagem: "O código venceu ou já foi usado. Peça outro." });
+    mostrar();
+    expect(await screen.findByText("O código venceu ou já foi usado. Peça outro.")).toBeInTheDocument();
+    expect(screen.queryByText("ABCD-EFGH")).toBeNull();
+    vi.mocked(ponte.tenancyIniciar).mockResolvedValue({ ...codigo, codigo: "WXYZ-1234" });
+    await userEvent.click(screen.getByRole("button", { name: "Pedir outro código" }));
+    expect(await screen.findByText("WXYZ-1234")).toBeInTheDocument();
+  });
+
+  it("navegador que não abre: diz o endereço para abrir à mão", async () => {
+    vi.mocked(ponte.abrirUrl).mockRejectedValue({ tipo: "recusado", mensagem: "xdg-open: erro" });
+    mostrar();
+    await screen.findByText("ABCD-EFGH");
+    await userEvent.click(screen.getByRole("button", { name: "Entrar no Tenancy" }));
+    expect(await screen.findByText("O navegador não abriu. Abra https://t/os/entrar nele e digite o código.")).toBeInTheDocument();
   });
 });

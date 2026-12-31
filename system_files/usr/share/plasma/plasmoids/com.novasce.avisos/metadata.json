@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "O relógio e a lista de avisos da cara nova",
+        "Id": "com.novasce.avisos",
+        "License": "Proprietária",
+        "Name": "Os avisos",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

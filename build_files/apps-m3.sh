@@ -30,7 +30,7 @@ for b in novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede 
 done
 
 # Apps Tauri, como o Preparar: sem pacote, só o binário.
-for app in comecar ajuda voz sede; do
+for app in comecar ajuda voz sede ajustes; do
   (cd "apps/$app" && npx tauri build --no-bundle -- --locked)
   install -Dm0755 "apps/$app/src-tauri/target/release/novasce-$app" "/out/usr/bin/novasce-$app"
 done

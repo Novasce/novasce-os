@@ -1,1 +1,1 @@
-{ "identifier": "padrao", "windows": ["central", "pedir"], "permissions": ["core:default"] }
+{ "identifier": "padrao", "windows": ["central"], "permissions": ["core:default"] }

@@ -1,0 +1,93 @@
+/* A pele dos Ajustes. O que funciona está em leitura.ts e nas partes: daqui para baixo é só aparência. */
+html, body, #raiz { height: 100%; margin: 0; }
+body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--nv-fonte); letter-spacing: var(--nv-espaco); -webkit-font-smoothing: antialiased; }
+p, h2, ul, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
+ul { list-style: none; }
+.janela { display: grid; grid-template-columns: 220px 1fr; height: 100vh; }
+
+.partes { display: flex; flex-direction: column; gap: 2px; min-height: 0; border-right: 1px solid var(--line); padding: 22px 0 0; }
+.casa { display: flex; align-items: center; gap: 10px; padding: 0 20px 18px; font-size: 18px; letter-spacing: -.02em; }
+.partes button { flex: none; margin: 0 10px; padding: 10px; border: 0; border-radius: var(--nv-raio); background: none; color: var(--ink2); font: 400 16px/1.2 var(--nv-fonte); letter-spacing: inherit; text-align: left; cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva), color var(--nv-troca) var(--nv-curva); }
+.partes button:hover { background: var(--teal-soft); color: var(--ink); }
+.partes button:focus-visible { outline-offset: -2px; }
+.partes button[aria-current] { background: var(--escolha); color: var(--teal-deep); }
+.onda { flex: 1; max-height: 170px; margin-top: auto; }
+
+.parte { box-sizing: border-box; height: 100vh; min-width: 0; padding: 26px 32px 0; display: grid; grid-template-rows: 92px minmax(0, 1fr) 56px; }
+.resumo { margin-top: 10px; color: var(--ink2); }
+.conteudo { min-height: 0; overflow: auto; margin: 0 -4px; padding: 4px; }
+.pe { display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); }
+.pe .status { flex: 1; line-height: 1.3; }
+.pe .link { flex: none; }
+
+/* Toda linha tem a mesma altura, cheia, vazia, carregando ou com o campo da senha. */
+.linhas { display: flex; flex-direction: column; }
+.linha { box-sizing: border-box; height: 50px; flex: none; border-bottom: 1px solid var(--line); }
+.linha.esqueleto { height: 34px; margin: 8px 0; border: 0; }
+.linha-dentro { box-sizing: border-box; width: 100%; height: 49px; display: flex; align-items: center; gap: 14px; padding: 0 10px; border: 0; border-radius: var(--nv-raio); background: none; color: var(--ink); font: inherit; letter-spacing: inherit; text-align: left; }
+button.linha-dentro { cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva); }
+button.linha-dentro:hover { background: var(--teal-soft); }
+button.linha-dentro:focus-visible { outline-offset: -2px; }
+.em-uso .linha-dentro { background: var(--escolha); }
+.em-uso .nota-linha { color: var(--teal-deep); }
+.nome { flex: 1; min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nota-linha { flex: none; font-size: 14px; color: var(--ink2); }
+.sinal { flex: none; width: 18px; height: 14px; fill: var(--line); }
+.sinal .cheia { fill: var(--teal); }
+.senha input:not([type="checkbox"]) { box-sizing: border-box; width: 210px; height: 34px; border: 1px solid var(--line2); border-radius: var(--nv-raio); background: var(--nv-papel); padding: 0 10px; font: 400 15px var(--nv-fonte); letter-spacing: var(--nv-espaco); color: var(--ink); }
+.senha input:focus-visible { outline-offset: 0; }
+.senha input::placeholder { color: var(--nv-desligado); opacity: 1; }
+.senha .ver { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink2); }
+.senha .entrar { width: 104px; }
+
+.sem-internet { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 0 10px 16px; border-bottom: 1px solid var(--line); }
+.sem-internet .etq { color: var(--teal); margin-bottom: 4px; }
+.sem-internet li { padding: 2px 0; }
+
+.aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; padding: 8px 10px; font-size: 16px; color: var(--ink2); }
+.aviso p { max-width: 52ch; }
+
+.som { display: flex; flex-direction: column; gap: 20px; }
+.volume { display: grid; grid-template-columns: auto 1fr 44px auto; align-items: center; gap: 16px; height: 40px; padding: 0 10px; font-size: 16px; }
+.volume output { text-align: right; font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; margin: 0; accent-color: var(--teal); cursor: pointer; }
+input[type="radio"] { accent-color: var(--teal); }
+input[type="radio"], input[type="checkbox"] { flex: none; margin: 0; width: 16px; height: 16px; }
+.marca { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink2); cursor: pointer; }
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.duas fieldset { min-width: 0; }
+.cabeca { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.cabeca legend { padding: 0; }
+.opcao { box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 10px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva); }
+.opcao:hover { background: var(--teal-soft); }
+.nada { height: 44px; padding: 0 10px; display: flex; align-items: center; color: var(--ink2); font-size: 14px; }
+.atalho { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 10px; color: var(--ink2); }
+
+.letra { padding-top: 4px; }
+.tamanhos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.tamanho { box-sizing: border-box; height: 190px; border: 1px solid var(--line2); border-radius: var(--nv-raio-cartao); padding: 16px 18px; display: grid; grid-template-rows: 1fr auto auto; gap: 4px; cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva), border-color var(--nv-troca) var(--nv-curva); }
+.tamanho:hover { background: var(--teal-soft); border-color: var(--teal); }
+.tamanho:has(input:checked) { background: var(--escolha); border-color: var(--teal); }
+.amostra { align-self: center; font-size: 56px; line-height: 1; letter-spacing: -.04em; }
+.tamanho.maior .amostra { font-size: 63px; }
+.tamanho.bem-maior .amostra { font-size: 70px; }
+.escolha { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.tamanho .nota-linha { padding-left: 26px; }
+.atrasada { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px; color: var(--alerta); }
+
+.conta { display: flex; flex-direction: column; gap: 14px; }
+.quem { display: flex; align-items: baseline; gap: 14px; padding: 4px 10px 0; }
+.nome-grande { font-size: 28px; line-height: 1.15; letter-spacing: -.03em; }
+.papel { padding: 0 10px; max-width: 60ch; color: var(--ink2); font-size: 16px; }
+.opcao.larga { margin-top: 10px; height: 52px; border-top: 1px solid var(--line); }
+
+.atualizacao { display: flex; flex-direction: column; gap: 20px; }
+.nova { min-height: 204px; padding: 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.nova .etq { color: var(--teal); }
+.muda { max-width: 60ch; font-size: 16px; }
+.custo { min-height: 21px; color: var(--ink2); }
+.botoes { display: flex; gap: 10px; margin-top: 12px; }
+.botoes .nv-botao { width: 160px; }
+.versoes .linha { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; }
+.versoes .linha:first-child { border-top: 1px solid var(--line); }
+.versoes dt { color: var(--ink2); }

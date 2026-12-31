@@ -22,17 +22,11 @@ topo.addWidget("com.novasce.topo").globalShortcut = "Meta+Space";
 const bandeja = topo.addWidget("org.kde.plasma.systemtray");
 bandeja.currentConfigGroup = ["General"];
 bandeja.writeConfig("shownItems", ["novasce-0-atualizacao", "novasce-1-falar", "novasce-2-nuvem", "novasce-3-senhas", "novasce-4-ajuda"]);
+// O sino do KDE vai para trás da seta: ele continua mostrando os avisos na tela, e a lista é a da gaveta.
+bandeja.writeConfig("hiddenItems", ["org.kde.plasma.notifications"]);
 
-const relogio = topo.addWidget("org.kde.plasma.digitalclock");
-relogio.currentConfigGroup = ["Appearance"];
-relogio.writeConfig("showDate", true);
-relogio.writeConfig("dateDisplayFormat", 1); // ao lado da hora
-relogio.writeConfig("dateFormat", "custom");
-relogio.writeConfig("customDateFormat", "dddd, d");
-relogio.writeConfig("autoFontAndSize", false);
-relogio.writeConfig("fontFamily", "Inter Tight");
-relogio.writeConfig("fontSize", 12);
-relogio.writeConfig("fontWeight", 400);
+// O relógio é o nosso: mostra quantos avisos esperam e abre a gaveta deles.
+topo.addWidget("com.novasce.avisos");
 
 const respiro = topo.addWidget("org.kde.plasma.panelspacer");
 respiro.currentConfigGroup = ["General"];

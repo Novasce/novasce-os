@@ -6,9 +6,9 @@ export const TELAS: AjudaDeTela[] = [
     titulo: "O Começar liga a sua conta do Tenancy, a sua IA e o seu brain.",
     resumo: "Leva uns 10 minutos. Dá para pular um passo e voltar depois: ele reabre onde parou.",
     perguntas: [
-      { titulo: "O que cada passo faz", resposta: "O passo 1 liga o Tenancy. O passo 2 instala a IA que você já assina e abre o login dela. O passo 3 conecta o GitHub, cria o seu brain e traz os espaços de que você participa." },
+      { titulo: "O que cada passo faz", resposta: "O passo 1 liga o Tenancy. O passo 2 instala a IA que você já assina e abre o login dela. O passo 3 conecta o GitHub, cria o seu brain e traz os espaços do time. No fim ficam os opcionais." },
       { titulo: "Não tenho conta no GitHub", resposta: "No passo 3, clique em Não tenho conta: criar no GitHub, de graça. Crie a conta com o seu e-mail da Novasce e volte ao Começar." },
-      { titulo: "Ainda não tenho IA", resposta: "Pule o passo 2. Tudo continua funcionando. Quando você assinar uma IA, abra o Começar por aqui e faça o passo 2." },
+      { titulo: "Ainda não tenho IA", resposta: "No passo 2, clique em Ainda não tenho IA. Tudo continua funcionando. Quando você assinar uma, abra o Começar por aqui: no fim, em A IA dentro do Tenancy, Ligar leva à escolha." },
     ],
   },
   {

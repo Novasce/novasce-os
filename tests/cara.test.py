@@ -1,9 +1,11 @@
 """Testa o que o novasce-cara faz com os arquivos da pessoa: guardar, vestir e devolver. Roda no macOS e no Linux."""
 import base64
+import contextlib
 import datetime
 import http.server
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -16,10 +18,20 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 RAIZ = Path(__file__).resolve().parent.parent
 SHARE = RAIZ / "system_files/usr/share"
+TEMA = "icons/novasce-cara-nova"
 sys.dont_write_bytecode = True
+
+
+def carrega(nome, arquivo):
+    leitor = importlib.machinery.SourceFileLoader(nome, str(RAIZ / arquivo))
+    modulo = importlib.util.module_from_spec(importlib.util.spec_from_loader(nome, leitor))
+    leitor.exec_module(modulo)
+    return modulo
+
 
 ANTES = {
     "kdeglobals": "[Colors:View]\nBackgroundNormal=1,2,3\n\n[General]\nColorScheme=NovasceClaro\nNome[$e]=$HOME/x\n\n[Icons]\nTheme=breeze\n\n[KDE]\nSingleClick=true\n",
@@ -38,9 +50,7 @@ class Cara(unittest.TestCase):
         casa = Path(self.tmp.name)
         for v, p in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "estado"), ("XDG_DATA_HOME", "dados")):
             os.environ[v] = str(casa / p)
-        carrega = importlib.machinery.SourceFileLoader("cara", str(RAIZ / "system_files/usr/bin/novasce-cara"))
-        self.c = importlib.util.module_from_spec(importlib.util.spec_from_loader("cara", carrega))
-        carrega.exec_module(self.c)
+        self.c = carrega("cara", "system_files/usr/bin/novasce-cara")
         self.c.PECAS = SHARE
         self.config = casa / "config"
         self.config.mkdir()
@@ -59,6 +69,7 @@ class Cara(unittest.TestCase):
         self.assertNotIn("BackgroundNormal=1,2,3", self.le("kdeglobals"))
         self.assertIn("SingleClick=true", self.le("kdeglobals"))
         self.assertIn("name=novasce-cara-nova", self.le("plasmarc"))
+        self.assertIn("[Icons]\nTheme=novasce-cara-nova\n", self.le("kdeglobals"))
         self.assertIn("Theme=com.novasce.caranova", self.le("ksplashrc"))
         (self.config / "plasmashellrc").write_text("outro\n")
         self.c.devolve()
@@ -79,6 +90,7 @@ class Cara(unittest.TestCase):
         self.assertEqual(self.c.pega(s, "[General]", "ColorScheme"), "ColorScheme=NovasceClaro")
         self.assertIsNone(self.c.pega(s, "[General]", "font"))
         self.assertIsNone(self.c.pega(s, "[KDE]", "contrast"))
+        self.assertEqual(self.c.pega(s, "[Icons]", "Theme"), "Theme=breeze")
         self.assertEqual([[y for y in x if y] for c, x in s if c == "[Colors:View]"], [["BackgroundNormal=1,2,3"]])
 
     def test_guardar_pela_metade_nao_conta_como_ligada(self):
@@ -98,6 +110,20 @@ class Cara(unittest.TestCase):
             texto = (SHARE / "plasma/plasmoids" / peca).read_text(encoding="utf-8")
             self.assertIn('[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"]', texto, peca)
             self.assertNotIn('["novasce-tenancy", "Tenancy"', texto, peca)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_ajustes_abre_os_da_casa_e_o_painel_do_kde_continua_na_busca(self):
+        base = r"readonly property var %s: (%s[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)"
+        js = """for (const temos of [["novasce-ajustes", "systemsettings", "com.novasce.Tenancy", "novasce-tenancy"], ["systemsettings"]]) {
+                const StandardPaths = { GenericDataLocation: 0, locate: (_, a) => temos.includes(a.split("/")[1].replace(".desktop", "")) ? a : "" };
+                """
+        linha = self.no_node("com.novasce.linha/contents/ui/main.qml", [base % ("apps", r"\[")], js + 'r.push(@0.filter(a => a[1] === "Ajustes").map(a => a[0])[0]) }')
+        # Numa imagem sem os Ajustes da casa, o do KDE continua no lugar.
+        self.assertEqual(linha, ["novasce-ajustes", "systemsettings"])
+        busca = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [base % ("daCasa", r"\["), r"readonly property var reservas: ([^\n]*)"],
+            js + 'const daCasa = @0; r.push([daCasa.find(a => a[1] === "Ajustes")[0], @1]) }')
+        # O Tenancy da web some da busca; o painel completo do KDE ainda se acha pelo nome dele.
+        self.assertEqual(busca, [["novasce-ajustes", ["novasce-tenancy"]], ["systemsettings", ["novasce-ajustes"]]])
 
     def test_entrada_liga_e_volta_byte_a_byte(self):
         from unittest import mock
@@ -403,9 +429,192 @@ class Cara(unittest.TestCase):
 
     def test_texto_de_tela_sem_travessao_nem_ponto_do_meio(self):
         arquivos = [RAIZ / "system_files/usr/bin/novasce-cara", RAIZ / "cara-nova/instalar.sh"]
+        arquivos += [f for p in self.c.SHARE for f in (SHARE / p).rglob("*") if f.suffix in (".qml", ".js", ".json", ".theme")]
+        arquivos += (RAIZ / "cara-nova/icones").glob("*.py")
         arquivos += [f for p in self.c.SHARE for f in (SHARE / p).rglob("*") if f.suffix in (".qml", ".js", ".json", ".py")]
         for f in arquivos:
             self.assertIsNone(re.search("[\u2014\u00b7]", f.read_text(encoding="utf-8")), f)
+
+
+# O que o Plasma 6.8 pede na barra (plasma-nm, plasma-pa, bluedevil, powerdevil e o aplicativo de avisos).
+NIVEIS_WIFI = ("00", "20", "40", "60", "80", "100")
+BARRA = [f"network-wireless-connected-{n}{x}" for n in NIVEIS_WIFI for x in ("", "-limited", "-locked")]
+BARRA += [f"network-mobile-{n}" for n in ("0", "20", "40", "60", "80", "100")]
+BARRA += ["network-wireless-disconnected", "network-wireless-bluetooth", "network-wired-activated", "network-wired-activated-limited",
+          "network-wired-activated-locked", "network-wired-disconnected", "network-flightmode-on", "network-unavailable", "network-mobile-available"]
+BARRA += [f"{p}-{n}" for p in ("audio-volume", "microphone-sensitivity") for n in ("muted", "low", "medium", "high")]
+BARRA += ["audio-volume-high-warning", "audio-volume-high-danger", "battery-missing"]
+BARRA += [f"battery-{n:03d}{x}" for n in range(0, 101, 10) for x in ("", "-charging", "-profile-performance", "-charging-profile-powersave")]
+BARRA += ["network-bluetooth", "network-bluetooth-activated", "network-bluetooth-inactive", "notification-active", "notification-inactive", "notifications-disabled"]
+
+# Um Breeze de mentira: um nome de cada caso que o nomes.py resolve.
+BREEZE = """places/16/folder places/64/folder places/64/folder-git places/16/folder-downloads actions/16/folder-new actions/22/folder-new
+actions/symbolic/folder-new-symbolic apps/48/preferences-system apps/48/preferences-system-network preferences/32/preferences-system-users
+mimetypes/64/application-pdf mimetypes/64/text-x-python mimetypes/64/text-plain mimetypes/64/application-zip mimetypes/64/application-vnd.ms-excel
+actions/22/text-wrap actions/22/image-rotate-symbolic devices/22/audio-card status/22/battery-ups actions/22/edit-copy
+status/22/network-mobile-40-lte devices/64/drive-harddisk-encrypted mimetypes/64/none""".split()
+
+
+class Icones(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = carrega("desenhar", "cara-nova/icones/desenhar.py")
+        self.n = carrega("nomes", "cara-nova/icones/nomes.py")
+        self.icones = Path(self.tmp.name) / "icons"
+        self.tema = self.icones / "novasce-cara-nova"
+        shutil.copytree(SHARE / TEMA, self.tema, symlinks=True)
+        for nome in BREEZE:
+            f = self.icones / "breeze" / f"{nome}.svg"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("<svg/>")
+        (Path(self.tmp.name) / "types").write_text("application/x-coisa-nova\ntext/x-lingua\napplication/x-planilha\nx-content/audio-cdda\n")
+        (Path(self.tmp.name) / "generic-icons").write_text("application/x-planilha:x-office-spreadsheet\n")
+
+    def liga(self):
+        return self.n.liga(self.tema, self.icones, Path(self.tmp.name))
+
+    def alvo(self, nome):
+        """O desenho que o KDE mostra para o nome: a volta completa, do nome pedido ao arquivo."""
+        achado = self.n.acha(nome, {f.stem for f in self.tema.glob("*/*/*.svg")})
+        return achado and next(self.tema.glob(f"*/*/{achado}.svg")).resolve()
+
+    def test_os_svg_do_git_sao_os_do_desenhar(self):
+        novo = Path(self.tmp.name) / "novo"
+        self.d.grava(novo)
+        lista = lambda p: {str(f.relative_to(p)): os.readlink(f) if f.is_symlink() else f.read_text() for f in p.rglob("*") if f.is_symlink() or f.is_file()}
+        self.assertEqual(lista(novo), lista(SHARE / TEMA), "rode: python3 -I cara-nova/icones/desenhar.py")
+
+    def test_todo_desenho_e_da_familia(self):
+        for pasta, quadro, traco in (("16", "0 0 16 16", "1.01"), ("22", "1 1 22 22", "1.35"), ("scalable", "0 0 24 24", "1.35"), ("48", "0 0 24 24", "1")):
+            arquivos = list((SHARE / TEMA).glob(f"*/{pasta}/*.svg"))
+            self.assertEqual(len(arquivos), len(self.d.D))
+            for f in arquivos:
+                g = ElementTree.parse(f).getroot()
+                self.assertEqual(g.get("viewBox"), quadro, f)
+                self.assertEqual(g[1].get("stroke-width"), traco, f)
+                self.assertEqual((g[1].get("class"), g[1].get("stroke"), g[1].get("stroke-linecap")), ("ColorScheme-Text", "currentColor", "round"), f)
+                # Só as pastas, de 23 pixels para cima, têm o fundo claro; o resto é só o traço.
+                claro = pasta in ("scalable", "48") and (f.stem == "folder" or f.stem.startswith("folder-"))
+                self.assertEqual(re.findall(r"#[0-9A-Fa-f]{3,8}", f.read_text()), ["#060808", "#00666C"] if claro else ["#060808"], f)
+                self.assertEqual(sum(c.get("fill") == "#00666C" and float(c.get("fill-opacity")) < .2 for c in g[1]), int(claro), f)
+                self.assertEqual(f.read_text().count("ColorScheme-"), 2, f"{f}: só a cor do traço segue o esquema")
+
+    def test_niveis_diferentes_tem_desenhos_diferentes(self):
+        vistos = {}
+        for nome, (contexto, _, grande, pequeno) in self.d.D.items():
+            if contexto == "status":
+                for tamanho, desenho in ((24, grande), (16, pequeno)):
+                    self.assertNotIn((tamanho, desenho), vistos, f"{nome} igual a {vistos.get((tamanho, desenho))}")
+                    vistos[tamanho, desenho] = nome
+
+    def test_ligar_os_nomes(self):
+        self.liga()
+        self.assertEqual(self.n.confere(self.tema, self.icones), [])
+        desenho = lambda nome: self.alvo(nome).stem
+        for nome, esperado in {
+            "folder-downloads": "folder-download", "folder-git": "folder", "folder-git-symbolic": "folder", "inode-directory": "folder",
+            "application-pdf": "application-pdf", "text-x-python": "text-x-script", "text-plain": "text-x-generic", "application-zip": "application-x-archive",
+            "application-vnd.ms-excel": "x-office-spreadsheet", "application-x-planilha": "x-office-spreadsheet",
+            "application-x-coisa-nova": "application-octet-stream", "text-x-lingua": "text-x-generic",
+            "network-mobile-40-lte": "network-mobile-40", "drive-harddisk-encrypted": "drive-harddisk", "org.kde.dolphin": "system-file-manager",
+        }.items():
+            self.assertEqual(desenho(nome), esperado, nome)
+            self.assertIn("novasce-cara-nova", self.alvo(nome).parts, nome)
+
+    def test_o_que_e_do_kde_continua_do_kde(self):
+        self.liga()
+        for nome in ("folder-new", "folder-new-symbolic", "preferences-system-network", "preferences-system-users", "text-wrap", "image-rotate-symbolic", "audio-card", "battery-ups"):
+            self.assertIn("breeze", self.alvo(nome).parts, nome)
+        self.assertIsNone(self.alvo("edit-copy"), "o que não cai em nenhum desenho nosso segue para o tema herdado")
+        self.assertIsNone(self.alvo("com.google.Chrome"))
+        self.assertIsNone(self.alvo("novasce-whatsapp"), "marca dos outros não se redesenha")
+        self.assertIsNone(self.alvo("novasce-logo"), "o logo é só o vetor oficial")
+
+    def test_sem_os_atalhos_a_conferencia_reclama(self):
+        self.assertTrue(any("preferences-system-network" in e for e in self.n.confere(self.tema, self.icones)))
+
+    def test_tamanho_que_o_tema_nao_tem_usa_o_mais_proximo(self):
+        for nome in ("apps/96/preferences-system-novo", "apps/128/preferences-system-grande", "apps/8/preferences-system-mini", "apps/scalable/preferences-system-solto"):
+            f = self.icones / "breeze" / f"{nome}.svg"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("<svg/>")
+        self.liga()
+        self.assertEqual(self.n.confere(self.tema, self.icones), [])
+        for nome, tamanho in (("novo", "64"), ("grande", "64"), ("mini", "16"), ("solto", "64")):
+            self.assertIn("breeze", (self.tema / "kde" / tamanho / f"preferences-system-{nome}.svg").resolve(strict=True).parts, nome)
+        # Quem tem um tamanho do tema fica com ele: o vizinho não entra por cima.
+        self.assertFalse((self.tema / "kde/64/preferences-system-network.svg").is_symlink())
+
+    def test_atalho_quebrado_do_breeze_e_pulado_e_dito(self):
+        for nome in ("apps/48/preferences-system-sumiu", "apps/22/preferences-system-network", "mimetypes/64/application-x-sumiu", "apps/96/preferences-system-sumiu"):
+            f = self.icones / "breeze" / f"{nome}.svg"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.symlink_to("nao-existe.svg")
+        dito = io.StringIO()
+        with contextlib.redirect_stdout(dito):
+            self.liga()
+            self.assertEqual(self.n.confere(self.tema, self.icones), [])
+        for nome in ("apps/48/preferences-system-sumiu.svg", "apps/22/preferences-system-network.svg", "mimetypes/64/application-x-sumiu.svg"):
+            self.assertIn(nome, dito.getvalue())
+        self.assertFalse(any(f.is_symlink() and not f.exists() for f in self.tema.rglob("*")))
+        self.assertIn("breeze", self.alvo("preferences-system-network").parts, "o tamanho que presta continua valendo")
+
+    def test_ligar_de_novo_da_no_mesmo(self):
+        lista = lambda: sorted((str(f), os.readlink(f)) for f in self.tema.rglob("*") if f.is_symlink())
+        self.liga()
+        antes = lista()
+        (self.icones / "breeze/apps/48/preferences-system-network.svg").unlink()
+        self.liga()
+        self.assertEqual([x for x in antes if "preferences-system-network" not in x[0]], lista())
+
+    def test_a_barra_acha_cada_nivel(self):
+        self.liga()
+        for nome in BARRA:
+            for pedido in (nome, nome + "-symbolic"):
+                achado = self.alvo(pedido)
+                self.assertIsNotNone(achado, pedido)
+                nivel = re.match(r"(battery-\d+(-charging)?|network-\w+(-connected)?-\d+)", nome)
+                if nivel:
+                    self.assertTrue(achado.stem.startswith(nivel[1]), f"{pedido} mostrou {achado.stem}")
+
+
+class ConfereImagem(unittest.TestCase):
+    def test_um_comando_que_falta_reprova(self):
+        """As linhas de comandos do imagem-m3.sh, com um PATH em que falta um de cada vez."""
+        texto = (RAIZ / "tests/imagem-m3.sh").read_text(encoding="utf-8")
+        funcoes = texto[texto.index("falhou=0"):texto.index("\nfor b in")]
+        linhas = re.findall(r"^(?:comandos|confere) .*(?:\bpactl\b|\bgitleaks rclone\b).*$", texto, re.M)
+        self.assertEqual(len(linhas), 2)
+        for linha in linhas:
+            nomes = re.findall(r"[\w-]+", re.sub(r'^\w+ "[^"]*"|command -v', "", linha))
+            self.assertGreater(len(nomes), 5)
+            with tempfile.TemporaryDirectory() as t:
+                for n in ("bash", *nomes):
+                    os.symlink("/bin/bash", Path(t) / n)
+                # Com a entrada num socket, o bash lê o .bashrc e o PATH de verdade volta.
+                roda = lambda: subprocess.run(["/bin/bash", "--norc", "-c", f'{funcoes}\n{linha}\nexit "$falhou"'], env={"PATH": t}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                self.assertEqual(roda().returncode, 0, linha)
+                for n in nomes:
+                    os.unlink(Path(t) / n)
+                    p = roda()
+                    self.assertEqual((p.returncode, p.stdout[:5]), (1, "FALHA"), f"faltou {n} e passou")
+                    self.assertIn(n, p.stdout)
+                    os.symlink("/bin/bash", Path(t) / n)
+
+
+class Irmas(unittest.TestCase):
+    """Os avisos e o "Ao lado" têm arquivo próprio; rodam também daqui, para o passo da cara nova no CI valer por todos."""
+    def roda(self, *cmd):
+        p = subprocess.run(cmd, capture_output=True, text=True, cwd=RAIZ)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_avisos(self):
+        self.roda(sys.executable, "-I", "tests/avisos.test.py")
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_ao_lado(self):
+        self.roda("node", "--test", "tests/ao-lado.test.js")
 
 
 if __name__ == "__main__":

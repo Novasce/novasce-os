@@ -33,6 +33,14 @@ impl Ia {
             Ia::Gemini => "Gemini",
         }
     }
+    /// O nome no Começar: a pessoa escolhe pelo programa que vai usar nas pastas dela.
+    pub fn nome_na_tela(self) -> &'static str {
+        match self {
+            Ia::Claude => "Claude",
+            Ia::Chatgpt => "Codex",
+            Ia::Gemini => "Gemini",
+        }
+    }
     pub fn cli(self) -> &'static str {
         match self {
             Ia::Claude => "claude",
@@ -91,6 +99,15 @@ impl Ia {
 
 pub fn instalada(ia: Ia, casa: &Path) -> bool {
     casa.join(".local/bin").join(ia.cli()).exists()
+}
+
+/// As que já estão na conta da pessoa: ao reabrir, o Começar não instala de novo.
+pub fn instaladas(casa: &Path) -> Vec<String> {
+    Ia::todas()
+        .into_iter()
+        .filter(|i| instalada(*i, casa))
+        .map(|i| i.id().to_string())
+        .collect()
 }
 
 /// Roda o instalador por pessoa. Devolve as últimas linhas do erro se falhar.
@@ -152,6 +169,14 @@ pub fn mascarar(entrada: &serde_json::Value) -> String {
 
 fn arquivo_do_claude(casa: &Path) -> std::path::PathBuf {
     casa.join(".claude.json")
+}
+
+/// O Claude Code desta pessoa já tem o Tenancy? Só olha se a entrada existe, nunca devolve a chave.
+pub fn claude_ligado(casa: &Path) -> bool {
+    std::fs::read(arquivo_do_claude(casa))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .is_some_and(|v| v["mcpServers"]["tenancy"].is_object())
 }
 
 pub fn ligar_claude(casa: &Path, url_mcp: &str, chave: &str) -> Result<(), String> {
@@ -223,6 +248,18 @@ mod testes {
             "curl -fsSL https://claude.ai/install.sh | bash"
         );
         assert!(!instalada(Ia::Claude, casa));
+    }
+
+    #[test]
+    fn sabe_o_que_ja_foi_instalado_e_ligado() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(instaladas(d.path()).is_empty());
+        assert!(!claude_ligado(d.path()));
+        std::fs::create_dir_all(d.path().join(".local/bin")).unwrap();
+        std::fs::write(d.path().join(".local/bin/codex"), "").unwrap();
+        assert_eq!(instaladas(d.path()), vec!["chatgpt"]);
+        ligar_claude(d.path(), "https://t/mcp", "chave-de-teste").unwrap();
+        assert!(claude_ligado(d.path()));
     }
 
     fn modo(p: &Path) -> u32 {

@@ -21,17 +21,39 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Tela de trancar | `plasma/shells/com.novasce.tranca` |
 | "Buscar" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
 | Linha de aplicativos e "Tudo" | `plasma/plasmoids/com.novasce.linha` |
+| Relógio e a gaveta dos avisos | `plasma/plasmoids/com.novasce.avisos` |
 | Barras brancas | `plasma/desktoptheme/novasce-cara-nova` |
 | Moldura das janelas | `kwin/decorations/kwin4_decoration_qml_novasce` |
+| "Ao lado": duas janelas meio a meio | `kwin/scripts/com.novasce.aolado`; a palavra na moldura é o `AoLado.qml` |
 | Cores | `color-schemes/NovasceCaraNova.colors` |
 | Letras, com a licença ao lado | `fonts/novasce-cara-nova` |
-| Ícones e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
+| Ícones da linha e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
+| Ícones de pastas, arquivos, sinais e aplicativos | `icons/novasce-cara-nova` |
 
 - `cara-nova/pecas.txt` é a lista única para a montagem, o pacote e a conferência; a do `novasce-cara` (`SHARE`) tem de ser igual, e o teste confere.
 - Os shaders são `cara-nova/fita.vert` e `fita.frag`. `cara-nova/compilar.sh` gera os `.qsb` no estágio `apps`, com o Qt da mesma base: eles não entram no git.
 - Letras: Inter Tight e Instrument Serif, as duas em SIL Open Font License 1.1, que permite redistribuir com o texto da licença junto. A letra do manual não tem licença de distribuição e não entra aqui.
-- A bandeja e o relógio são os do KDE: os quatro sinais da casa aparecem como na mesa de hoje.
+- A bandeja é a do KDE: os quatro sinais da casa aparecem como na mesa de hoje. O sino dela fica atrás da seta: é ele que mostra o aviso na tela, então não pode sair da bandeja.
+- Na linha e na busca, "Ajustes" abre os Ajustes da casa (`docs/ajustes.md`); o painel completo do KDE está a um toque dentro deles, e na busca se acha por Configurações do Sistema. Sem os Ajustes da casa na imagem, abre o do KDE.
 - Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte.
+
+## Os ícones da casa
+
+Um tema de ícones na família dos sete da linha: grade de 24, traço de 1,35, pontas redondas, sem fundo. Cada ícone tem dois desenhos, o de 24 (serve de 22 para cima) e um à parte para 16. De 40 pixels para cima o de 24 sai com o traço de 1, para não pesar. As pastas têm um fundo verde bem claro de 23 para cima, para achar uma pasta de relance: é o verde da marca quase transparente, e nenhum outro ícone tem. Não trocar pela cor de destaque do esquema: no item selecionado ela vira a cor do traço e a pasta some num bloco cheio. A cor segue o esquema do KDE, e o que muda de um sinal para outro é a forma, nunca a cor.
+
+| Quero | Onde |
+|---|---|
+| Mudar ou criar um desenho | `cara-nova/icones/desenhar.py`, e rodar `python3 -I cara-nova/icones/desenhar.py`: ele grava os SVG, que vão no git |
+| Dar outro nome a um desenho, ou um tipo de arquivo novo | `APELIDOS` e `REGRAS` em `cara-nova/icones/nomes.py` |
+| Ver todos juntos, a 16, 22, 32 e 64 | `python3 cara-nova/icones/folha.py folha.png` (precisa do PySide6) |
+| Conferir numa máquina | `python3 -I cara-nova/icones/nomes.py --conferir /usr/share/icons/novasce-cara-nova` |
+
+- **Os outros nomes não estão no git.** São uns 1.200 atalhos que o `nomes.py` cria na montagem e no `instalar.sh`, com o Breeze e os tipos de arquivo daquela máquina.
+- **O KDE corta o nome antes de olhar o tema herdado.** Sem o atalho em `kde/`, `preferences-system-network` mostraria o nosso `preferences-system`. O `nomes.py` acha esses casos e devolve cada um ao Breeze; a montagem para se sobrar algum. Nome que o Breeze só tem em 96 ou 128 usa o tamanho mais próximo, e atalho quebrado no Breeze é pulado e dito no registro da montagem.
+- **Marca dos outros não se redesenha.** WhatsApp, Claude, Chrome e os aplicativos do KDE com marca própria (Kate, Discover) mantêm o ícone deles. Arquivos e Ajustes têm o da casa, como já era na linha.
+- **O logo continua o vetor oficial:** `novasce-logo` e `novasce-atualizacao` não estão no tema.
+- **Brain e Espaços** têm desenho (`folder-novasce-brain` e `folder-novasce-espacos`), mas nada os põe nas pastas da pessoa ainda.
+- Programa GTK já aberto pega os ícones na entrada seguinte. A tela de entrar não muda.
 
 ## A busca
 
@@ -53,6 +75,41 @@ Uma tela só. O que é da máquina aparece primeiro e funciona sem rede; as tare
 ## A linha e "Tudo"
 
 O lugar de cada aplicativo sai da lista do `main.qml`, nunca do que está aberto: abrir e fechar não move ninguém. O último lugar é "Tudo", com o número de janelas abertas de aplicativos que não moram na linha; o toque abre a lista, para trazer à frente ou fechar. Pelo teclado: setas para cima e para baixo escolhem, Enter traz à frente, e seta para a direita e Enter (ou Delete) fecha.
+
+## Os avisos
+
+O relógio mostra quantos avisos esperam a pessoa, e o toque abre a gaveta. Não há servidor de avisos nosso: a lista é a do Plasma, pelo módulo `org.kde.notificationmanager`, no mesmo processo, sem ler arquivo nem usar rede.
+
+| Pedaço | Onde (`com.novasce.avisos/contents/`) |
+|---|---|
+| A regra: quem espera, o texto limpo, as 8h | `code/regra.js`, testado em `tests/avisos.test.py` |
+| O que funciona, sem tela | `ui/Avisos.qml` |
+| Cor, letra e medida | `ui/Pele.qml`, e só ele |
+| O desenho | `ui/Relogio.qml`, `ui/Gaveta.qml`, `ui/Aviso.qml` |
+
+- **"Espera você":** tem ação (ou tinha quando chegou), é urgente, ou é da casa e ficou sem prazo. Fica até a pessoa responder ou tocar em "Tirar". O resto é "Só para saber", e sai quando a gaveta fecha depois de a pessoa ver; no histórico do KDE ele continua.
+- **Programa da casa que pede resposta** manda `appname("Novasce OS")` com `Timeout::Never`, como a `novasce-barra` já faz.
+- **Reiniciar ou sair da conta apaga a lista:** o Plasma guarda os avisos só na memória. O silêncio fica, porque é configuração.
+- **Silêncio até amanhã** é o não perturbe do Plasma, até as 8h. Entre meia-noite e 5h, são as 8h do mesmo dia. Aviso crítico passa, a menos que a pessoa tenha desligado isso nas Configurações do KDE. O KDE cala o som dos avisos junto, e só o religa se vir o silêncio acabar: quando ele vence com a máquina desligada, quem religa é a gaveta, ao abrir, ou o `novasce-cara desligar`. O som que a pessoa calou por conta própria continua calado.
+- Fora da lista: o que as Configurações do KDE tiram do histórico (de fábrica, a área de transferência e o VLC) e o andamento de cópias, que segue na bandeja.
+- Teclado, na gaveta: setas escolhem, Enter faz, Delete tira, Esc fecha.
+
+## Duas janelas lado a lado
+
+"Ao lado" divide a tela entre a janela tocada e a última usada antes dela; outro toque, em qualquer uma das duas, devolve cada uma ao lugar de antes, inclusive tela cheia. Também está no menu da janela (Alt + F3, em "Extensões"), que serve às que desenham a própria moldura, e em Atalhos, sem tecla de fábrica.
+
+| Caso | O que acontece |
+|---|---|
+| Uma janela só na tela | Nada se move, e a tela diz "Abra outra janela nesta tela para pôr as duas lado a lado" |
+| Uma não encolhe até a metade | O corte anda até caber |
+| As duas não cabem, ou uma tem tamanho fixo | Nada se move, e a tela diz que não cabem |
+| Programa que não avisa o menor tamanho | As duas voltam ao lugar, com o mesmo recado |
+| Dois monitores | Cada um com o seu par; nenhuma janela muda de monitor |
+| O monitor sai com a tela dividida | A janela volta ao tamanho de antes, no monitor que ficou |
+| Fechar uma das duas | A outra volta ao lugar de antes, se ainda estiver na metade dela; se a pessoa já a pôs em tela cheia ou arrumou à mão, fica como está |
+| Uma terceira janela pede "Ao lado" | A divisão de antes acaba, e a que sobrou volta |
+
+`node --test tests/ao-lado.test.js` roda o programa do KWin com um KWin de mentira.
 
 ## A abertura: da máquina ligando até a mesa
 
@@ -82,6 +139,8 @@ A tela de ligar não muda para ninguém sem a palavra de quem administra o repos
 
 - `ligar` para o painel, copia os arquivos que vai mexer para `~/.local/state/novasce/cara/antes`, troca só as chaves listadas em `CHAVES` e `GRUPOS`, roda o `mesa.js` e confere que as três peças abriram. Se uma não abriu, volta na hora.
 - `desligar` devolve essas chaves e os dois arquivos do painel. O que a pessoa mudou no resto enquanto a cara nova estava ligada continua valendo.
+- `desligar` também separa as janelas divididas e desfaz o não perturbe, mas só o que a gaveta ligou: o que a pessoa pôs pelo KDE fica.
+- Quem já tinha a cara nova ligada recebe a mesa da imagem nova na entrada seguinte: a vigia compara o `mesa.js` e as chaves com os de quando ligou, e refaz. A mesa de antes, guardada, não muda.
 - Cada peça grava a hora em que abriu (`vivo`). A cada entrada, `novasce-cara vigiar` confere; se em um minuto falta alguma, a mesa de antes volta e a pessoa recebe um aviso. Duas quedas do painel em 10 minutos fazem o mesmo.
 - Peça nova que a mesa não dispensa entra em `VIVAS` e grava o `vivo` no `Component.onCompleted`.
 
@@ -164,7 +223,9 @@ A frequência acorda quando a tela abre, e sem placa isso pesa no começo; depoi
 
 - A tela de entrar recusa o terceiro início em 30 segundos (`StartLimitBurst=2`): ensaio que reinicia o `plasmalogin` duas vezes seguidas vê uma tela preta que não é defeito.
 - Na tranca, o foco vai no `Loader`, não na tela que ele abriu: no item, o campo do KDE fica sem teclado.
-
+- O KWin leva um instante para mudar o tamanho de uma janela: ler `frameGeometry` logo depois de mandar devolve o tamanho velho.
+- O filtro de histórico do Plasma traz de fábrica o `@other`, que é todo programa sem nome conhecido, inclusive os da casa. A gaveta o tira da lista.
+- O Plasma tira os botões do aviso quando o programa que o mandou fecha: a ação se anota na chegada.
 - O JavaScript do QML não tem tudo o que o do navegador tem: `flatMap` não existe no Qt 6 desta base, e o erro só aparece no registro do `plasmashell`, com a busca vazia.
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).
 - O fundo só guarda configuração com `configuration.writeConfig()`; os aplicativos do painel guardam sozinhos.

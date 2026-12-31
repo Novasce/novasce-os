@@ -1,12 +1,14 @@
 use crate::Estado;
 use base64::Engine;
 use novasce_casa::chaveiro::{Chaveiro, CONTA_TENANCY};
-use novasce_casa::sistema::{self, conta_atual, papel, Papel};
+use novasce_casa::sistema::{self, conta_atual};
 use novasce_casa::{abrir, descobertas, flatpak, movimento as mov, versoes};
-use novasce_chamados::dados_maquina::{montar, Fatos};
+use novasce_chamados::dados_maquina::montar;
 use novasce_chamados::esqueci;
 use novasce_chamados::fila::Fila;
-use novasce_chamados::pedido::{envio_para, enviar_ou_guardar, esvaziar_fila, Pedido, Resultado};
+use novasce_chamados::meus::Meus;
+use novasce_chamados::pedido::{rota_para, Correio, ErroEnvio, Pedido, Resultado, Via};
+use novasce_chamados::registro::Registro;
 use novasce_voz::gravacao::Gravador;
 use novasce_voz::vocabulario::{aplicar, carregar};
 use novasce_voz::whisper::{threads_padrao, transcrever, Whisper};
@@ -21,11 +23,28 @@ pub fn reduzir_png(png: &[u8], largura_max: u32) -> Result<Vec<u8>, String> {
     Ok(saida.into_inner())
 }
 
+/// O retrato que está na tela da pessoa. O `id` amarra o que ela viu ao que vai: retrato trocado
+/// depois disso (a Ajuda chamada de novo) não sai no lugar do que ela conferiu.
+pub struct Retrato {
+    pub id: u64,
+    pub png: Vec<u8>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetratoVisao {
+    id: u64,
+    imagem: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreparoPedido {
-    linha_maquina: String,
-    miniatura: Option<String>,
+    maquina: Option<String>,
+    versao: Option<String>,
+    /// Só quando o pedido sai pela máquina: o serviço dela anota de que conta ele veio.
+    conta: Option<String>,
+    retrato: Option<RetratoVisao>,
 }
 
 #[derive(Serialize)]
@@ -34,21 +53,46 @@ pub struct ResultadoVisao {
     tipo: &'static str,
     numero: Option<String>,
     mensagem: Option<String>,
+    /// O pedido guardado, para o "Tentar agora".
+    id: Option<String>,
 }
 
-fn fatos(s: &Estado, app: &str) -> Fatos {
-    let status = sistema::status_ostree().unwrap_or_default();
-    let imagem = status.atual.as_ref().and_then(|a| a.versao.clone());
-    let maquina = s.sinal.maquina().ok();
-    Fatos {
-        versao_visivel: imagem.clone().unwrap_or_else(|| "sem versão".into()),
-        imagem,
-        nome_maquina: maquina.as_ref().map(|m| m.name.clone()),
-        papel: match papel() { Papel::Sede => "sede", Papel::Notebook => "notebook", Papel::Desconhecido => "desconhecido" }.into(),
-        dias_desde_atualizacao: status.atual.as_ref().map(|a| sistema::dias_desde(a.timestamp, sistema::agora_unix())),
-        cifrado: sistema::disco_cifrado_agora(),
-        app: app.into(),
+impl From<Resultado> for ResultadoVisao {
+    fn from(r: Resultado) -> Self {
+        let (tipo, numero, mensagem, id) = match r {
+            Resultado::Enviado(e) => ("enviado", e.numero, None, None),
+            Resultado::Guardado { id_local } => ("guardado", None, None, Some(id_local)),
+            Resultado::Recusado { mensagem } => ("recusado", None, Some(mensagem), None),
+        };
+        ResultadoVisao { tipo, numero, mensagem, id }
     }
+}
+
+/// O que vai junto. Lido uma vez, para a tela: o que sai é o que a pessoa leu, e o pedido é guardado
+/// na hora, sem esperar o serviço da máquina.
+#[derive(Clone)]
+pub struct VaiJunto {
+    maquina: Option<String>,
+    versao: Option<String>,
+}
+
+fn ler_vai_junto(s: &Estado) -> VaiJunto {
+    let v = VaiJunto {
+        maquina: s.sinal.maquina().ok().map(|m| m.name),
+        versao: sistema::status_ostree().ok().and_then(|st| st.atual.and_then(|a| a.versao)),
+    };
+    *s.vai_junto.lock().unwrap() = Some(v.clone());
+    v
+}
+
+fn com_correio<T>(s: &Estado, f: impl FnOnce(&Correio) -> T) -> T {
+    let rota = rota_para(&conta_atual(), &s.casa.sede.conta, s.chaveiro.ler(CONTA_TENANCY), &s.config.tenancy_api);
+    f(&Correio {
+        rota: &rota,
+        fila: &Fila::da_pessoa(&s.caminhos),
+        registro: &Registro::da_pessoa(&s.caminhos),
+        agora: &|| sistema::agora_unix().max(0) as u64,
+    })
 }
 
 #[tauri::command]
@@ -58,45 +102,67 @@ pub fn tela_inicial(s: State<Estado>) -> crate::argumentos::TelaInicial {
 
 #[tauri::command(async)]
 pub fn preparar_pedido(s: State<Estado>) -> PreparoPedido {
-    let app = s.inicial.lock().unwrap().tela.clone();
-    let miniatura = s.print.lock().unwrap().as_deref().and_then(|p| reduzir_png(p, 360).ok()).map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)));
-    PreparoPedido { linha_maquina: montar(&fatos(&s, &app)).linha, miniatura }
+    let retrato = s.print.lock().unwrap().as_ref().and_then(|r| {
+        let b = reduzir_png(&r.png, 960).ok()?;
+        Some(RetratoVisao { id: r.id, imagem: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)) })
+    });
+    let VaiJunto { maquina, versao } = ler_vai_junto(&s);
+    let pela_maquina = com_correio(&s, |c| c.rota.principal().via() == Via::Maquina);
+    PreparoPedido { maquina, versao, conta: pela_maquina.then(conta_atual), retrato }
 }
 
-fn envio(s: &Estado) -> Box<dyn novasce_chamados::pedido::Envio> {
-    envio_para(&conta_atual(), &s.casa.sede.conta, s.chaveiro.ler(CONTA_TENANCY), &s.config.tenancy_api)
+/// `retrato` é o `id` do que a pessoa está vendo; `None` quando ela tirou. Se não for mais o mesmo, não vai.
+pub fn retrato_visto(atual: Option<&Retrato>, visto: Option<u64>) -> Option<Vec<u8>> {
+    atual.filter(|r| visto == Some(r.id)).map(|r| r.png.clone())
 }
 
 #[tauri::command(async)]
-pub fn enviar_pedido(s: State<Estado>, texto: String, com_print: bool) -> ResultadoVisao {
-    let app = s.inicial.lock().unwrap().tela.clone();
-    let mut info = montar(&fatos(&s, &app)).json;
-    info["conta"] = serde_json::Value::String(conta_atual());
-    let print = if com_print { s.print.lock().unwrap().clone() } else { None };
-    let pedido = Pedido { texto: texto.trim().into(), print, dados_maquina: info };
-    let r = enviar_ou_guardar(envio(&s).as_ref(), &Fila::da_pessoa(&s.caminhos), &pedido);
+pub fn enviar_pedido(s: State<Estado>, texto: String, retrato: Option<u64>) -> ResultadoVisao {
+    let lido = s.vai_junto.lock().unwrap().clone();
+    let VaiJunto { maquina, versao } = lido.unwrap_or_else(|| ler_vai_junto(&s));
+    let print = retrato_visto(s.print.lock().unwrap().as_ref(), retrato);
+    let pedido = Pedido { texto: texto.trim().into(), print, dados_maquina: montar(maquina.as_deref(), versao.as_deref()) };
+    let r = com_correio(&s, |c| c.enviar_ou_guardar(&pedido));
     let _ = descobertas::marcar(&s.caminhos, descobertas::Descoberta::PediuAjuda);
-    match r {
-        Resultado::Enviado { numero, .. } => {
-            avisar(&format!("Chamado aberto{}", numero.as_ref().map(|n| format!(" · {n}")).unwrap_or_default()), "A resposta chega aqui e no Tenancy. Você não precisa fazer mais nada.");
-            ResultadoVisao { tipo: "enviado", numero, mensagem: None }
-        }
-        Resultado::Guardado { .. } => ResultadoVisao { tipo: "guardado", numero: None, mensagem: None },
-        Resultado::Recusado { mensagem } => ResultadoVisao { tipo: "recusado", numero: None, mensagem: Some(format!("O chamado não foi aberto. {mensagem}")) },
+    if !matches!(r, Resultado::Recusado { .. }) {
+        // Já foi, ou está na fila: o próximo pedido não leva o retrato deste.
+        *s.print.lock().unwrap() = None;
     }
-}
-
-fn avisar(titulo: &str, corpo: &str) {
-    #[cfg(target_os = "linux")]
-    {
-        let _ = notify_rust::Notification::new().appname("Novasce OS").icon("novasce-ajuda").summary(titulo).body(corpo).show();
-    }
-    let _ = (titulo, corpo);
+    r.into()
 }
 
 #[tauri::command(async)]
-pub fn tentar_agora(s: State<Estado>) -> usize {
-    esvaziar_fila(envio(&s).as_ref(), &Fila::da_pessoa(&s.caminhos)).len()
+pub fn tentar_agora(s: State<Estado>, id: String) -> ResultadoVisao {
+    com_correio(&s, |c| c.tentar(&id)).into()
+}
+
+#[tauri::command(async)]
+pub fn meus_pedidos(s: State<Estado>, buscar: bool) -> Meus {
+    com_correio(&s, |c| c.meus(buscar))
+}
+
+#[tauri::command(async)]
+pub fn responder_pedido(s: State<Estado>, id: String, resolveu: bool, ate: Option<String>) -> Result<(), String> {
+    com_correio(&s, |c| c.responder(&id, resolveu, ate)).map_err(|e| match e {
+        ErroEnvio::Recusado { mensagem, .. } => format!("A Novasce não recebeu. {mensagem}"),
+        _ => "Sem internet. Toque de novo quando ela voltar.".into(),
+    })
+}
+
+/// O pedido que ficou sem resposta é este chamado.
+#[tauri::command(async)]
+pub fn pedido_e_este(s: State<Estado>, id: String, ticket_id: String) -> Result<(), String> {
+    com_correio(&s, |c| c.e_este(&id, &ticket_id))
+}
+
+#[tauri::command(async)]
+pub fn mandar_de_novo(s: State<Estado>, id: String) -> ResultadoVisao {
+    com_correio(&s, |c| c.mandar_de_novo(&id)).into()
+}
+
+#[tauri::command(async)]
+pub fn apagar_pedido(s: State<Estado>, id: String) -> Result<(), String> {
+    com_correio(&s, |c| c.apagar(&id)).then_some(()).ok_or_else(|| "Tente de novo daqui a pouco.".into())
 }
 
 #[tauri::command(async)]
@@ -161,14 +227,6 @@ pub fn novidades(s: State<Estado>) -> Vec<NovidadeVisao> {
     versoes::recentes(&notas, &atual, 3).into_iter().map(|v| NovidadeVisao { versao: v.versao.clone(), linha: v.linha.clone() }).collect()
 }
 
-#[tauri::command]
-pub fn abrir_pedir(app: tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("pedir") {
-        let _ = w.show();
-        let _ = w.set_focus();
-    }
-}
-
 #[tauri::command(async)]
 pub fn abrir_comecar() -> Result<(), String> {
     abrir::rodar_solto(&["novasce-comecar"])
@@ -198,4 +256,18 @@ pub fn fechar_janela(app: tauri::AppHandle, rotulo: String) {
 #[tauri::command]
 pub fn movimento(s: State<Estado>) -> f32 {
     mov::fator_atual(&s.caminhos)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn so_vai_o_retrato_que_a_pessoa_viu() {
+        let r = Retrato { id: 7, png: b"PNG".to_vec() };
+        assert_eq!(retrato_visto(Some(&r), Some(7)).as_deref(), Some(&b"PNG"[..]));
+        assert_eq!(retrato_visto(Some(&r), None), None);
+        assert_eq!(retrato_visto(Some(&r), Some(6)), None);
+        assert_eq!(retrato_visto(None, Some(7)), None);
+    }
 }

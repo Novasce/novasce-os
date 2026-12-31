@@ -1,5 +1,5 @@
 //! Espaços (nós do brain dos brains) e o kit da frente.
-use crate::brain::Git;
+use crate::brain::{clonar_inteiro, Git};
 use novasce_casa::nucleo::Espaco;
 use serde::Serialize;
 use std::io::Read;
@@ -27,8 +27,8 @@ fn descricao(e: &Espaco) -> String {
         return "não é do seu setor no Tenancy".into();
     }
     match e.slug.as_str() {
-        "studio" => "o institucional da Novasce · todo o time participa".into(),
-        "food" => "a linha Food da Novasce · quem é do setor participa".into(),
+        "studio" => "o institucional da Novasce, todo o time participa".into(),
+        "food" => "a linha Food da Novasce, quem é do setor participa".into(),
         _ => "o espaço da sua área".into(),
     }
 }
@@ -78,7 +78,7 @@ pub fn trazer(
             let r = if destino.exists() {
                 Ok(())
             } else {
-                git.clonar(&url_do_repo(&e.repo), &destino)
+                clonar_inteiro(git, &url_do_repo(&e.repo), &destino)
             };
             (e.slug.clone(), r)
         })
@@ -145,7 +145,7 @@ mod testes {
         assert_eq!(v[0].estado, EstadoEspaco::Trazer);
         assert_eq!(
             v[0].descricao,
-            "o institucional da Novasce · todo o time participa"
+            "o institucional da Novasce, todo o time participa"
         );
         assert_eq!(v[1].estado, EstadoEspaco::Fora);
         assert_eq!(v[1].descricao, "não é do seu setor no Tenancy");

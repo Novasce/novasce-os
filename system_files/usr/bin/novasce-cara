@@ -36,23 +36,28 @@ CHAVES = {  # arquivo > grupo > chave > valor. None: o valor sai na hora, em ves
     "kdeglobals": {"[General]": {
         "ColorScheme": "NovasceCaraNova", "ColorSchemeHash": None, "AccentColor": "0,102,108", "accentColorFromWallpaper": "false",
         "font": LETRA.format(11), "menuFont": LETRA.format(11), "toolBarFont": LETRA.format(10), "smallestReadableFont": LETRA.format(9)},
-        "[KDE]": {"contrast": "2", "frameContrast": "0.14"}},
+        "[KDE]": {"contrast": "2", "frameContrast": "0.14"},
+        "[Icons]": {"Theme": "novasce-cara-nova"}},
     "plasmarc": {"[Theme]": {"name": "novasce-cara-nova"}},
-    "kwinrc": {"[org.kde.kdecoration2]": {"library": "org.kde.kwin.aurorae", "theme": "kwin4_decoration_qml_novasce"}},
+    "kwinrc": {"[org.kde.kdecoration2]": {"library": "org.kde.kwin.aurorae", "theme": "kwin4_decoration_qml_novasce"},
+        "[Plugins]": {"com.novasce.aoladoEnabled": "true"}},  # o "Ao lado" das janelas
     "ksplashrc": {"[KSplash]": {"Engine": "KSplashQML", "Theme": "com.novasce.caranova"}},  # a tela de carregar a mesa
     "kscreenlockerrc": {"[Greeter][LnF][General]": {"novasce": "true"}},  # a tranca: sem a chave, a tela é a do KDE
 }
+NAO_PERTURBE = ("plasmanotifyrc", "[DoNotDisturb]", "Until")  # só volta ao de antes se quem o pôs foi a gaveta dos avisos
+ATALHOS = ("novasce-ao-lado", "novasce-separar")  # o que o "Ao lado" registra no KWin
 GRUPOS = re.compile(r"\[(Colors:|ColorEffects:|WM\])")  # no kdeglobals, vêm inteiros do esquema de cores
 INTEIROS = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"]
 
 SHARE = [  # tudo o que a cópia de uma conta instala em ~/.local/share
+    "plasma/plasmoids/com.novasce.avisos", "kwin/scripts/com.novasce.aolado",
     "plasma/wallpapers/com.novasce.frequencia", "plasma/plasmoids/com.novasce.topo", "plasma/plasmoids/com.novasce.linha",
     "plasma/desktoptheme/novasce-cara-nova", "kwin/decorations/kwin4_decoration_qml_novasce",
     "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova", "plasma/look-and-feel/com.novasce.caranova",
-    "plasma/shells/com.novasce.tranca", "plasma/wallpapers/com.novasce.entrada"]
+    "plasma/shells/com.novasce.tranca", "plasma/wallpapers/com.novasce.entrada", "icons/novasce-cara-nova"]
 FUNDO = "plasma/wallpapers/com.novasce.frequencia/contents/ui/"
 PRECISA = [FUNDO + "main.qml", FUNDO + "fita.vert.qsb", FUNDO + "fita.frag.qsb", "novasce/cara-nova/mesa.js", *SHARE]
-VIVAS = ("com.novasce.topo", "com.novasce.linha", "com.novasce.frequencia")
+VIVAS = ("com.novasce.topo", "com.novasce.linha", "com.novasce.avisos", "com.novasce.frequencia")
 PAINEL = "plasma-plasmashell.service"
 
 VIGIA = CONFIG / "autostart/novasce-cara-vigia.desktop"
@@ -112,6 +117,18 @@ def poe(s, grupo, chave, linha):
     s[:] = [x for x in s if not (x[0] == grupo and not any(y.strip() for y in x[1]))]
 
 
+def silencio_da_gaveta():
+    """Verdade se o não perturbe de agora é o que a gaveta dos avisos ligou, e não um que a pessoa pôs pelo KDE."""
+    nome, grupo, chave = NAO_PERTURBE
+    linha = pega(secoes(le(CONFIG / nome)), grupo, chave)
+    nosso = re.search(r"^silencio=(\d+)$", le(CONFIG / INTEIROS[0]) or "", re.M)
+    try:
+        ano, mes, dia, h, m = [int(float(x)) for x in linha.split("=", 1)[1].split(",")[:5]]
+        return time.mktime((ano, mes, dia, h, m, 0, 0, 0, -1)) == int(nosso.group(1)) // 1000
+    except (AttributeError, IndexError, ValueError, OverflowError):
+        return False
+
+
 def igual(a, b):
     def limpo(s):
         d = {}
@@ -152,7 +169,7 @@ def guarda():
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, mode=0o700)
     havia = []
-    for nome in [*CHAVES, *INTEIROS]:
+    for nome in [*CHAVES, *INTEIROS, *([NAO_PERTURBE[0]] if INTEIROS else [])]:  # a tela de entrar não tem avisos
         if (CONFIG / nome).exists():
             shutil.copy2(CONFIG / nome, tmp / nome)
             havia.append(nome)
@@ -191,6 +208,12 @@ def devolve():
                 poe(s, grupo, chave, pega(sv, grupo, chave))
         if nome == "kdeglobals":
             s = [x for x in s if not GRUPOS.match(x[0])] + [x for x in sv if GRUPOS.match(x[0])]
+        grava(CONFIG / nome, velho if igual(s, sv) else texto_de(s))
+    if INTEIROS and silencio_da_gaveta():  # sem a mesa aberta; com ela, o acalma() já fez
+        nome, grupo, chave = NAO_PERTURBE
+        velho = le(antes / nome) if nome in havia else None
+        sv, s = secoes(velho), secoes(le(CONFIG / nome))
+        poe(s, grupo, chave, pega(sv, grupo, chave))
         grava(CONFIG / nome, velho if igual(s, sv) else texto_de(s))
     for nome in INTEIROS:
         grava(CONFIG / nome, le(antes / nome) if nome in havia else None)
@@ -234,6 +257,8 @@ def avisa_programas():
     bus("call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure")
     for o_que in ("0", "1"):  # cores e letras: os programas abertos releem
         bus("emit", "/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange", "ii", o_que, "0")
+    for grupo in "012345":  # ícones: um aviso por grupo do KDE, como faz a tela de Ícones das Configurações
+        bus("emit", "/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", grupo)
 
 
 CONFERE = """const r = [];
@@ -267,6 +292,21 @@ def monta():
     return False
 
 
+def versao():
+    """Muda quando a mesa ou as chaves mudam: é como a vigia sabe que a mesa da pessoa é de uma imagem anterior."""
+    return hashlib.sha1((PECAS / "novasce/cara-nova/mesa.js").read_bytes() + json.dumps(CHAVES, sort_keys=True).encode()).hexdigest()
+
+
+def renova():
+    """A cara nova já estava ligada e a imagem trouxe peça nova: refaz a mesa. A de antes, guardada, não muda."""
+    if le(ESTADO / "antes/versao") == versao():
+        return
+    veste()
+    avisa_programas()
+    if monta():
+        grava(ESTADO / "antes/versao", versao())
+
+
 def solta_atalho():
     """O Super + Espaço é da nossa busca: sai junto com ela."""
     texto = le(CONFIG / INTEIROS[0]) or ""
@@ -276,6 +316,41 @@ def solta_atalho():
         if bus("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", "plasmashell", f"activate widget {i}")[0]:
             poe(s, "[plasmashell]", f"activate widget {i}", None)  # sem sessão gráfica: direto no arquivo
             grava(CONFIG / "kglobalshortcutsrc", texto_de(s))
+
+
+def acalma():
+    """Com a mesa ainda aberta: o não perturbe da gaveta sai pela porta do KDE, que religa o som dos avisos ao saber."""
+    if not silencio_da_gaveta():
+        return
+    nome, grupo, chave = NAO_PERTURBE
+    porta = "kwriteconfig6", "--notify", "--file", nome, "--group", grupo.strip("[]"), "--key", chave
+    agora = secoes(le(CONFIG / nome))
+    ate = [int(float(x)) for x in pega(agora, grupo, chave).split("=", 1)[1].split(",")[:5]]
+    if (pega(agora, grupo, "NotificationSoundsMuted") or "").endswith("=true") and time.mktime((*ate, 0, 0, 0, -1)) <= time.time():
+        # Venceu com a mesa fechada, e o som que o KDE calou ficou mudo: ele só religa quando vê o silêncio acabar.
+        l = time.localtime(time.time() + 60)
+        roda(*porta, f"{l.tm_year},{l.tm_mon},{l.tm_mday},{l.tm_hour},{l.tm_min},{l.tm_sec}")
+        time.sleep(1)
+    velha = pega(secoes(le(ESTADO / "antes" / nome)), grupo, chave)
+    roda(*porta, *([velha.split("=", 1)[1]] if velha else ["--delete", ""]))
+    time.sleep(1)
+
+
+def separa_janelas():
+    """As janelas que o "Ao lado" dividiu voltam ao lugar de antes, enquanto o programa do KWin ainda está ligado."""
+    if bus("call", "org.kde.kglobalaccel", "/component/kwin", "org.kde.kglobalaccel.Component", "invokeShortcut", "s", ATALHOS[1])[0] == 0:
+        time.sleep(0.5)
+
+
+def solta_atalhos_do_kwin():
+    """Depois que o KWin soltou o "Ao lado": os nomes dele saem da lista de atalhos da pessoa."""
+    for nome in ATALHOS:
+        bus("call", "org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel", "unregister", "ss", "kwin", nome)
+    s = secoes(le(CONFIG / "kglobalshortcutsrc"))
+    if any(pega(s, "[kwin]", nome) for nome in ATALHOS):
+        for nome in ATALHOS:
+            poe(s, "[kwin]", nome, None)
+        grava(CONFIG / "kglobalshortcutsrc", texto_de(s))
 
 
 def liga_guardas():
@@ -334,6 +409,7 @@ def ligar():
         avisa_programas()
         abriu = monta() and espera(lambda: not faltando(), 25)
         falta = [] if abriu else faltando() or ["a mesa"]
+        grava(ESTADO / "antes/versao", versao())
     except BaseException as e:  # inclusive Ctrl+C: nunca parar no meio
         diga(f"Parou no meio ({type(e).__name__}: {e}).")
         falta = ["a mesa"]
@@ -357,6 +433,8 @@ def desligar(avisa=False):
     nao_para_no_meio()
     com_mesa = roda("systemctl", "--user", "is-active", "graphical-session.target")[1] == "active"
     if com_mesa:
+        separa_janelas()
+        acalma()
         roda("systemctl", "--user", "stop", PAINEL, tempo=60)
     solta_atalho()
     devolve()
@@ -367,6 +445,8 @@ def desligar(avisa=False):
         roda("systemctl", "--user", "reset-failed", PAINEL)
         roda("systemctl", "--user", "start", PAINEL, tempo=60)
         avisa_programas()
+        time.sleep(1)
+    solta_atalhos_do_kwin()
     if avisa:
         texto = "Uma peça da cara nova falhou. Suas pastas e programas estão como estavam."
         bus("call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
@@ -406,6 +486,7 @@ def vigiar():
     """A cada entrada: se em um minuto uma peça nossa não abriu, a mesa de antes volta sozinha."""
     if not ligada():
         return 0
+    renova()
     if espera(lambda: painel("ActiveState") == "failed" or not faltando(), 60) and painel("ActiveState") != "failed":
         # Monitor que chegou depois nasce com o fundo do KDE: ganha o da casa na próxima entrada.
         mesa('for (const d of desktops()) if (d.wallpaperPlugin !== "com.novasce.frequencia") d.wallpaperPlugin = "com.novasce.frequencia";')
@@ -425,7 +506,7 @@ def remover():
             shutil.rmtree(alvo)
         else:
             alvo.unlink(missing_ok=True)
-    for pasta in ("kwin/decorations", "kwin", "novasce", "plasma/look-and-feel", "plasma/shells"):  # só as que ficaram vazias
+    for pasta in ("kwin/decorations", "kwin/scripts", "kwin", "novasce", "plasma/look-and-feel", "plasma/shells", "icons"):  # só as que ficaram vazias
         try:
             (DADOS / pasta).rmdir()
         except OSError:
@@ -559,7 +640,8 @@ def na_entrada(funcao):
     global CONFIG, ESTADO, CHAVES, INTEIROS
     antes = CONFIG, ESTADO, CHAVES, INTEIROS
     try:
-        CONFIG, ESTADO, CHAVES, INTEIROS = ENTRADA_CONFIG, ENTRADA_ESTADO, {"kdeglobals": antes[2]["kdeglobals"]}, []
+        cores = {g: v for g, v in antes[2]["kdeglobals"].items() if g != "[Icons]"}  # os ícones ficam só na mesa
+        CONFIG, ESTADO, CHAVES, INTEIROS = ENTRADA_CONFIG, ENTRADA_ESTADO, {"kdeglobals": cores}, []
         r = funcao()
         CONFIG, ESTADO, CHAVES = ENTRADA_ETC, ENTRADA_ESTADO / "fundo", ENTRADA_FUNDO
         if funcao is guarda or funcao is veste or (funcao is devolve and (ESTADO / "antes").exists()):

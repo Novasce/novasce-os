@@ -1,0 +1,20 @@
+[package]
+name = "novasce-ajustes"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+novasce-casa = { path = "../novasce-casa" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "4"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# O teste põe um NetworkManager de mentira do outro lado de um socket, sem barramento.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "4", features = ["p2p"] }
