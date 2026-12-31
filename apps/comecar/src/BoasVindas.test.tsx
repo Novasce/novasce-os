@@ -1,13 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { BoasVindasTela, prazoCurto } from "./BoasVindas";
+import { BoasVindasTela, oQueFaltaDizer, prazoCurto } from "./BoasVindas";
 import * as ponte from "./ponte";
 import { estadoDeTeste } from "./teste-dados";
 
 vi.mock("./ponte");
 
-const boas = { firstName: "Ana", area: { nome: "Comercial", dono: "Eduardo", url: "https://t/area" }, primeiraTarefa: { titulo: "conhecer o SOPEC por dentro", prazo: "2026-10-23T21:00:00Z", url: "https://t/tarefa" } };
+const boas = { firstName: "Ana", area: { nome: "Comercial", dono: "Bia Exemplo", url: "https://t/area" }, primeiraTarefa: { titulo: "conhecer o produto por dentro", prazo: "2026-10-23T21:00:00Z", url: "https://t/tarefa" } };
 
 describe("boas-vindas", () => {
   it("prazo vira dia da semana", () => {
@@ -15,21 +15,31 @@ describe("boas-vindas", () => {
     expect(prazoCurto("2026-12-01T15:00:00Z", new Date("2026-10-20T12:00:00Z"))).toBe("01/12");
   });
 
-  it("antes dos três passos, com os três cartões", async () => {
-    render(<BoasVindasTela estado={{ ...estadoDeTeste, tela: "boas-vindas", boasVindas: boas }} aoTerminar={() => {}} />);
-    expect(screen.getByRole("heading")).toHaveTextContent("Boas-vindas à Novasce, Ana.");
-    expect(screen.getByText("Antes dos três passos, três coisas que ajudam no primeiro dia.")).toBeInTheDocument();
-    expect(screen.getByText("Sua área: Comercial")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Abrir no Tenancy" }));
-    expect(ponte.abrirUrl).toHaveBeenCalledWith("https://t/tarefa");
-  });
-
-  it("sem primeira tarefa, o cartão 3 não aparece; depois do passo 1 o texto muda", async () => {
+  it("a casa, a área e a primeira tarefa, com um botão principal só", async () => {
     const fim = vi.fn();
-    render(<BoasVindasTela estado={{ ...estadoDeTeste, tela: "boas-vindas", antesDoPasso1: false, boasVindas: { ...boas, primeiraTarefa: null } }} aoTerminar={fim} />);
-    expect(screen.queryByText("Sua primeira tarefa")).toBeNull();
-    expect(screen.getByText("Antes dos outros dois passos, duas coisas que ajudam no primeiro dia.")).toBeInTheDocument();
+    vi.mocked(ponte.boasVindasVista).mockResolvedValue();
+    render(<BoasVindasTela estado={{ ...estadoDeTeste, tela: "boas-vindas", antesDoPasso1: false, boasVindas: boas }} aoTerminar={fim} />);
+    expect(screen.getByRole("heading")).toHaveTextContent("Que bom que você chegou, Ana.");
+    expect(screen.getByText("A sua área: Comercial")).toBeInTheDocument();
+    expect(screen.getByText(/^Conhecer o produto por dentro, prazo/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ler o manual" }));
+    expect(ponte.abrirTenancy).toHaveBeenCalledWith("/time/material");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir a tarefa" }));
+    expect(ponte.abrirUrl).toHaveBeenCalledWith("https://t/tarefa");
+    expect(document.querySelectorAll(".nv-botao--primario")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "Vamos para os passos" }));
     expect(ponte.boasVindasVista).toHaveBeenCalled();
+    expect(fim).toHaveBeenCalled();
+  });
+
+  it("o que o Tenancy ainda não manda some e vira uma frase", () => {
+    const com = (antesDoPasso1: boolean, b: Partial<typeof boas> | Record<string, null>) => oQueFaltaDizer({ ...estadoDeTeste, antesDoPasso1, boasVindas: { ...boas, ...b } });
+    expect(com(false, {})).toBe("");
+    expect(com(true, { area: null, primeiraTarefa: null })).toMatch(/depois que você entrar no Tenancy/);
+    expect(com(false, { primeiraTarefa: null })).toBe("A sua primeira tarefa ainda não está no Tenancy.");
+    expect(com(false, { area: null })).toBe("A sua área ainda não está no Tenancy.");
+    render(<BoasVindasTela estado={{ ...estadoDeTeste, tela: "boas-vindas", boasVindas: { ...boas, area: null, primeiraTarefa: null } }} aoTerminar={() => {}} />);
+    expect(screen.queryByText("A sua primeira tarefa")).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 });
