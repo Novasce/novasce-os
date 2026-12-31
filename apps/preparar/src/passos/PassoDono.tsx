@@ -60,7 +60,7 @@ export function PassoDono({ papel, registrado, pessoaDeAntes, contas, despachar 
   const leituraDaSenha = lerSenha(senha, repetida);
   const pronto = pessoa !== null && leituraDaSenha.pronta;
   // Na máquina de uma pessoa, a conta é a resposta. Se ela já existe, dá para seguir sem criar outra.
-  const podeConcluir = !deUmaPessoa || contas.length > 0;
+  const podeConcluir = !deUmaPessoa || (contas.length > 0 && !pessoaDeAntes);
 
   function limpar() {
     setEscolhido(null);
