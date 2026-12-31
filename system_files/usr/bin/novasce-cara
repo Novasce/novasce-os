@@ -47,8 +47,9 @@ GRUPOS = re.compile(r"\[(Colors:|ColorEffects:|WM\])")  # no kdeglobals, vêm in
 INTEIROS = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"]
 
 SHARE = [  # tudo o que a cópia de uma conta instala em ~/.local/share
-    "plasma/wallpapers/com.novasce.frequencia", "plasma/plasmoids/com.novasce.topo", "plasma/plasmoids/com.novasce.linha", "plasma/plasmoids/com.novasce.avisos",
-    "plasma/desktoptheme/novasce-cara-nova", "kwin/decorations/kwin4_decoration_qml_novasce", "kwin/scripts/com.novasce.aolado",
+    "plasma/plasmoids/com.novasce.avisos", "kwin/scripts/com.novasce.aolado",
+    "plasma/wallpapers/com.novasce.frequencia", "plasma/plasmoids/com.novasce.topo", "plasma/plasmoids/com.novasce.linha",
+    "plasma/desktoptheme/novasce-cara-nova", "kwin/decorations/kwin4_decoration_qml_novasce",
     "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova", "plasma/look-and-feel/com.novasce.caranova"]
 FUNDO = "plasma/wallpapers/com.novasce.frequencia/contents/ui/"
 PRECISA = [FUNDO + "main.qml", FUNDO + "fita.vert.qsb", FUNDO + "fita.frag.qsb", "novasce/cara-nova/mesa.js", *SHARE]
