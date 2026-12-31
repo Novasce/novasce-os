@@ -1697,6 +1697,7 @@ dependencies = [
  "notify-rust",
  "novasce-casa",
  "novasce-chamados",
+ "novasce-sede",
  "serde",
  "serde_json",
  "tempfile",

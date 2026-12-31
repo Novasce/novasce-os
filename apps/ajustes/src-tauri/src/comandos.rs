@@ -128,8 +128,15 @@ pub fn atualizacao_ler(s: State<Estado>) -> R<atualizacao::EstadoAtualizacao> {
 }
 
 #[tauri::command(async)]
-pub fn reiniciar() -> R<()> {
-    atualizacao::reiniciar(&SistemaReal)
+pub fn reiniciar(s: State<Estado>) -> R<()> {
+    #[cfg(target_os = "linux")]
+    let impede = novasce_sede::sessoes::impede_reiniciar(&s.conta, &s.casa.sede.conta);
+    #[cfg(not(target_os = "linux"))]
+    let impede = {
+        let _ = s;
+        None
+    };
+    atualizacao::reiniciar(&SistemaReal, impede)
 }
 
 fn abrir_solto(argv: &[&str]) -> R<()> {

@@ -247,6 +247,16 @@ describe("Som, Letra, Conta e Atualização", () => {
     expect(ponte.reiniciar).toHaveBeenCalledTimes(1);
   });
 
+  it("com outra conta aberta não reinicia, diz por quê, e o botão continua lá", async () => {
+    const motivo = "A conta de luan está aberta por trás. Reiniciar fecharia os apps dessa pessoa.";
+    vi.mocked(ponte.reiniciar).mockRejectedValue({ tipo: "nao-deu", mensagem: motivo });
+    await abrir("atualizacao");
+    await userEvent.click(await screen.findByRole("button", { name: "Reiniciar agora" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, reiniciar" }));
+    expect(await screen.findByText(motivo)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reiniciar agora" })).toBeEnabled();
+  });
+
   it("a versão de antes só informa: não há botão de voltar", async () => {
     await abrir("atualizacao");
     expect(await screen.findByText(/2026\.12\.13\.1/)).toBeInTheDocument();

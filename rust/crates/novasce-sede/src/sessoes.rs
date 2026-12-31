@@ -79,6 +79,22 @@ pub fn pode_reiniciar(agentes: &str, l: &[Sessao], conta_sede: &str) -> PodeRein
     }
 }
 
+/// Para quem pede de dentro da própria conta (os Ajustes e o aviso da barra): ela não conta, nem a
+/// sessão que já fechou e ficou na lista por causa de um processo que sobrou.
+pub fn pode_reiniciar_de(
+    conta: &str,
+    agentes: &str,
+    l: &[Sessao],
+    conta_sede: &str,
+) -> PodeReiniciar {
+    let outras: Vec<Sessao> = l
+        .iter()
+        .filter(|s| s.usuario != conta && s.estado != "closing")
+        .cloned()
+        .collect();
+    pode_reiniciar(agentes, &outras, conta_sede)
+}
+
 /// O que a TV da sede mostra, para a guarda decidir.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tela {
@@ -164,6 +180,28 @@ pub fn agentes_agora() -> String {
         .unwrap_or_default()
 }
 
+/// Desde o systemd 256, o gerenciador de serviços de cada conta também é uma sessão, e o de quem tem
+/// serviço sempre ligado fica na lista mesmo sem ninguém dentro.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn e_de_gente(classe: &str) -> bool {
+    !classe.starts_with("manager")
+}
+
+/// O que alguém perderia se a máquina reiniciasse agora, a pedido desta conta. `None`: ninguém.
+#[cfg(target_os = "linux")]
+pub fn impede_reiniciar(conta: &str, conta_sede: &str) -> Option<String> {
+    let Ok(l) = listar() else {
+        return Some("Não deu para ver se outra conta está aberta. Tente de novo.".into());
+    };
+    match pode_reiniciar_de(conta, &agentes_agora(), &l, conta_sede) {
+        // Aqui o botão não some, como some na Sala.
+        PodeReiniciar::AgentesEmRodada => {
+            Some("Os agentes estão numa rodada. Reinicie quando ela terminar.".into())
+        }
+        p => motivo(&p),
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub fn listar() -> Result<Vec<Sessao>, String> {
     let con = zbus::blocking::Connection::system().map_err(|e| e.to_string())?;
@@ -176,9 +214,11 @@ pub fn listar() -> Result<Vec<Sessao>, String> {
     .map_err(|e| e.to_string())?;
     let l: Vec<(String, u32, String, String, zbus::zvariant::OwnedObjectPath)> =
         p.call("ListSessions", &()).map_err(|e| e.to_string())?;
+    let ler = |caminho: &str, nome| propriedade(&con, caminho, nome).unwrap_or_default();
     Ok(l.into_iter()
+        .filter(|(.., caminho)| e_de_gente(&ler(caminho, "Class")))
         .map(|(id, _, usuario, assento, caminho)| Sessao {
-            estado: estado(&con, &caminho).unwrap_or_default(),
+            estado: ler(&caminho, "State"),
             id,
             usuario,
             assento,
@@ -187,18 +227,15 @@ pub fn listar() -> Result<Vec<Sessao>, String> {
 }
 
 #[cfg(target_os = "linux")]
-fn estado(
-    con: &zbus::blocking::Connection,
-    caminho: &zbus::zvariant::OwnedObjectPath,
-) -> Option<String> {
+fn propriedade(con: &zbus::blocking::Connection, caminho: &str, nome: &str) -> Option<String> {
     zbus::blocking::Proxy::new(
         con,
         "org.freedesktop.login1",
-        caminho.as_str(),
+        caminho,
         "org.freedesktop.login1.Session",
     )
     .ok()?
-    .get_property::<String>("State")
+    .get_property::<String>(nome)
     .ok()
 }
 
@@ -313,6 +350,44 @@ mod testes {
         for v in [Volta::SoNaSede, Volta::JaNaSede, Volta::SedeFechada] {
             let aviso = aviso_da_volta(&v).unwrap();
             assert!(!aviso.contains('\u{2014}'), "{aviso}");
+        }
+    }
+
+    #[test]
+    fn reiniciar_pela_propria_conta_nao_conta_ela_nem_quem_ja_saiu() {
+        let pode = |agentes: &str, l: &[Sessao]| pode_reiniciar_de("ana", agentes, l, "sede");
+        let ana = s("3", "ana");
+        // A Sede fica sempre aberta por trás, e entra de novo sozinha.
+        assert_eq!(
+            pode("inactive\n", &[ana.clone(), s("2", "sede")]),
+            PodeReiniciar::Sim
+        );
+        assert_eq!(
+            pode("activating\n", std::slice::from_ref(&ana)),
+            PodeReiniciar::AgentesEmRodada
+        );
+        assert_eq!(
+            pode("inactive\n", &[ana.clone(), s("5", "luan")]),
+            PodeReiniciar::OutraConta("luan".into())
+        );
+        // Sessão encerrada com processo sobrando não some da lista: não pode segurar para sempre.
+        assert_eq!(
+            pode("inactive\n", &[ana, com_estado("5", "luan", "closing")]),
+            PodeReiniciar::Sim
+        );
+    }
+
+    #[test]
+    fn servico_sempre_ligado_de_uma_conta_nao_e_conta_aberta() {
+        for (classe, conta) in [
+            ("user", true),
+            ("user-early", true),
+            ("greeter", true),
+            ("", true),
+            ("manager", false),
+            ("manager-early", false),
+        ] {
+            assert_eq!(e_de_gente(classe), conta, "{classe}");
         }
     }
 

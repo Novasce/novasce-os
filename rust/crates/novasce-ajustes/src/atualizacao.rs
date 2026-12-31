@@ -61,8 +61,12 @@ pub fn montar(
     }
 }
 
-/// O mesmo pedido do aviso da barra: o KDE fecha a sessão com calma e reinicia.
-pub fn reiniciar(s: &dyn Sistema) -> Result<(), Falha> {
+/// O mesmo pedido do aviso da barra: o KDE fecha a sessão com calma e reinicia. `impede` é o que
+/// alguém perderia agora (agentes numa rodada, outra conta aberta): com ele, nada é pedido.
+pub fn reiniciar(s: &dyn Sistema, impede: Option<String>) -> Result<(), Falha> {
+    if let Some(motivo) = impede {
+        return Err(Falha::nova(Tipo::NaoDeu, motivo));
+    }
     s.rodar(&args_reiniciar()).map(|_| ()).map_err(|_| {
         Falha::nova(
             Tipo::NaoDeu,
@@ -124,7 +128,20 @@ mod testes {
     #[test]
     fn reiniciar_que_o_sistema_recusa_diz_que_nada_mudou() {
         let s = Falso::novo(|_| Err("não".into()));
-        assert!(reiniciar(&s).unwrap_err().mensagem.contains("Nada mudou"));
+        assert!(reiniciar(&s, None)
+            .unwrap_err()
+            .mensagem
+            .contains("Nada mudou"));
         assert!(s.pedidos.borrow()[0].ends_with("logoutAndReboot"));
+    }
+
+    #[test]
+    fn com_alguem_no_meio_do_trabalho_nao_reinicia_e_diz_por_que() {
+        let s = Falso::novo(|_| Ok(String::new()));
+        let f = reiniciar(&s, Some("A conta de luan está aberta por trás.".into())).unwrap_err();
+        assert_eq!(f.mensagem, "A conta de luan está aberta por trás.");
+        assert!(s.pedidos.borrow().is_empty());
+        reiniciar(&s, None).unwrap();
+        assert_eq!(s.pedidos.borrow().len(), 1);
     }
 }

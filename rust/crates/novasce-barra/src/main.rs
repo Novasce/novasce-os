@@ -343,8 +343,10 @@ mod servico {
             },
         );
         if reiniciar {
-            let a = args_reiniciar();
-            let _ = rodar_solto(&a);
+            match novasce_sede::sessoes::impede_reiniciar(&conta_atual(), &ctx.casa.sede.conta) {
+                Some(motivo) => avisar("Ainda não reiniciei", &motivo),
+                None => drop(rodar_solto(&args_reiniciar())),
+            }
         }
         true
     }
