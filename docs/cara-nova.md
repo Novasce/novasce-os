@@ -17,8 +17,8 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Peça | Onde (`system_files/usr/share/`) |
 |---|---|
 | Fundo com a saudação e a frequência | `plasma/wallpapers/com.novasce.frequencia` |
-| "Buscar ou pedir" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
-| Linha de aplicativos | `plasma/plasmoids/com.novasce.linha` |
+| "Buscar" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
+| Linha de aplicativos e "Tudo" | `plasma/plasmoids/com.novasce.linha` |
 | Barras brancas | `plasma/desktoptheme/novasce-cara-nova` |
 | Moldura das janelas | `kwin/decorations/kwin4_decoration_qml_novasce` |
 | Cores | `color-schemes/NovasceCaraNova.colors` |
@@ -30,6 +30,27 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 - Letras: Inter Tight e Instrument Serif, as duas em SIL Open Font License 1.1, que permite redistribuir com o texto da licença junto. A letra do manual não tem licença de distribuição e não entra aqui.
 - A bandeja e o relógio são os do KDE: os quatro sinais da casa aparecem como na mesa de hoje.
 - Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte.
+
+## A busca
+
+Uma tela só. O que é da máquina aparece primeiro e funciona sem rede; as tarefas chegam depois, sempre embaixo.
+
+| Acha | De onde vem |
+|---|---|
+| Aplicativo, ajuste do sistema, conta de cabeça | o motor de busca do KDE (KRunner) |
+| Nota e ajuda da casa | o buscador da `novasce-barra`, pelo mesmo motor |
+| Arquivo e pasta | `contents/code/arquivos.py`: lê só nomes e datas quando a busca abre, e a lista some quando ela fecha |
+| Tarefa do Tenancy | `contents/code/tarefas.py`: `GET /tasks?search=`, com a conta do aplicativo do Tenancy |
+
+- **Arquivo não vem do indexador do KDE:** o Aurora manda o Baloo pular a pasta da pessoa (`exclude folders=$HOME` no `baloofilerc` do `kde-settings`), então ele não acha arquivo nenhum dela.
+- Vale o começo de cada palavra do nome, sem acento, em qualquer ordem. "hoje" e "ontem" também valem: "relat ontem".
+- Ficam de fora: o que é escondido, `node_modules` e parecidos, e pasta de rede, que trava sem internet. A lista para nos 60 mil mais novos e em 3 segundos de leitura.
+- **Tarefa:** o login do Novasce OS (`tenancy-pessoa`) não tem rota que liste tarefas. A busca usa a chave que o aplicativo do Tenancy guardou no cofre da pessoa (`tenancy-sessao`): só lê, manda só ao endereço da configuração, não segue desvio e não a escreve em lugar nenhum. Sem conta, com o cofre trancado, com a entrada vencida ou sem resposta, a tela diz isso numa linha.
+- Pedir à IA ainda não existe, e a tela não fala nisso. Quando existir, o nome e o teste que guarda isso mudam juntos.
+
+## A linha e "Tudo"
+
+O lugar de cada aplicativo sai da lista do `main.qml`, nunca do que está aberto: abrir e fechar não move ninguém. O último lugar é "Tudo", com o número de janelas abertas de aplicativos que não moram na linha; o toque abre a lista, para trazer à frente ou fechar.
 
 ## A abertura: da máquina ligando até a mesa
 
@@ -85,6 +106,7 @@ Ela é da máquina inteira, então vem desligada. Liga com `sudo novasce-cara en
 
 ## Armadilhas
 
+- O JavaScript do QML não tem tudo o que o do navegador tem: `flatMap` não existe no Qt 6 desta base, e o erro só aparece no registro do `plasmashell`, com a busca vazia.
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).
 - O fundo só guarda configuração com `configuration.writeConfig()`; os aplicativos do painel guardam sozinhos.
 - Sem o `ColorSchemeHash` certo no `kdeglobals`, o KDE refaz as cores na entrada seguinte, tingidas pelo destaque.
