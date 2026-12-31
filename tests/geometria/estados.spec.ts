@@ -32,7 +32,7 @@ const PREPARAR: Falso = {
     definir_papel: "novasce-notebook-3f2a",
     placa_de_video: { nvidia: null, nvidiaAntiga: false, varianteDaImagem: "padrao" },
     rede_ler: {
-      internet: "sim", cabo: false, wifi: "ligado", soDaConta: false, podeTrocar: true,
+      internet: { tem: true, porque: null, desde: null, desdeQueLigou: false }, cabo: false, wifi: "ligado", soDaConta: false, podeTrocar: true, daSala: false,
       redes: [
         { id: "a", nome: "Rede Exemplo", sinal: 82, seguranca: "senha", conectada: true, guardada: true },
         { id: "b", nome: "Outra rede", sinal: 41, seguranca: "senha", conectada: false, guardada: false },

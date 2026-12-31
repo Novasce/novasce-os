@@ -51,7 +51,7 @@ async function esperarInternet(continua: () => boolean): Promise<boolean> {
     if (vez > 0) await new Promise((r) => setTimeout(r, 2_000));
     const rede = await api.redeLer().catch(() => null);
     // Se o serviço de rede não responde, quem diz se deu é o próprio pedido.
-    if (rede === null || rede.internet === "sim") return true;
+    if (rede === null || rede.internet.tem) return true;
   }
   return false;
 }

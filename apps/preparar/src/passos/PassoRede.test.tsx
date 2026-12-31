@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "../api";
-import { ligarMaquina, NA_REDE, NO_CABO, REDES, SEM_REDE, SENHA_DA_REDE } from "../teste-maquina";
+import { api, type EstadoRede } from "../api";
+import { ligarMaquina, MUDA, NA_REDE, NO_CABO, REDES, SEM_REDE, SENHA_DA_REDE } from "../teste-maquina";
 import { naOrdemDeAntes, PassoRede, situacaoDaRede } from "./PassoRede";
 
 vi.mock("../api", async (original) => {
@@ -22,7 +23,18 @@ async function escolher(nome: string) {
   return pessoa;
 }
 
+/** O que a máquina manda de verdade: o `tests/contrato.rs` do novasce-ajustes confere que é esta a forma. */
+const DA_MAQUINA: EstadoRede = JSON.parse(readFileSync("../../rust/crates/novasce-ajustes/tests/estado-rede.json", "utf-8"));
+
 describe("a rede", () => {
+  it("entende a resposta da máquina na forma em que ela vem", async () => {
+    maquina.rede = DA_MAQUINA;
+    render(<PassoRede aoConectar={conectou} />);
+    await screen.findByText("Esta máquina já está na internet, pela rede Rede Exemplo.");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continuar" }));
+    await waitFor(() => expect(conectou).toHaveBeenCalledWith("Rede Exemplo"));
+  });
+
   it("com o cabo na internet, a pergunta passa sozinha", async () => {
     maquina.rede = NO_CABO;
     render(<PassoRede aoConectar={conectou} />);
@@ -31,7 +43,7 @@ describe("a rede", () => {
   });
 
   it("cabo ligado sem internet não passa", async () => {
-    maquina.rede = { ...NO_CABO, internet: "so-rede" };
+    maquina.rede = { ...NO_CABO, internet: MUDA };
     render(<PassoRede aoConectar={conectou} />);
     expect(await screen.findByText(/não chega à internet/)).toBeInTheDocument();
     expect(conectou).not.toHaveBeenCalled();

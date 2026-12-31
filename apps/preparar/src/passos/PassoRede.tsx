@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Botao, Campo, Titulo } from "@novasce/ui";
+import { Botao, Campo, semRede, Titulo } from "@novasce/ui";
 import { api, frase, type EstadoRede, type Rede } from "../api";
 
 const SO_NA_CONTA = "A rede ficou só na sua conta: a máquina conecta depois que você entrar. Se quiser, siga assim mesmo.";
@@ -16,16 +16,11 @@ export function naOrdemDeAntes(antes: Rede[], agora: Rede[]): Rede[] {
 export function situacaoDaRede(r: EstadoRede | null): { texto: string; tom: "ok" | "alerta" | "erro" | "neutro" } {
   if (!r) return { texto: "Conferindo a internet.", tom: "neutro" };
   const emUso = r.redes.find((x) => x.conectada)?.nome;
-  switch (r.internet) {
-    case "sim":
-      return { texto: `Esta máquina já está na internet, ${r.cabo ? "pelo cabo" : emUso ? `pela rede ${emUso}` : "por outra ligação"}.`, tom: "ok" };
-    case "pagina":
-      return { texto: "Esta rede pede que você entre numa página. Abra o navegador, entre e volte aqui.", tom: "alerta" };
-    case "so-rede":
-      return { texto: "A rede está ligada, mas não chega à internet. Escolha outra.", tom: "alerta" };
-    case "nao":
-      return { texto: semLista(r) ?? "Escolha a rede e digite a senha.", tom: "neutro" };
-  }
+  if (r.internet.tem)
+    return { texto: `Esta máquina já está na internet, ${r.cabo ? "pelo cabo" : emUso ? `pela rede ${emUso}` : "por outra ligação"}.`, tom: "ok" };
+  if (semRede(r.internet)) return { texto: semLista(r) ?? "Escolha a rede e digite a senha.", tom: "neutro" };
+  if (r.internet.porque === "pagina") return { texto: "Esta rede pede que você entre numa página. Abra o navegador, entre e volte aqui.", tom: "alerta" };
+  return { texto: "A rede está ligada, mas não chega à internet. Escolha outra.", tom: "alerta" };
 }
 
 function semLista(r: EstadoRede): string | null {
@@ -98,7 +93,7 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
   }, [ler, ocupado]);
 
   // Cabo ligado e com internet: não há o que perguntar.
-  const peloCabo = rede?.cabo === true && rede.internet === "sim";
+  const peloCabo = rede?.cabo === true && rede.internet.tem;
   useEffect(() => {
     if (peloCabo) seguir("cabo");
   }, [peloCabo, seguir]);
@@ -119,7 +114,7 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
       setSoNaConta(!troca.daMaquina);
       // O sistema leva um instante para conferir a internet da rede nova.
       for (let vez = 0; troca.daMaquina && vez < 8; vez += 1) {
-        if ((await ler())?.internet === "sim") return seguir(troca.nome);
+        if ((await ler())?.internet.tem) return seguir(troca.nome);
         await new Promise((r) => setTimeout(r, 1_000));
       }
     } catch (e) {
@@ -168,7 +163,7 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
 
   const situacao = linhaDeEstado();
   const nadaPorPerto = rede && semLista(rede);
-  const podeIr = escolhida ? !precisaDeSenha || senha !== "" : rede?.internet === "sim";
+  const podeIr = escolhida ? !precisaDeSenha || senha !== "" : rede?.internet.tem === true;
   return (
     <form className="passo" onSubmit={mandar}>
       <Titulo tamanho="grande">Qual é a rede?</Titulo>

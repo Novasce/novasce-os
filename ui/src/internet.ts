@@ -10,6 +10,12 @@ export type Internet = {
   desdeQueLigou: boolean;
 };
 
+/**
+ * Não há por onde sair: Wi-Fi desligado ou rede nenhuma. Só aqui se para de tentar. Com rede ligada e sem
+ * resposta, a tela avisa e o trabalho segue: o sistema confere um endereço só, e a rede pode barrar esse.
+ */
+export const semRede = (i: Internet | null | undefined): boolean => i?.tem === false && (i.porque === "wifi-desligado" || i.porque === "sem-rede");
+
 const MOTIVO: Record<NonNullable<Internet["porque"]>, string> = {
   "wifi-desligado": "O Wi-Fi está desligado.",
   "sem-rede": "Nenhuma rede está conectada.",

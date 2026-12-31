@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { Internet } from "@novasce/ui";
 import { api, type EstadoRede, type Rede } from "./api";
 import type { EventoDoHelper, Inicio } from "./estado";
 
@@ -7,9 +8,12 @@ export const REDES: Rede[] = [
   { id: "b", nome: "Visitas Exemplo", sinal: 41, seguranca: "aberta", conectada: false, guardada: false },
   { id: "c", nome: "Empresa Exemplo", sinal: 41, seguranca: "outra", conectada: false, guardada: false },
 ];
-export const SEM_REDE: EstadoRede = { internet: "nao", cabo: false, wifi: "ligado", redes: REDES, soDaConta: false, podeTrocar: true };
-export const NA_REDE: EstadoRede = { ...SEM_REDE, internet: "sim", redes: REDES.map((r) => ({ ...r, conectada: r.id === "a", guardada: r.id === "a" })) };
-export const NO_CABO: EstadoRede = { ...SEM_REDE, internet: "sim", cabo: true };
+const TEM: Internet = { tem: true, porque: null, desde: null, desdeQueLigou: false };
+/** Rede ligada, e a internet não responde à conferência do sistema. */
+export const MUDA: Internet = { ...TEM, tem: false, porque: "wifi-mudo" };
+export const SEM_REDE: EstadoRede = { internet: { ...TEM, tem: false, porque: "sem-rede" }, cabo: false, wifi: "ligado", redes: REDES, soDaConta: false, podeTrocar: true, daSala: false };
+export const NA_REDE: EstadoRede = { ...SEM_REDE, internet: TEM, redes: REDES.map((r) => ({ ...r, conectada: r.id === "a", guardada: r.id === "a" })) };
+export const NO_CABO: EstadoRede = { ...SEM_REDE, internet: TEM, cabo: true };
 
 export const SENHA_DA_REDE = "senha da rede 1";
 const ANA = { id: "u1", name: "Ana Exemplo", email: "ana@exemplo.com", role: "DEV" };

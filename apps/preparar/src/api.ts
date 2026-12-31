@@ -1,3 +1,4 @@
+import type { Internet } from "@novasce/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { EventoDoHelper, Inicio, Papel, Passo, Pessoa } from "./estado";
@@ -9,12 +10,13 @@ export type MembroDoTime = { id: string; name: string; email: string; role: stri
 /** A rede como o novasce-ajustes a descreve (rede.rs), a mesma dos Ajustes. */
 export type Rede = { id: string; nome: string; sinal: number; seguranca: "aberta" | "senha" | "outra"; conectada: boolean; guardada: boolean };
 export type EstadoRede = {
-  internet: "sim" | "pagina" | "so-rede" | "nao";
+  internet: Internet;
   cabo: boolean;
   wifi: "ligado" | "desligado" | "travado" | "sem-placa";
   redes: Rede[];
   soDaConta: boolean;
   podeTrocar: boolean;
+  daSala: boolean;
 };
 export type Troca = { nome: string; daMaquina: boolean };
 
