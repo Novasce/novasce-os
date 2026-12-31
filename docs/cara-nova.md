@@ -103,7 +103,7 @@ O relógio mostra quantos avisos esperam a pessoa, e o toque abre a gaveta. Não
 | Programa que não avisa o menor tamanho | As duas voltam ao lugar, com o mesmo recado |
 | Dois monitores | Cada um com o seu par; nenhuma janela muda de monitor |
 | O monitor sai com a tela dividida | A janela volta ao tamanho de antes, no monitor que ficou |
-| Fechar uma das duas | A outra volta ao lugar de antes |
+| Fechar uma das duas | A outra volta ao lugar de antes, se ainda estiver na metade dela; se a pessoa já a pôs em tela cheia ou arrumou à mão, fica como está |
 | Uma terceira janela pede "Ao lado" | A divisão de antes acaba, e a que sobrou volta |
 
 `node --test tests/ao-lado.test.js` roda o programa do KWin com um KWin de mentira.

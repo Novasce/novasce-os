@@ -62,6 +62,12 @@ function devolve(l) {
     if (l.encaixe) w.tile = l.encaixe
     if (l.modo) w.setMaximize((l.modo & 1) !== 0, (l.modo & 2) !== 0) // 1: na altura. 2: na largura
 }
+// A pessoa ainda não mexeu nela: está na metade onde ficou. Antes de assentar (`ficou` vazio), o tamanho lido ainda é o velho.
+function naMetade(l) {
+    const w = l.w, f = l.ficou, g = w.frameGeometry
+    if (w.fullScreen || w.maximizeMode || w.tile || w.move || w.resize) return false
+    return !f || [g.x - f.x, g.y - f.y, g.width - f.width, g.height - f.height].every(d => Math.abs(d) <= 2)
+}
 function separa(p) { pares = pares.filter(x => x !== p); p.forEach(devolve) }
 function separaTudo() { pares.slice().forEach(separa) }
 
@@ -78,6 +84,7 @@ function divide(w, o) {
         // Quem estava mais à esquerda fica à esquerda; empatadas, a que a pessoa tocou.
         const par = b.x + b.largura / 2 < a.x + a.largura / 2 ? [b, a] : [a, b]
         const c = corte(area, par[0].w, par[1].w)
+        par.forEach(l => l.ficou = null)
         pares.push(par)
         if (c < 0 || a.w.deleted || b.w.deleted) { separa(par); ocupado = false; return diz(NAO_CABE) }
         const alvo = [{ x: area.x, y: area.y, width: c, height: area.height }, { x: area.x + c, y: area.y, width: area.width - c, height: area.height }]
@@ -87,6 +94,12 @@ function divide(w, o) {
         // Há programa que não avisa o menor tamanho e desobedece: aí nada fica pela metade.
         depois(700, () => {
             ocupado = false
+            // Lido, e não o pedido: o terminal arredonda o tamanho para caber letras inteiras.
+            par.forEach((l, i) => {
+                if (l.w.deleted) return
+                const mexeu = l.w.move || l.w.resize || l.w.maximizeMode || l.w.fullScreen, g = mexeu ? alvo[i] : l.w.frameGeometry
+                l.ficou = { x: g.x, y: g.y, width: g.width, height: g.height }
+            })
             if (pares.indexOf(par) < 0 || !par.some((l, i) => l.w.frameGeometry.width > alvo[i].width + 2)) return
             if (par.some(l => l.w.move || l.w.resize || l.w.maximizeMode)) return // a pessoa já está mexendo
             separa(par)
@@ -112,7 +125,7 @@ workspace.windowRemoved.connect(w => {
     const p = parDe(w)
     if (!p) return
     pares = pares.filter(x => x !== p)
-    p.filter(l => l.w !== w).forEach(devolve) // ficou uma só: ela volta ao tamanho de antes
+    p.filter(l => l.w !== w && naMetade(l)).forEach(devolve) // ficou uma só: volta ao tamanho de antes, se a pessoa não mexeu nela
 })
 registerShortcut("novasce-ao-lado", "Ao lado: as duas últimas janelas meio a meio", "", () => aoLado(workspace.activeWindow))
 registerShortcut("novasce-separar", "Ao lado: devolver todas as janelas ao lugar de antes", "", separaTudo)

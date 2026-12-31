@@ -140,6 +140,50 @@ test("fechar uma das duas devolve a outra", () => {
     igual([a.lugar(), a.maximizeMode], [[0, 50, 1920, 918], 3])
 })
 
+test("fechar uma das duas não desarruma a que a pessoa já mexeu", () => {
+    const casos = {
+        "tela cheia (F11)": [w => { w.fullScreen = true; w.frameGeometry = { x: 0, y: 0, width: 1920, height: 1080 } }, [0, 0, 1920, 1080]],
+        "maximizada": [w => w.setMaximize(true, true), [0, 50, 1920, 918]],
+        "cheia só na altura": [w => w.setMaximize(true, false), [0, 50, 960, 918]],
+        "encaixada pelo KDE": [w => w.tile = { lugar: { x: 0, y: 50, width: 960, height: 459 } }, [0, 50, 960, 459]],
+        "encaixada pelo KDE na mesma metade": [w => w.tile = { lugar: { x: 0, y: 50, width: 960, height: 918 } }, [0, 50, 960, 918]],
+        "arrumada à mão": [w => w.frameGeometry = { x: 40, y: 90, width: 700, height: 500 }, [40, 90, 700, 500]],
+        "só levada para o lado": [w => w.frameGeometry = { x: 30, y: 50, width: 960, height: 918 }, [30, 50, 960, 918]],
+    }
+    for (const [nome, [mexe, fica]] of Object.entries(casos)) {
+        const m = mesa(), a = m.janela("a", 100, 200, 800, 600), b = m.janela("b", 700, 150, 900, 500)
+        m.toca(b)
+        mexe(a)
+        m.anda(50)
+        const modo = a.maximizeMode, encaixe = a.tile
+        m.fecha(b)
+        assert.deepStrictEqual([a.lugar(), a.maximizeMode, a.tile === encaixe], [fica, modo, true], nome)
+        // O par acabou: o próximo toque não tenta devolver nada.
+        assert.strictEqual(m.menu(a).checked, false, nome)
+    }
+})
+
+test("fechar uma das duas logo depois de dividir ainda devolve a outra", () => {
+    const m = mesa(), a = m.janela("a", 100, 200, 800, 600), b = m.janela("b", 700, 150, 900, 500)
+    m.usa(b); m.atalhos["novasce-ao-lado"](); m.fecha(b); m.anda(2000)
+    igual(a.lugar(), [100, 200, 800, 600])
+})
+
+test("quem trocou de par e de lado conta a metade nova, e não a do par antigo", () => {
+    const m = mesa(), a = m.janela("a", 0, 200, 500, 600), b = m.janela("b", 700, 150, 900, 500)
+    m.toca(b)
+    const c = m.janela("c", 1500, 100, 400, 400)
+    m.usa(c); m.atalhos["novasce-ao-lado"](); m.anda(100); m.fecha(c); m.anda(2000)
+    igual([a.lugar(), b.lugar()], [[0, 200, 500, 600], [700, 150, 900, 500]])
+})
+
+test("o corte que andou por causa da janela que não encolhe também conta como metade", () => {
+    const m = mesa(), a = m.janela("a", 0, 200, 1300, 600, { minSize: { width: 1200, height: 100 } }), b = m.janela("b", 700, 150, 900, 500)
+    m.toca(b)
+    m.fecha(b)
+    igual(a.lugar(), [0, 200, 1300, 600])
+})
+
 test("dividir com uma terceira solta a divisão de antes", () => {
     const m = mesa(), a = m.janela("a", 100, 200, 800, 600), b = m.janela("b", 700, 150, 900, 500)
     m.toca(b)
