@@ -21,7 +21,7 @@ describe("passo 2", () => {
     render(<Passo2 estado={estadoDeTeste} aoTerminar={() => {}} />);
     expect(botao("Instalar e entrar")).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(botao(/^Codex \(OpenAI\)/));
-    expect(screen.getByRole("status")).toHaveTextContent("O botão instala Codex e abre o login no navegador.");
+    expect(screen.getByRole("status")).toHaveTextContent("O botão instala o Codex e abre o login no navegador.");
     expect(botao("Instalar e entrar")).not.toHaveAttribute("aria-disabled");
   });
 

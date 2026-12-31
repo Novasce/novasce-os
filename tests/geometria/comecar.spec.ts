@@ -53,7 +53,7 @@ test("do passo 1 ao fim só pelo botão principal, com a mesma moldura em cada f
     expect.stringMatching(/^Feito\./),
     ...(visto.some(([t]) => t === "Feito.") ? ["Feito. Oi, Luan."] : []),
     "Marque a que você já assina. Pode ser mais de uma.",
-    "O botão instala Claude e abre o login no navegador.",
+    "O botão instala o Claude e abre o login no navegador.",
     "O botão instala uma por vez (Claude e Codex) e abre o login de cada uma.",
     "1 de 2: Claude. Baixando e instalando.",
     "2 de 2: Codex. Baixando e instalando.",

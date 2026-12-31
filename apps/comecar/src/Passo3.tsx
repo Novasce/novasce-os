@@ -18,10 +18,10 @@ export function oQueFalta(e: EstadoTela, algumEspaco: boolean): Etapa[] {
   return falta;
 }
 
-export function rotuloTrazer(nomes: string[], kit: boolean): string {
-  const itens = nomes.map((n) => `o ${n}`);
-  if (kit) itens.push("o kit");
-  return itens.length ? `Trazer ${lista(itens)}` : "Continuar";
+/** Curto de propósito: quais são já está marcado na lista, e o botão tem largura fixa. */
+export function rotuloTrazer(espacos: number, kit: boolean): string {
+  if (espacos) return kit ? "Trazer os espaços e o kit" : "Trazer os espaços";
+  return kit ? "Trazer o kit" : "Continuar";
 }
 
 type Props = { estado: EstadoTela; atualizar: () => Promise<EstadoTela | null>; aoTerminar: () => void };
@@ -89,7 +89,10 @@ export function Passo3({ estado, atualizar, aoTerminar }: Props) {
   const frase = (t: string) => (n ? n + t : t.charAt(0).toUpperCase() + t.slice(1));
 
   const comecar = () => {
-    setPlano(oQueFalta(estado, algum));
+    const falta = oQueFalta(estado, algum);
+    setPlano(falta);
+    // O retorno aparece no clique: reler o estado pode levar segundos com a rede ruim, e outro clique não conta.
+    if (falta.length) setEtapa(falta[0]);
     void seguir();
   };
   const principal = () => {
@@ -97,7 +100,7 @@ export function Passo3({ estado, atualizar, aoTerminar }: Props) {
     if (erro) return <Botao variante="primario" onClick={comecar}>Tentar de novo</Botao>;
     if (falhou) return <Botao variante="primario" onClick={tentar}>{falhou.tipo === "recusado" ? "Pedir outro código" : "Tentar de novo"}</Botao>;
     if (codigo) return <Botao variante="primario" onClick={() => void ponte.abrirUrl(codigo.url)}>Abrir o GitHub de novo</Botao>;
-    const rotulo = !estado.githubLogin ? "Conectar o GitHub e criar" : !estado.brainRepo ? "Criar o meu brain" : rotuloTrazer(trazer.map((e) => e.nome), kit);
+    const rotulo = !estado.githubLogin ? "Conectar o GitHub e criar" : !estado.brainRepo ? "Criar o meu brain" : rotuloTrazer(trazer.length, kit);
     return <Botao variante="primario" desligado={andando ? "Já está andando." : undefined} onClick={comecar}>{rotulo}</Botao>;
   };
 

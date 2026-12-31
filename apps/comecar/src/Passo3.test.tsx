@@ -115,10 +115,18 @@ describe("passo 3", () => {
     expect(ponte.githubIniciar).toHaveBeenCalledTimes(1);
   });
 
+  it("o clique responde na hora e o segundo não repete nada", async () => {
+    vi.mocked(ponte.githubEsperar).mockResolvedValue("pendente");
+    render(<Passo3 estado={inicio} atualizar={() => new Promise(() => {})} aoTerminar={() => {}} />);
+    await userEvent.dblClick(botao("Conectar o GitHub e criar"));
+    expect(screen.getByRole("status")).toHaveTextContent("1 de 3: pedindo um código ao GitHub.");
+    expect(botao("Conectar o GitHub e criar")).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("reabrir com o brain pronto só traz os espaços; desmarcar tudo segue sem eles", async () => {
     guardado = { ...inicio, tela: "espacos", githubLogin: "luan", brainRepo: "luan-brain" };
     render(<Casa />);
-    expect(botao("Trazer o Studio")).toBeInTheDocument();
+    expect(botao("Trazer os espaços")).toBeInTheDocument();
     await userEvent.click(botao(/todo o time participa/));
     await userEvent.click(botao("Continuar"));
     expect(await screen.findByText(/^Feito\./)).toBeInTheDocument();
@@ -137,7 +145,6 @@ describe("passo 3", () => {
   it("o que falta sai do que já foi feito", () => {
     expect(oQueFalta(inicio, true)).toEqual(["conectar", "criar", "trazer"]);
     expect(oQueFalta({ ...inicio, githubLogin: "luan" }, false)).toEqual(["criar"]);
-    expect(rotuloTrazer(["Studio", "Food"], true)).toBe("Trazer o Studio, o Food e o kit");
-    expect(rotuloTrazer([], false)).toBe("Continuar");
+    expect([rotuloTrazer(2, true), rotuloTrazer(1, false), rotuloTrazer(0, true), rotuloTrazer(0, false)]).toEqual(["Trazer os espaços e o kit", "Trazer os espaços", "Trazer o kit", "Continuar"]);
   });
 });

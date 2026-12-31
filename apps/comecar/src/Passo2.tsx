@@ -74,7 +74,7 @@ export function Passo2({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar:
     }
     if (!marcadas.length) return <Estado>Marque a que você já assina. Pode ser mais de uma.</Estado>;
     const faltam = marcadas.filter((x) => !prontas.includes(x));
-    return <Estado>{faltam.length === 1 ? `O botão instala ${nomes(faltam)} e abre o login no navegador.` : `O botão instala uma por vez (${nomes(faltam)}) e abre o login de cada uma.`}</Estado>;
+    return <Estado>{faltam.length === 1 ? `O botão instala o ${nomes(faltam)} e abre o login no navegador.` : `O botão instala uma por vez (${nomes(faltam)}) e abre o login de cada uma.`}</Estado>;
   };
 
   return (
