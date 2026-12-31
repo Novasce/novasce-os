@@ -29,6 +29,14 @@ Quando a nota muda em dois lugares, a versão que veio do GitHub fica com o nome
 - **"As duas"** dá à cópia o nome de nota ("Plano 2.md"). É isso que faz a pergunta não voltar.
 - **Documentos não têm "Qual fica?":** não há histórico de commits ali, então nada garante a versão que sairia. O par aparece como "Duas versões" e abre em Arquivos, com os dois lado a lado. Só se reconhece a cópia feita por este computador.
 
+## Refazer a cópia dos Documentos do zero
+
+Só quando o rclone pede de verdade (`PEDE_DO_ZERO`, em `documentos.rs`) ou não há anotação nenhuma. A falha passageira também escreve "--resync" ("retryable without --resync"), e da que parou no meio o `--recover` dá conta: medido no rclone 1.76.1, o da imagem.
+
+Ao refazer, o rclone não sabe o que mudou de cada lado. A versão mais nova vence, e a outra fica ao lado como "arquivo.nome-do-computador20261231130500.pdf", com a data e a hora. O padrão do `--resync` seria a daqui passar por cima da mais nova do Drive. Arquivo apagado enquanto a anotação faltava volta.
+
+`tests/documentos_com_rclone.rs` prova isso com o rclone de verdade entre duas pastas. O CI não tem o rclone, e lá ele não roda.
+
 ## Armadilhas
 
 - A janela e o serviço mexem na mesma pasta: um de cada vez, pela trava `.git/novasce.vez` (`git::pegar_vez`).
