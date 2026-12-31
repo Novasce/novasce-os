@@ -1,52 +1,110 @@
 html, body, #raiz { height: 100%; margin: 0; }
 body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--nv-fonte); letter-spacing: var(--nv-espaco); -webkit-font-smoothing: antialiased; }
-.janela-comecar { display: flex; height: 100vh; position: relative; overflow: hidden; }
-.conteudo { box-sizing: border-box; flex: 1; min-width: 0; padding: 24px 32px; display: flex; flex-direction: column; gap: 14px; overflow: auto; }
-.quem { min-height: 38px; display: flex; flex-direction: column; font-size: 14px; color: var(--muted); }
-.quem b { font-size: 16px; }
-.resumo-passos { display: flex; align-items: center; gap: 14px; font: 400 18px/1.25 var(--nv-fonte); }
-.resumo-passos span { display: block; color: var(--muted); font-size: 14px; }
-.nav-c { overflow: hidden; }
-.nav-onda { flex: 1; margin: 0 -20px; }
-.rodape-nav { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.janela-comecar { display: flex; flex-direction: column; height: 100vh; position: relative; overflow: hidden; }
+.conteudo { box-sizing: border-box; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .etq.teal { color: var(--teal); }
-/* O título deixa livre o canto do botão de ajuda. */
-.titulo-passo { margin: -4px 0 2px; }
-.grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.linha-codigo { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
-.codigo { font-size: 30px; letter-spacing: .04em; color: var(--teal); min-width: 11ch; }
-.botao-ajuda { position: absolute; right: 14px; top: 12px; width: 28px; height: 28px; border-radius: var(--nv-raio); border: 1px solid var(--line2); background: var(--nv-papel); color: var(--teal); font: 400 15px var(--nv-fonte); cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva), border-color var(--nv-troca) var(--nv-curva); }
+.solto { margin: 0; font-size: 15px; color: var(--ink2); }
+.botao-ajuda { position: absolute; right: 14px; top: 14px; width: 28px; height: 28px; border-radius: var(--nv-raio); border: 1px solid var(--line2); background: var(--nv-papel); color: var(--teal); font: 400 15px var(--nv-fonte); cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva), border-color var(--nv-troca) var(--nv-curva); }
 .botao-ajuda:hover { background: var(--teal-soft); border-color: var(--teal); }
-.acoes { margin-top: auto; display: flex; gap: 8px; align-items: center; }
+
+/* O alto: as três marcas e a frequência, que para antes do botão de ajuda. */
+.topo { box-sizing: border-box; flex: none; height: 56px; padding: 0 56px 0 32px; display: flex; align-items: center; gap: 28px; border-bottom: 1px solid var(--line); }
+.topo > svg { flex: none; }
+.marcas { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; font-size: 16px; }
+.marcas li { display: flex; align-items: center; gap: 9px; padding: 5px 14px 5px 6px; color: var(--ink2); white-space: nowrap; }
+.marcas i { box-sizing: border-box; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: normal 13px/1 var(--nv-fonte); border: 1px solid var(--line2); color: var(--ink2); }
+.marcas .agora { background: var(--escolha); color: var(--teal-deep); }
+.marcas .agora i { border-color: var(--teal); color: var(--teal-deep); background: var(--nv-papel); }
+.marcas .feito i { border-color: var(--teal); background: var(--teal); color: var(--nv-sobre-teal); }
+.topo-onda { flex: 1; align-self: stretch; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+
+/* A moldura dos passos: o corpo à esquerda, a ficha à direita. Estado e botões ficam embaixo, sempre no mesmo lugar. */
+.passo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 304px; }
+.passo-corpo { box-sizing: border-box; min-height: 0; padding: 18px 32px 20px; display: flex; flex-direction: column; gap: 8px; }
+.passo-corpo > * { flex: none; }
+.titulo-passo { margin: 0; }
+.para { margin: 0; min-height: 45px; font-size: 16px; color: var(--ink2); }
+.passo-corpo > .passo-meio { flex: 1 1 0; min-height: 0; overflow: auto; margin: 4px -6px; padding: 6px; display: flex; flex-direction: column; gap: 10px; }
+.passo-meio > * { flex: none; }
+.passo-status { height: 40px; }
+.passo-status .ponto { background: currentColor; }
+.acoes { display: flex; gap: 12px; align-items: center; min-height: 41px; }
+.passo .acoes .nv-botao--primario { min-width: 224px; }
+.lado { box-sizing: border-box; min-height: 0; overflow: auto; border-left: 1px solid var(--line); padding: 18px 24px 20px; }
+/* A ficha é a peça de ui; ao lado do passo, os cinco campos ficam um embaixo do outro. */
+.lado .nv-ficha { grid-template-columns: minmax(0, 1fr); gap: 9px; border: 0; padding: 0; line-height: 1.34; align-content: start; }
+.lado .nv-ficha__rotulo { margin-bottom: 1px; }
+.lado .nv-ficha__comando { overflow-wrap: anywhere; }
+
+.como { margin: 0; padding-left: 20px; font-size: 15px; color: var(--ink2); display: flex; flex-direction: column; gap: 4px; }
+.caixa-codigo { box-sizing: border-box; height: 68px; border: 1px solid var(--teal); padding: 0 18px; display: flex; align-items: center; gap: 22px; font-size: 15px; line-height: 1.35; color: var(--ink2); }
+.caixa-codigo b { font-size: 17px; }
+.codigo { font-size: 30px; letter-spacing: .04em; color: var(--teal); }
+.codigo-vazio { width: 11ch; height: 30px; }
+
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.ia-cartao { cursor: pointer; text-align: left; border-color: var(--line2); min-height: 148px; transition: background-color var(--nv-troca) var(--nv-curva), border-color var(--nv-troca) var(--nv-curva); }
+.ia-cartao:hover { border-color: var(--teal); background: var(--teal-soft); }
+.ia-cartao[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 .5px var(--teal); background: var(--escolha); }
+.ia-cartao .marcado { margin-bottom: 4px; }
+.ia-pronta { margin-top: auto; min-height: 20px; color: var(--teal-deep); }
+.marcado { box-sizing: border-box; width: 20px; height: 20px; flex: none; display: grid; place-items: center; font-size: 12px; line-height: 1; color: var(--nv-sobre-teal); border: 1px solid var(--line2); background: var(--nv-papel); }
+.marcado.sim { background: var(--teal); border-color: var(--teal); }
+
+.espacos { display: flex; flex-direction: column; gap: 6px; }
+.espacos .linha-espaco { box-sizing: border-box; min-height: 38px; text-align: left; }
+.linha-espaco b { margin-right: 6px; }
+
+/* O fim: quatro ligações opcionais, uma por linha. A frase dá lugar ao que houve, na mesma linha. */
+.opcoes { border-top: 1px solid var(--line); }
+.opcao { box-sizing: border-box; height: 58px; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid var(--line); }
+.opcao-texto { flex: 1; min-width: 0; font-size: 14px; line-height: 1.3; color: var(--ink2); }
+.opcao-texto b { display: block; font-size: 17px; }
+.opcao .link { flex: none; }
+.opcao-estado { display: block; }
+.opcao-estado.ok, .descobertas .sim { color: var(--ok); }
+.opcao-estado.alerta, .grupo-texto .alerta { color: var(--alerta); }
+.opcao-estado.erro, .grupo-texto .erro { color: var(--erro); }
+.manha { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink2); cursor: pointer; }
+.descobertas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 14px; color: var(--ink2); }
+.descobertas i { font-style: normal; }
+.lado-ia { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; font-size: 14px; color: var(--ink2); }
+.lado-ia b { font-size: 18px; }
+.lado-ia .nv-campo { align-self: stretch; }
+
 .estado-centro { box-sizing: border-box; margin: auto 0; max-width: 640px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .estado-centro p { margin: 0; font-size: 17px; color: var(--ink2); }
 .janela-erro { box-sizing: border-box; height: 100vh; padding: 0 56px; display: flex; flex-direction: column; }
 .janela-erro .onda-erro { flex: none; height: 170px; margin: 0 -56px; }
-.ia-cartao { cursor: pointer; text-align: left; border-color: var(--line2); transition: background-color var(--nv-troca) var(--nv-curva), border-color var(--nv-troca) var(--nv-curva); }
-.ia-cartao:hover { border-color: var(--teal); background: var(--teal-soft); }
-.ia-cartao[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 .5px var(--teal); background: var(--escolha); }
-.boas { display: flex; flex: 1; min-height: 0; margin: -24px -32px; }
-.boas-lado { width: 320px; flex: none; border-right: 1px solid var(--line); padding: 34px 0 0; display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
+
+.boas { display: flex; flex: 1; min-height: 0; }
+.boas-lado { width: 340px; flex: none; border-right: 1px solid var(--line); padding: 34px 0 0; display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
 .boas-lado > :not(.boas-onda) { margin-left: 32px; margin-right: 20px; flex: none; }
 .boas-lado p { margin-top: 0; margin-bottom: 0; font-size: 16px; color: var(--ink2); }
 .boas-onda { flex: 1; }
 /* A folga de cima deixa livre o botão de ajuda. */
-.boas-corpo { flex: 1; padding: 52px 32px 28px; display: flex; flex-direction: column; gap: 12px; }
-.cartao-linha { flex-direction: row; align-items: center; gap: 16px; }
+.boas-corpo { flex: 1; min-width: 0; overflow: auto; padding: 56px 32px 28px; display: flex; flex-direction: column; gap: 12px; }
+.boas-corpo > .acoes { margin-top: auto; }
+.cartao-linha { flex-direction: row; align-items: center; gap: 16px; min-height: 84px; }
 .cartao-linha .num { font: 400 25px var(--nv-fonte); color: var(--teal); min-width: 1ch; }
-/* O título e a frequência dividem o alto; a frequência fica no branco ao lado, antes do botão de ajuda. */
-.alto { display: flex; align-items: center; gap: 20px; }
+.cartao-texto { flex: 1; font-size: 15px; }
+
+/* De volta: três grupos lado a lado. O título e a frequência dividem o alto; ela para antes do botão de ajuda. */
+.volta { box-sizing: border-box; flex: 1; min-height: 0; padding: 28px 32px 20px; display: flex; flex-direction: column; gap: 16px; }
+.alto { flex: none; display: flex; align-items: center; gap: 20px; }
 .alto > * { flex: none; }
 .alto p { margin: 6px 0 0; font-size: 16px; color: var(--ink2); }
 .alto .alto-onda { flex: 1; align-self: stretch; margin: -14px 24px -4px 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
-.tabela-volta { flex: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 16px; color: var(--ink2); }
-.tabela-volta > div { display: grid; grid-template-columns: 1fr 260px; padding: 11px 0; align-items: center; border-top: 1px solid var(--line); min-height: 44px; }
-.tabela-volta > div:first-child { border-top: 0; }
-.tabela-volta b { display: inline-block; min-width: 130px; }
+.grupos { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 28px; }
+.grupo { min-height: 0; overflow: auto; border-top: 1px solid var(--teal); }
+.grupo h2 { margin: 0; padding: 10px 0 6px; font-size: 16px; }
+.grupo-item { box-sizing: border-box; min-height: 58px; padding: 8px 4px 8px 0; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+.grupo-texto { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--ink2); }
+.grupo-texto b { display: block; font-size: 17px; }
+.andamento { display: flex; align-items: center; gap: 10px; }
 .barra { flex: 1; height: 2px; background: var(--line); display: flex; }
 .barra > span { background: var(--teal); transition: width var(--dur-estado) var(--curva); }
-.descobertas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; color: var(--ink2); }
+
 /* Andamento: o ponto pulsa só na opacidade, sem mexer na geometria. Menos movimento: o ponto fica parado e a frase segue dizendo. */
 .ponto.pulsa { animation: novasce-pulsa 1.2s ease-in-out infinite; }
 @keyframes novasce-pulsa { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

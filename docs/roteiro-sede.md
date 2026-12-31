@@ -470,11 +470,11 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | # | O que fazer | O que deve aparecer |
 |---|---|---|
 | 1 | Entrar na conta pessoal pela primeira vez | O Começar abre sozinho no passo 1, com um código |
-| 2 | Entrar no Tenancy pelo botão e aprovar o código | O seu nome no alto e o primeiro terço do contorno fechado |
-| 3 | Marcar Claude e clicar em Instalar e entrar | "Instalando o Claude Code", depois o login do Claude no navegador |
-| 4 | Aprovar o código no GitHub e clicar em Criar meu brain | `<login>-brain` privado no GitHub e a tela dos espaços |
-| 5 | Trazer o Studio | Pasta `~/Espaços/Studio` e "Pronto. Os três passos estão feitos." |
-| 6 | Conectar o Google no fim | Pasta "Novasce OS/Documentos" no Drive com o que estava em Documentos |
+| 2 | Entrar no Tenancy pelo botão e aprovar o código | "Feito. Oi, <nome>." e o botão vira Continuar |
+| 3 | Marcar Claude e Codex e clicar em Instalar e entrar | "1 de 2: Claude.", depois "2 de 2: Codex.", com o login de cada um no navegador. Fechar no meio e reabrir: o passo 2, com as duas marcadas, e só instala a que falta |
+| 4 | Clicar em Conectar o GitHub e criar, e aprovar o código no navegador | "2 de 3: criando o seu brain" sem outro clique, e `<login>-brain` privado no GitHub |
+| 5 | Esperar o "3 de 3" e clicar em Continuar | Pastas `~/Brain` e `~/Espaços/Studio`, e "Pronto. É sua." |
+| 6 | Ligar Documentos na nuvem, no fim | Pasta "Novasce OS/Documentos" no Drive com o que estava em Documentos |
 | 7 | Fechar o Começar e entrar de novo | O Começar não abre; ele saiu do dock; volta pela Ajuda |
 | 8 | Encerrar sessão e entrar na manhã seguinte | O Meu dia do Tenancy abre uma vez |
 | 9 | Clicar no "?" com o Dolphin na frente | A Central com "Nesta tela · Arquivos" |
@@ -488,7 +488,7 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | 17 | Conta pessoal na sede: não mexer 5 min | A conta tranca e a TV volta à Sala; ao entrar de novo, os apps continuam abertos |
 | 18 | Montar uma versão de teste e deixar pronta | Aviso uma vez; "Depois" deixa o sinal "x pronta"; na Sede, o canto com Reiniciar só fora de rodada |
 | 19 | Tela de login | Cartão com o QR no canto; o celular abre `/os/esqueci?m=…` |
-| 20 | KDE: velocidade de animação em "Instantânea" e abrir o Começar | O terço aparece pintado, sem movimento |
+| 20 | KDE: velocidade de animação em "Instantânea" e abrir o Começar | A frequência do alto parada e o ponto do estado sem pulsar |
 
 Premissas para conferir aqui (do plano do M3): fundo por máquina em `/etc/plasmalogin.conf.d/`, KWallet abrindo sozinho, painel da voz como camada sem roubar foco, Chrome Flatpak e título "Sala da Novasce", acesso do OAuth App aos repositórios dos espaços, cliente do Google fora do modo de teste, `Meta+Espaço` livre.
 
