@@ -19,8 +19,10 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Fundo com a saudação e a frequência | `plasma/wallpapers/com.novasce.frequencia` |
 | "Buscar" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
 | Linha de aplicativos e "Tudo" | `plasma/plasmoids/com.novasce.linha` |
+| Relógio e a gaveta dos avisos | `plasma/plasmoids/com.novasce.avisos` |
 | Barras brancas | `plasma/desktoptheme/novasce-cara-nova` |
 | Moldura das janelas | `kwin/decorations/kwin4_decoration_qml_novasce` |
+| "Ao lado": duas janelas meio a meio | `kwin/scripts/com.novasce.aolado`; a palavra na moldura é o `AoLado.qml` |
 | Cores | `color-schemes/NovasceCaraNova.colors` |
 | Letras, com a licença ao lado | `fonts/novasce-cara-nova` |
 | Ícones da linha e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
@@ -29,7 +31,7 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 - `cara-nova/pecas.txt` é a lista única para a montagem, o pacote e a conferência; a do `novasce-cara` (`SHARE`) tem de ser igual, e o teste confere.
 - Os shaders são `cara-nova/fita.vert` e `fita.frag`. `cara-nova/compilar.sh` gera os `.qsb` no estágio `apps`, com o Qt da mesma base: eles não entram no git.
 - Letras: Inter Tight e Instrument Serif, as duas em SIL Open Font License 1.1, que permite redistribuir com o texto da licença junto. A letra do manual não tem licença de distribuição e não entra aqui.
-- A bandeja e o relógio são os do KDE: os quatro sinais da casa aparecem como na mesa de hoje.
+- A bandeja é a do KDE: os quatro sinais da casa aparecem como na mesa de hoje. O sino dela fica atrás da seta: é ele que mostra o aviso na tela, então não pode sair da bandeja.
 - Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte.
 
 ## Os ícones da casa
@@ -71,6 +73,41 @@ Uma tela só. O que é da máquina aparece primeiro e funciona sem rede; as tare
 
 O lugar de cada aplicativo sai da lista do `main.qml`, nunca do que está aberto: abrir e fechar não move ninguém. O último lugar é "Tudo", com o número de janelas abertas de aplicativos que não moram na linha; o toque abre a lista, para trazer à frente ou fechar. Pelo teclado: setas para cima e para baixo escolhem, Enter traz à frente, e seta para a direita e Enter (ou Delete) fecha.
 
+## Os avisos
+
+O relógio mostra quantos avisos esperam a pessoa, e o toque abre a gaveta. Não há servidor de avisos nosso: a lista é a do Plasma, pelo módulo `org.kde.notificationmanager`, no mesmo processo, sem ler arquivo nem usar rede.
+
+| Pedaço | Onde (`com.novasce.avisos/contents/`) |
+|---|---|
+| A regra: quem espera, o texto limpo, as 8h | `code/regra.js`, testado em `tests/avisos.test.py` |
+| O que funciona, sem tela | `ui/Avisos.qml` |
+| Cor, letra e medida | `ui/Pele.qml`, e só ele |
+| O desenho | `ui/Relogio.qml`, `ui/Gaveta.qml`, `ui/Aviso.qml` |
+
+- **"Espera você":** tem ação (ou tinha quando chegou), é urgente, ou é da casa e ficou sem prazo. Fica até a pessoa responder ou tocar em "Tirar". O resto é "Só para saber", e sai quando a gaveta fecha depois de a pessoa ver; no histórico do KDE ele continua.
+- **Programa da casa que pede resposta** manda `appname("Novasce OS")` com `Timeout::Never`, como a `novasce-barra` já faz.
+- **Reiniciar ou sair da conta apaga a lista:** o Plasma guarda os avisos só na memória. O silêncio fica, porque é configuração.
+- **Silêncio até amanhã** é o não perturbe do Plasma, até as 8h. Entre meia-noite e 5h, são as 8h do mesmo dia. Aviso crítico passa, a menos que a pessoa tenha desligado isso nas Configurações do KDE.
+- Fora da lista: o que as Configurações do KDE tiram do histórico (de fábrica, a área de transferência e o VLC) e o andamento de cópias, que segue na bandeja.
+- Teclado, na gaveta: setas escolhem, Enter faz, Delete tira, Esc fecha.
+
+## Duas janelas lado a lado
+
+"Ao lado" divide a tela entre a janela tocada e a última usada antes dela; outro toque, em qualquer uma das duas, devolve cada uma ao lugar de antes, inclusive tela cheia. Também está no menu da janela (Alt + F3, em "Extensões"), que serve às que desenham a própria moldura, e em Atalhos, sem tecla de fábrica.
+
+| Caso | O que acontece |
+|---|---|
+| Uma janela só na tela | Nada se move, e a tela diz "Abra outra janela nesta tela para pôr as duas lado a lado" |
+| Uma não encolhe até a metade | O corte anda até caber |
+| As duas não cabem, ou uma tem tamanho fixo | Nada se move, e a tela diz que não cabem |
+| Programa que não avisa o menor tamanho | As duas voltam ao lugar, com o mesmo recado |
+| Dois monitores | Cada um com o seu par; nenhuma janela muda de monitor |
+| O monitor sai com a tela dividida | A janela volta ao tamanho de antes, no monitor que ficou |
+| Fechar uma das duas | A outra volta ao lugar de antes |
+| Uma terceira janela pede "Ao lado" | A divisão de antes acaba, e a que sobrou volta |
+
+`node --test tests/ao-lado.test.js` roda o programa do KWin com um KWin de mentira.
+
 ## A abertura: da máquina ligando até a mesa
 
 São duas telas, e cada uma tem um dono. As duas mostram uma linha que conta o que já abriu, nunca o tempo que falta.
@@ -89,6 +126,8 @@ A tela de ligar não muda para ninguém sem a palavra de quem administra o repos
 
 - `ligar` para o painel, copia os arquivos que vai mexer para `~/.local/state/novasce/cara/antes`, troca só as chaves listadas em `CHAVES` e `GRUPOS`, roda o `mesa.js` e confere que as três peças abriram. Se uma não abriu, volta na hora.
 - `desligar` devolve essas chaves e os dois arquivos do painel. O que a pessoa mudou no resto enquanto a cara nova estava ligada continua valendo.
+- `desligar` também separa as janelas divididas e desfaz o não perturbe, mas só o que a gaveta ligou: o que a pessoa pôs pelo KDE fica.
+- Quem já tinha a cara nova ligada recebe a mesa da imagem nova na entrada seguinte: a vigia compara o `mesa.js` e as chaves com os de quando ligou, e refaz. A mesa de antes, guardada, não muda.
 - Cada peça grava a hora em que abriu (`vivo`). A cada entrada, `novasce-cara vigiar` confere; se em um minuto falta alguma, a mesa de antes volta e a pessoa recebe um aviso. Duas quedas do painel em 10 minutos fazem o mesmo.
 - Peça nova que a mesa não dispensa entra em `VIVAS` e grava o `vivo` no `Component.onCompleted`.
 
@@ -135,6 +174,9 @@ sudo systemctl reboot -i
 
 ## Armadilhas
 
+- O KWin leva um instante para mudar o tamanho de uma janela: ler `frameGeometry` logo depois de mandar devolve o tamanho velho.
+- O filtro de histórico do Plasma traz de fábrica o `@other`, que é todo programa sem nome conhecido, inclusive os da casa. A gaveta o tira da lista.
+- O Plasma tira os botões do aviso quando o programa que o mandou fecha: a ação se anota na chegada.
 - O JavaScript do QML não tem tudo o que o do navegador tem: `flatMap` não existe no Qt 6 desta base, e o erro só aparece no registro do `plasmashell`, com a busca vazia.
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).
 - O fundo só guarda configuração com `configuration.writeConfig()`; os aplicativos do painel guardam sozinhos.

@@ -73,6 +73,16 @@ conferir "comando da cara nova roda" /usr/bin/novasce-cara --help
 while read -r peca; do
   conferir "peça: $peca" test -e "/usr/share/$peca"
 done <"$REPO/cara-nova/pecas.txt"
+# Os avisos e o "Ao lado" usam estes pedaços do Plasma e do KWin: se um mudar de nome, a montagem para aqui.
+QML=/usr/lib64/qt6/qml/org/kde
+for modulo in notificationmanager plasma/clock taskmanager layershell; do
+  conferir "módulo do Plasma: $modulo" test -f "$QML/$modulo/qmldir"
+done
+for nome in notificationsInhibitedUntil historyBlacklistedApplications invokeDefaultAction ExpiredRole CriticalUrgency; do
+  conferir "servidor de avisos do Plasma tem $nome" sh -c "grep -rqs $nome $QML/notificationmanager"
+done
+conferir "o não perturbe se desfaz pelo kwriteconfig6" test -x /usr/bin/kwriteconfig6
+conferir "\"Ao lado\" vem desligado" sh -c "! grep -rqs aoladoEnabled=true /etc/xdg $LNF $PERFIL"
 for s in vert frag; do
   conferir "shader compilado: fita.$s.qsb" test -s "/usr/share/plasma/wallpapers/com.novasce.frequencia/contents/ui/fita.$s.qsb"
 done

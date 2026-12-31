@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "Põe as duas últimas janelas meio a meio, e devolve cada uma ao lugar de antes",
+        "EnabledByDefault": false,
+        "Id": "com.novasce.aolado",
+        "License": "Proprietária",
+        "Name": "Ao lado",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}
