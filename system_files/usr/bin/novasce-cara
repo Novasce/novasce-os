@@ -42,6 +42,7 @@ CHAVES = {  # arquivo > grupo > chave > valor. None: o valor sai na hora, em ves
     "kwinrc": {"[org.kde.kdecoration2]": {"library": "org.kde.kwin.aurorae", "theme": "kwin4_decoration_qml_novasce"},
         "[Plugins]": {"com.novasce.aoladoEnabled": "true"}},  # o "Ao lado" das janelas
     "ksplashrc": {"[KSplash]": {"Engine": "KSplashQML", "Theme": "com.novasce.caranova"}},  # a tela de carregar a mesa
+    "kscreenlockerrc": {"[Greeter][LnF][General]": {"novasce": "true"}},  # a tranca: sem a chave, a tela é a do KDE
 }
 NAO_PERTURBE = ("plasmanotifyrc", "[DoNotDisturb]", "Until")  # só volta ao de antes se quem o pôs foi a gaveta dos avisos
 ATALHOS = ("novasce-ao-lado", "novasce-separar")  # o que o "Ao lado" registra no KWin
@@ -53,7 +54,7 @@ SHARE = [  # tudo o que a cópia de uma conta instala em ~/.local/share
     "plasma/wallpapers/com.novasce.frequencia", "plasma/plasmoids/com.novasce.topo", "plasma/plasmoids/com.novasce.linha",
     "plasma/desktoptheme/novasce-cara-nova", "kwin/decorations/kwin4_decoration_qml_novasce",
     "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova", "plasma/look-and-feel/com.novasce.caranova",
-    "icons/novasce-cara-nova"]
+    "plasma/shells/com.novasce.tranca", "plasma/wallpapers/com.novasce.entrada", "icons/novasce-cara-nova"]
 FUNDO = "plasma/wallpapers/com.novasce.frequencia/contents/ui/"
 PRECISA = [FUNDO + "main.qml", FUNDO + "fita.vert.qsb", FUNDO + "fita.frag.qsb", "novasce/cara-nova/mesa.js", *SHARE]
 VIVAS = ("com.novasce.topo", "com.novasce.linha", "com.novasce.avisos", "com.novasce.frequencia")
@@ -62,6 +63,8 @@ PAINEL = "plasma-plasmashell.service"
 VIGIA = CONFIG / "autostart/novasce-cara-vigia.desktop"
 VOLTA = CONFIG / "systemd/user/novasce-cara-volta.service"
 GANCHO = CONFIG / f"systemd/user/{PAINEL}.d/novasce-cara.conf"
+# A tela de trancar é filha do KWin, que lê isto ao nascer: vale na entrada seguinte. Quem tira na hora é a chave do kscreenlockerrc.
+TRANCA = CONFIG / "systemd/user/plasma-kwin_wayland.service.d/novasce-cara.conf"
 
 
 # --- arquivos do KDE: grupos com linhas cruas, para devolver exatamente o que estava -----------------
@@ -299,6 +302,7 @@ def renova():
     if le(ESTADO / "antes/versao") == versao():
         return
     veste()
+    liga_guardas()  # a imagem pode trazer guarda nova, como o gancho da tranca
     avisa_programas()
     if monta():
         grava(ESTADO / "antes/versao", versao())
@@ -355,16 +359,18 @@ def liga_guardas():
     grava(VIGIA, f"[Desktop Entry]\nType=Application\nName=Novasce, conferência da cara nova\nExec={EU} vigiar\nOnlyShowIn=KDE;\nNoDisplay=true\n")
     grava(VOLTA, f"[Unit]\nDescription=Novasce OS: tira a cara nova quando o painel cai\n\n[Service]\nType=oneshot\nExecStart={EU} caiu\n")
     grava(GANCHO, f"[Unit]\nOnFailure={VOLTA.name}\n")
+    grava(TRANCA, "[Service]\nEnvironment=PLASMA_DEFAULT_SHELL=com.novasce.tranca\n")
     roda("systemctl", "--user", "daemon-reload")
 
 
 def tira_guardas():
-    for f in (VIGIA, VOLTA, GANCHO):
+    for f in (VIGIA, VOLTA, GANCHO, TRANCA):
         f.unlink(missing_ok=True)
-    try:
-        GANCHO.parent.rmdir()
-    except OSError:
-        pass
+    for f in (GANCHO, TRANCA):
+        try:
+            f.parent.rmdir()
+        except OSError:
+            pass
     roda("systemctl", "--user", "daemon-reload")
 
 
@@ -375,6 +381,11 @@ def diga(*x, **k):
         print(*x, flush=True, **k)
     except OSError:  # quem lia fechou, ou o terminal fechou: o trabalho segue até o fim
         sys.stdout = open(os.devnull, "w")
+
+
+def nao_para_no_meio():
+    """Fechar o terminal no meio da troca deixaria a pessoa sem painel. Os filhos herdam."""
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
 
 
 def ligar():
@@ -389,7 +400,7 @@ def ligar():
         diga("Nada mudou. Entre na sua mesa e rode de novo: a cara nova se liga com a mesa aberta.")
         return 1
     diga("Guardando a mesa de agora e pondo a cara nova. A tela pisca uma vez.")
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # fechar o terminal no meio deixaria a pessoa sem painel; os filhos herdam
+    nao_para_no_meio()
     roda("systemctl", "--user", "stop", PAINEL, tempo=60)
     try:
         guarda()
@@ -411,6 +422,7 @@ def ligar():
             roda("systemctl", "--user", "start", PAINEL, tempo=60)
         return 1
     diga("Pronto. Programa que já estava aberto pode precisar abrir de novo para pegar a letra e as cores.")
+    diga("A tela de trancar muda da próxima vez que você entrar.")
     diga(f"Para voltar à mesa de antes: {EU.name} desligar")
     return 0
 
@@ -419,6 +431,7 @@ def desligar(avisa=False):
     if not ligada():
         diga("A cara nova não está ligada. Nada mudou.")
         return 0
+    nao_para_no_meio()
     com_mesa = roda("systemctl", "--user", "is-active", "graphical-session.target")[1] == "active"
     if com_mesa:
         separa_janelas()
@@ -494,7 +507,7 @@ def remover():
             shutil.rmtree(alvo)
         else:
             alvo.unlink(missing_ok=True)
-    for pasta in ("kwin/decorations", "kwin/scripts", "kwin", "novasce", "plasma/look-and-feel", "icons"):  # só as que ficaram vazias
+    for pasta in ("kwin/decorations", "kwin/scripts", "kwin", "novasce", "plasma/look-and-feel", "plasma/shells", "icons"):  # só as que ficaram vazias
         try:
             (DADOS / pasta).rmdir()
         except OSError:
@@ -608,7 +621,7 @@ def medir():
 
 
 # --- a tela de entrar (máquina inteira, root) ---------------------------------------------------------
-# O Plasma Login Manager só aceita fundo, cores e ícones: o fundo vira a frequência sem saudação (com o
+# O Plasma Login Manager só aceita fundo, cores e ícones: o fundo vira a frequência com a hora sem sombra (com o
 # cartão do QR por cima, que o novasce-login-qr desenha), e as cores e a letra entram no kdeglobals do greeter.
 # O fundo vai no /etc/plasmalogin.conf: o que fica em /etc/plasmalogin.conf.d perde para o defaults.conf do
 # pacote (medido no ensaio de 30/12/2026), e o arquivo principal ganha dele.
@@ -619,9 +632,8 @@ ENTRADA_CHAVE = Path("/etc/novasce/entrada-cara-nova")  # o novasce-login-qr lê
 ENTRADA_CONTA = "plasmalogin"
 ENTRADA_ETC = Path("/etc")
 ENTRADA_FUNDO = {"plasmalogin.conf": {
-    "[Greeter]": {"WallpaperPluginId": "com.novasce.frequencia"},
-    "[Greeter][Wallpaper][com.novasce.frequencia][General]": {
-        "saudacao": "false", "cartao": "file:///var/lib/novasce-login/cartao.png"}}}
+    "[Greeter]": {"WallpaperPluginId": "com.novasce.entrada", "ShowClock": "false"},  # a hora do KDE tem sombra: a da casa vem no fundo
+    "[Greeter][Wallpaper][com.novasce.entrada][General]": {"cartao": "file:///var/lib/novasce-login/cartao.png"}}}
 
 
 def na_entrada(funcao):
@@ -663,6 +675,20 @@ def refaz_o_fundo():
     roda("systemctl", "start", "novasce-login-qr.service", tempo=90)
 
 
+def renova_entrada():
+    """Ligada por uma imagem anterior, a tela de entrar usa o fundo da mesa, que não desenha mais o cartão "Esqueceu a senha?"."""
+    arquivo = ENTRADA_ETC / "plasmalogin.conf"
+    s = secoes(le(arquivo))
+    if pega(s, "[Greeter]", "WallpaperPluginId") != "WallpaperPluginId=com.novasce.frequencia":
+        return
+    for chave in ("saudacao", "cartao"):
+        poe(s, "[Greeter][Wallpaper][com.novasce.frequencia][General]", chave, None)
+    for grupo, chaves in ENTRADA_FUNDO[arquivo.name].items():
+        for chave, valor in chaves.items():
+            poe(s, grupo, chave, f"{chave}={valor}")
+    grava(arquivo, texto_de(s))
+
+
 def entrada(acao):
     if os.getuid() != 0:
         diga("A tela de entrar é da máquina inteira: rode com sudo, e só com a palavra de quem decide pela máquina.")
@@ -671,6 +697,10 @@ def entrada(acao):
     if acao == "estado":
         diga("Tela de entrar da cara nova:", "ligada" if ligada_ja else "desligada")
         return 0
+    if acao == "renovar":  # o novasce-login-qr.service chama cada vez que a máquina liga
+        if ligada_ja and (PECAS / "plasma/wallpapers/com.novasce.entrada").exists():
+            renova_entrada()
+        return 0
     if acao in ("ligar", "desligar") and (atalho := atalho_na_entrada()):
         diga(f"Nada mudou: {atalho} é um atalho para outro lugar, e não deveria ser. Apague o atalho e rode de novo.")
         return 1
@@ -678,7 +708,7 @@ def entrada(acao):
         if ligada_ja:
             diga("A tela de entrar da cara nova já está ligada.")
             return 0
-        falta = [x for x in ("plasma/wallpapers/com.novasce.frequencia", "color-schemes/NovasceCaraNova.colors") if not (PECAS / x).exists()]
+        falta = [x for x in ("plasma/wallpapers/com.novasce.entrada", "plasma/wallpapers/com.novasce.frequencia", "color-schemes/NovasceCaraNova.colors") if not (PECAS / x).exists()]
         if falta:
             diga("Faltam peças da cara nova, então nada mudou:", *falta, sep="\n  ")
             return 1
@@ -694,6 +724,7 @@ def entrada(acao):
     if acao == "desligar":
         ENTRADA_CHAVE.unlink(missing_ok=True)
         if ligada_ja:
+            renova_entrada()
             na_entrada(devolve)
             for pasta in (ENTRADA_ESTADO, ENTRADA_ESTADO / "fundo"):
                 shutil.rmtree(pasta / "ultima", ignore_errors=True)

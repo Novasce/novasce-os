@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [{ "Name": "Novasce" }],
+        "Description": "O fundo da tela de entrar. Quem liga é o sudo novasce-cara entrada ligar.",
+        "Id": "com.novasce.entrada",
+        "License": "GPLv2+",
+        "Name": "Novasce, tela de entrar",
+        "Version": "1.0",
+        "Website": "https://novasce.com"
+    }
+}

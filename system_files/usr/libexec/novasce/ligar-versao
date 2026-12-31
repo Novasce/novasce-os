@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# Na primeira vez que a máquina liga numa versão nova, a tela de ligar da cara nova diz "Terminando a versão nova".
+# Com a tela de ligar de hoje, não faz nada. O serviço que chama não segura o arranque.
+set -euo pipefail
+
+conf=${NOVASCE_PLYMOUTHD_CONF:-/etc/plymouth/plymouthd.conf}
+lembra=${STATE_DIRECTORY:?rode pelo novasce-ligar-versao.service}/versao
+os_release=${NOVASCE_OS_RELEASE:-/usr/lib/os-release}
+
+grep -qx 'Theme=novasce-cara-nova' "$conf" || exit 0
+agora=$(sed -n 's/^IMAGE_VERSION="\?\([^"]*\)"\?$/\1/p' "$os_release")
+[ -n "$agora" ] || exit 0
+antes=$(cat "$lembra" 2>/dev/null || true)
+[ "$antes" != "$agora" ] || exit 0
+
+# Só quando a versão subiu: na primeira vez de todas não há com o que comparar, e voltar de versão não é versão nova.
+if [ -n "$antes" ] && [ "$(printf '%s\n%s\n' "$antes" "$agora" | sort -V | tail -n 1)" = "$agora" ]; then
+  plymouth update --status=novasce:versao-nova || true
+fi
+printf '%s\n' "$agora" >"$lembra"

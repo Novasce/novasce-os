@@ -1,0 +1,16 @@
+[Unit]
+Description=Novasce OS: diz na tela de ligar que esta é a primeira vez de uma versão nova
+DefaultDependencies=no
+After=local-fs.target plymouth-start.service
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=!plymouth.enable=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/novasce/ligar-versao
+StateDirectory=novasce-ligar
+TimeoutStartSec=5
+
+[Install]
+WantedBy=sysinit.target

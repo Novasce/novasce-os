@@ -18,7 +18,7 @@ pub fn textos(nome_maquina: &str, primeiro_nome: Option<&str>) -> (String, Strin
         _ => "Esqueceu a senha?".into(),
     };
     let linha = format!(
-        "Só o Eduardo troca a senha deste computador. Aponte o celular para o código: ele abre um chamado no Tenancy já dizendo que é o {}.",
+        "Só quem administra troca a senha deste computador. Aponte o celular para o código: ele abre um chamado no Tenancy já dizendo que é o {}.",
         primeira_minuscula(nome_maquina)
     );
     (titulo, linha)
@@ -76,7 +76,7 @@ mod testes {
     fn textos_com_e_sem_dono() {
         let (t, l) = textos("Notebook do Luan", Some("Luan"));
         assert_eq!(t, "Esqueceu a senha, Luan?");
-        assert_eq!(l, "Só o Eduardo troca a senha deste computador. Aponte o celular para o código: ele abre um chamado no Tenancy já dizendo que é o notebook do Luan.");
+        assert_eq!(l, "Só quem administra troca a senha deste computador. Aponte o celular para o código: ele abre um chamado no Tenancy já dizendo que é o notebook do Luan.");
         assert_eq!(textos("Sede", None).0, "Esqueceu a senha?");
     }
 

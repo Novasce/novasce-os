@@ -39,6 +39,7 @@ ANTES = {
     "plasma-org.kde.plasma.desktop-appletsrc": "[Containments][1]\nplugin=org.kde.plasma.folder\n",
     "plasmashellrc": "[Updates]\nperformed=a.js\n",
     "ksplashrc": "[KSplash]\nEngine=KSplashQML\nTheme=com.novasce.desktop\n",
+    "kscreenlockerrc": "[Daemon]\nTimeout=3\n\n[Greeter][LnF][General]\nalwaysShowClock=false\n",
 }
 
 
@@ -144,8 +145,8 @@ class Cara(unittest.TestCase):
             self.assertIn("Theme=breeze", g)
             self.assertTrue(c.ENTRADA_CHAVE.exists())
             conf = (c.ENTRADA_ETC / "plasmalogin.conf").read_text()
-            self.assertIn("WallpaperPluginId=com.novasce.frequencia", conf)
-            self.assertIn("saudacao=false", conf)
+            self.assertIn("WallpaperPluginId=com.novasce.entrada", conf)
+            self.assertIn("ShowClock=false", conf)
             self.assertIn("[Autologin]", conf)
             self.assertEqual(c.entrada("ligar"), 0, "ligar de novo não guarda a cara nova como se fosse a de antes")
             self.assertFalse(self.le("kwinrc") and "kwin4_decoration_qml_novasce" in self.le("kwinrc"), "a entrada não mexe na conta de quem roda")
@@ -155,6 +156,41 @@ class Cara(unittest.TestCase):
         self.assertFalse(c.ENTRADA_CHAVE.exists())
         self.assertEqual(len(refeito), 2)
         self.assertEqual(c.CONFIG, self.config, "a casa de quem roda volta a ser a de antes")
+
+    def test_entrada_ligada_pela_imagem_anterior_se_refaz_com_o_cartao(self):
+        from unittest import mock
+        c, casa = self.c, Path(self.tmp.name)
+        c.ENTRADA_CONFIG, c.ENTRADA_ESTADO, c.ENTRADA_CHAVE, c.ENTRADA_ETC = casa / "greeter/.config", casa / "login/cara", casa / "etc/entrada-cara-nova", casa / "etc"
+        c.ENTRADA_ETC.mkdir()
+        conf, principal = c.ENTRADA_ETC / "plasmalogin.conf", "[Autologin]\n\n[General]\n\n[Users]\n"
+        conf.write_text(principal)
+        do_antigo = {"plasmalogin.conf": {  # o que a 2026.12.31.2 grava
+            "[Greeter]": {"WallpaperPluginId": "com.novasce.frequencia"},
+            "[Greeter][Wallpaper][com.novasce.frequencia][General]": {"saudacao": "false", "cartao": "file:///var/lib/novasce-login/cartao.png"}}}
+        with mock.patch.object(c.os, "getuid", return_value=0), mock.patch.object(c, "refaz_o_fundo", lambda: None), mock.patch.object(c, "da_conta_do_greeter", lambda: None):
+            self.assertEqual(c.entrada("renovar"), 0)
+            self.assertEqual(conf.read_text(), principal, "desligada, nada muda")
+            for renova in (True, False):
+                with mock.patch.object(c, "ENTRADA_FUNDO", do_antigo):
+                    c.entrada("ligar")
+                antigo = conf.read_text()
+                self.assertIn("WallpaperPluginId=com.novasce.frequencia", antigo)
+                if renova:
+                    with mock.patch.object(c, "PECAS", casa / "sem-as-pecas"):
+                        c.entrada("renovar")
+                    self.assertEqual(conf.read_text(), antigo, "sem a peça nova, fica como está")
+                    c.entrada("renovar")
+                    s = c.secoes(conf.read_text())
+                    self.assertEqual(c.pega(s, "[Greeter]", "WallpaperPluginId"), "WallpaperPluginId=com.novasce.entrada")
+                    self.assertEqual(c.pega(s, "[Greeter][Wallpaper][com.novasce.entrada][General]", "cartao"), "cartao=file:///var/lib/novasce-login/cartao.png")
+                    self.assertNotIn("frequencia", conf.read_text())
+                    novo = conf.read_text()
+                    c.entrada("renovar")
+                    self.assertEqual(conf.read_text(), novo)
+                c.entrada("desligar")
+                self.assertEqual(conf.read_text(), principal, "a volta é byte a byte, com ou sem o passo")
+        servico = (RAIZ / "system_files/usr/lib/systemd/system/novasce-login-qr.service").read_text()
+        self.assertIn("ExecStartPre=-/usr/bin/novasce-cara entrada renovar\nExecStart=", servico)
 
     def test_entrada_recusa_atalho_na_pasta_da_conta_do_greeter(self):
         from unittest import mock
@@ -214,6 +250,121 @@ class Cara(unittest.TestCase):
         for nome, texto in ANTES.items():
             self.assertEqual(self.le(nome), texto, nome)
 
+    def test_fechar_o_terminal_no_meio_nao_para_a_volta(self):
+        from unittest import mock
+        c, feito = self.c, []
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.getsignal(signal.SIGHUP))
+        c.guarda()
+        c.veste()
+
+        def roda(*cmd, **_):
+            feito.append(cmd[2])
+            if cmd[2] == "stop":
+                os.kill(os.getpid(), signal.SIGHUP)  # sem a proteção, o teste morre aqui
+            return 0, "active"
+
+        with mock.patch.multiple(c, roda=roda, avisa_programas=lambda: None, solta_atalho=lambda: None):
+            self.assertEqual(c.desligar(), 0)
+        self.assertEqual([x for x in feito if x in ("stop", "start")], ["stop", "start"])
+        self.assertFalse(c.ligada())
+        for nome, texto in ANTES.items():
+            self.assertEqual(self.le(nome), texto, nome)
+
+    def test_a_tranca_entra_e_sai_com_a_cara_nova(self):
+        from unittest import mock
+        c = self.c
+        gancho = self.config / "systemd/user/plasma-kwin_wayland.service.d/novasce-cara.conf"
+        with mock.patch.object(c, "roda", lambda *_, **__: (0, "")):
+            c.guarda()
+            c.veste()
+            c.liga_guardas()
+            self.assertEqual(gancho.read_text(), "[Service]\nEnvironment=PLASMA_DEFAULT_SHELL=com.novasce.tranca\n")
+            s = c.secoes(self.le("kscreenlockerrc"))
+            self.assertEqual(c.pega(s, "[Greeter][LnF][General]", "novasce"), "novasce=true")
+            self.assertEqual(c.pega(s, "[Daemon]", "Timeout"), "Timeout=3", "o tempo que a pessoa escolheu para trancar fica")
+            self.assertEqual(c.desligar(), 0)
+        self.assertEqual(self.le("kscreenlockerrc"), ANTES["kscreenlockerrc"])
+        self.assertFalse(gancho.parent.exists())
+        # O nome do pacote, o arquivo que o kscreenlocker procura e a chave têm de bater com o que o comando grava.
+        pacote = SHARE / "plasma/shells/com.novasce.tranca"
+        meta = json.loads((pacote / "metadata.json").read_text())
+        self.assertEqual((meta["KPlugin"]["Id"], meta["X-Plasma-APIVersion"]), ("com.novasce.tranca", "2"))
+        self.assertIn('<entry name="novasce" type="Bool"><default>false</default>', (pacote / "contents/lockscreen/config.xml").read_text())
+
+    def test_quem_ja_tinha_a_cara_nova_recebe_a_tranca_com_a_imagem(self):
+        """Ligou numa imagem sem a tranca, que não guardou o kscreenlockerrc, e recebeu esta."""
+        from unittest import mock
+        c = self.c
+        gancho = self.config / "systemd/user/plasma-kwin_wayland.service.d/novasce-cara.conf"
+        with mock.patch.multiple(c, roda=lambda *_, **__: (0, ""), monta=lambda: True):
+            novas = c.CHAVES
+            with mock.patch.object(c, "CHAVES", {n: g for n, g in novas.items() if n != "kscreenlockerrc"}):
+                c.guarda()
+                c.veste()
+                c.grava(c.ESTADO / "antes/versao", c.versao())
+            self.assertFalse(gancho.exists())
+            c.renova()
+            self.assertTrue(gancho.exists(), "sem o gancho, a tranca segue a do KDE")
+            self.assertEqual(c.pega(c.secoes(self.le("kscreenlockerrc")), "[Greeter][LnF][General]", "novasce"), "novasce=true")
+            self.assertEqual(c.desligar(), 0)
+        self.assertFalse(gancho.exists())
+        for nome, texto in ANTES.items():
+            self.assertEqual(self.le(nome), texto, nome)
+
+    def test_a_porta_da_tranca_nao_depende_do_desenho(self):
+        """A porta escolhe a tela, e só o que vem no Qt pode fazer falta a ela. Destrancar é do KDE: ninguém aqui toca no logind."""
+        pasta = SHARE / "plasma/shells/com.novasce.tranca/contents/lockscreen"
+        porta = (pasta / "LockScreen.qml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^import .*", porta, re.M), ["import QtQuick"])
+        self.assertIn("org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml", porta)
+        self.assertIn('"Reserva.qml"', porta)
+        self.assertEqual(re.findall(r"^import .*", (pasta / "Reserva.qml").read_text(encoding="utf-8"), re.M), ["import QtQuick"])
+        for f in pasta.glob("*.qml"):
+            self.assertIsNone(re.search(r"loginctl|login1|DBus|XMLHttpRequest", f.read_text(encoding="utf-8")), f.name)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_enter_antes_de_o_kde_pedir_a_senha(self):
+        """O KDE perde a resposta dada dentro do aviso da pergunta: ela vai na volta seguinte do laço, uma vez só."""
+        kde = """const fila = [], Qt = { callLater: f => fila.includes(f) || fila.push(f), quit: () => r.push("sai") };
+            const volta = () => fila.splice(0).forEach(f => f());
+            let avisando = false;
+            const authenticator = { startAuthenticating: () => r.push("começa"), stopAuthenticating: () => r.push("para"), respond: s => r.push((avisando ? "perdida " : "recebida ") + s) };
+            const pergunta = () => { avisando = true; pedido("Senha:"); pedido("Senha:"); avisando = false; volta() };
+            """
+        f = r"\n    (function %s\(.*?\n    \})\n"
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        tempo = r"Timer \{ interval: 20000; running: %s; onTriggered: (\{.*?\}) \}\n"
+        desenho = self.no_node("../shells/com.novasce.tranca/contents/lockscreen/Desenho.qml",
+            [f % "pedido", linha % "mandaGuardada", f % "manda", f % "envia", linha % "limpa", tempo % r"Comum\.conferindo"], kde + """
+            const Comum = { senha: "", pediu: false, guardada: false, conferindo: false, aberta: false }, campo = { get text() { return Comum.senha } }, tela = { limpa };
+            @0; @1; @2; @3; @4; const acabou = () => @5;
+            Comum.senha = "certa"; envia(); envia(); pergunta(); r.push(Comum.conferindo);
+            Comum.conferindo = false; pergunta(); Comum.senha = "outra"; envia();
+            Comum.conferindo = false; envia(); acabou(); r.push([Comum.conferindo, Comum.senha]); pergunta();
+            envia(); Comum.conferindo = false; envia(); limpa(); pergunta()""")
+        self.assertEqual(desenho, ["começa", "recebida certa", True, "recebida outra", "começa", "para", "começa", [False, "outra"], "recebida outra", "começa"])
+        reserva = self.no_node("../shells/com.novasce.tranca/contents/lockscreen/Reserva.qml",
+            [linha % "pedido", linha % "mandaGuardada", linha % "manda", r"onAccepted: (\{.*?\n                \})\n", r"function onFailed(\(tipo\) \{.*?\n        \})\n", tempo % r"reserva\.conferindo"], kde + """
+            let pediu = false, guardada = false, conferindo = false; const campo = { text: "" }, aviso = {};
+            @0; @1; @2;
+            const reserva = { manda, get pediu() { return pediu }, set pediu(v) { pediu = v }, get guardada() { return guardada }, set guardada(v) { guardada = v }, get conferindo() { return conferindo }, set conferindo(v) { conferindo = v } };
+            const enter = t => { const text = campo.text = t; @3 }, falhou = tipo => (function @4)(tipo), acabou = () => @5;
+            enter("certa"); enter("certa"); pergunta(); r.push(aviso.text); falhou(0); r.push(campo.text, conferindo); pergunta();
+            enter("outra"); acabou(); r.push([conferindo, campo.text]); enter(""); pergunta()""")
+        self.assertEqual(reserva, ["recebida certa", "Conferindo", "começa", "", False, "recebida outra", "para", "começa", [False, "outra"]])
+
+    def test_o_fundo_da_entrada_so_importa_o_que_nao_falha(self):
+        ui = SHARE / "plasma/wallpapers/com.novasce.entrada/contents/ui"
+        main = (ui / "main.qml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^import .*", main, re.M), ["import QtQuick", "import org.kde.plasma.plasmoid"])
+        # A linha da tela de ligar e a da tela de entrar moram no mesmo lugar.
+        script = (SHARE / "plymouth/themes/novasce-cara-nova/novasce-cara-nova.script").read_text(encoding="utf-8")
+        entrada = (ui / "Entrada.qml").read_text(encoding="utf-8")
+        self.assertIn("A * 0.583", script)
+        self.assertIn("alturaDaLinha: .583", entrada)
+        self.assertIn("L * 0.125", script)
+        self.assertIn("entrada.width * .125", entrada)
+
     def programa(self, nome):
         arq = SHARE / "plasma/plasmoids/com.novasce.topo/contents/code" / nome
         spec = importlib.util.spec_from_file_location(nome[:-3], arq)
@@ -265,6 +416,26 @@ class Cara(unittest.TestCase):
         saida = subprocess.run(["node", "-e", f"const r = [];{js};console.log(JSON.stringify(r))"], capture_output=True, text=True)
         self.assertEqual(saida.returncode, 0, saida.stderr)
         return json.loads(saida.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_a_busca_mostra_aplicativo_que_nao_e_da_casa(self):
+        """O KDE dá o aplicativo com o código exec://, o mesmo do comando de terminal. Copiado do Plasma 6.8.4."""
+        do_kde = [["exec:///usr/bin/konsole", "Konsole", "org.kde.konsole"], ["exec:///usr/bin/systemsettings", "Configurações do sistema", "systemsettings"],
+                  ["exec:///usr/bin/konsole-comando", "Executar konsole", ""], ["exec:///usr/libexec/novasce/abrir-web tenancy", "Tenancy", "novasce-tenancy"],
+                  ["exec:///usr/bin/tenancy", "Tenancy", "com.novasce.Tenancy"], ["krunner_systemsettings_kcm_soundtheme", "Sons do sistema", "kcm_soundtheme"], ["krunner_keys", "Abrir nova janela - Konsole", ""]]
+        f = r"\n    (function %s\(.*?\n    \})\n"
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
+            [f % "arruma", linha % "liso", linha % "peso", linha % "caminho", r"readonly property var fontes: (\[[^\n]*\])"], f"const tudo = {json.dumps(do_kde)}; let doKde = [];" + """
+            let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, fontes = @4, reservas = ["novasce-tenancy"];
+            const Milou = { ResultsModel: { IdRole: 0, UrlsRole: 2, CategoryRole: 3 } }, Qt = { DisplayRole: 1, DecorationRole: 4 }, TaskManager = { AbstractTasksModel: {} };
+            const busca = { rowCount: () => doKde.length, index: i => i, data: (i, papel) => papel === 2 ? (doKde[i][2] ? ["file:///usr/share/applications/" + doKde[i][2] + ".desktop"] : []) : doKde[i][papel] };
+            const casa = ["com.novasce.Tenancy", "Tenancy", "tenancy"], atalhos = { count: 1, makeModelIndex: i => i, data: () => casa[0] }, app = () => casa, figura = n => n, achaArquivos = () => [];
+            @1; @2; @3; @0;
+            for (termo of ["konsole", "sistema", "tenancy"]) { doKde = tudo.filter(m => liso(m[1]).includes(termo)); arruma(); r.push(itens.map(i => i.nome + ", " + i.tipo)) }""")
+        self.assertEqual(r[0], ["Konsole, Aplicativo"], "sem o comando de terminal e sem o atalho de teclado")
+        self.assertEqual(r[1], ["Configurações do sistema, Aplicativo", "Sons do sistema, Ajuste"])
+        self.assertEqual(r[2], ["Tenancy, Aplicativo"], "um Tenancy só")
 
     @unittest.skipUnless(shutil.which("node"), "sem node")
     def test_busca_fechada_nao_guarda_a_lista_e_clique_duplo_abre_uma_vez(self):

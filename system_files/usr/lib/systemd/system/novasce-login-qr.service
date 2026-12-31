@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+ExecStartPre=-/usr/bin/novasce-cara entrada renovar
 ExecStart=/usr/libexec/novasce/novasce-login-qr
 
 [Install]

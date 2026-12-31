@@ -103,12 +103,16 @@ for licenca in InterTight-OFL.txt InstrumentSerif-OFL.txt; do
 done
 conferir "nenhuma letra sem licença na imagem" sh -c "! fc-list : family | grep -qi helonik"
 conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova -e com.novasce.caranova -e Theme=novasce-cara-nova $LNF $PERFIL /etc/xdg"
-for peca in catavento trilho linha ponto nome pedido; do
+for peca in catavento trilho linha ponto branco ligando versao desligando reiniciando titulo campo caps errada errada-caps vazia; do
   conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
 done
+conferir "aviso da versão nova na tela de ligar" systemctl is-enabled novasce-ligar-versao.service
+# A tranca da casa cai na do KDE quando falha, então o arquivo dela tem de estar onde a porta procura.
+conferir "a tela de trancar do KDE está onde a da casa procura" test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml
+conferir "a tranca da casa vem desligada" sh -c "! grep -rqs com.novasce.tranca /etc/systemd /usr/lib/systemd /etc/xdg /etc/environment $PERFIL"
 conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /etc/plymouth/plymouthd.conf"
 # O que o `novasce-cara entrada ligar` grava: o nome do fundo no plasmalogin.conf e a chave em /etc/novasce.
-conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs com.novasce.frequencia /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin && test ! -e /etc/novasce/entrada-cara-nova"
+conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs -e com.novasce.frequencia -e com.novasce.entrada /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin && test ! -e /etc/novasce/entrada-cara-nova"
 
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version

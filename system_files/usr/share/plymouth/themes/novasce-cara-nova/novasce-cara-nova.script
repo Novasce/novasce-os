@@ -1,94 +1,267 @@
 // Novasce OS: tela de ligar da cara nova (Plymouth, plugin script). Vem desligada (docs/cara-nova.md).
-// Fundo branco, cata-vento verde #00666C parado e uma linha que mostra o progresso, sem prometer tempo.
-// Nada gira e não há pontinhos. A senha do disco aparece com a mesma cara.
+// Fundo branco, o cata-vento verde parado, uma linha que se enche e uma palavra. Nada gira.
+// A senha do disco aparece na mesma tela. A linha termina onde a tela de entrar a transforma na frequência.
 
 Window.SetBackgroundTopColor(1.0, 1.0, 1.0);
 Window.SetBackgroundBottomColor(1.0, 1.0, 1.0);
 
-L = Window.GetWidth();
-A = Window.GetHeight();
-X0 = Window.GetX();
-Y0 = Window.GetY();
-
-// Cata-vento: 10% da altura, com o centro a 45% da altura.
-logo_base = Image("catavento.png");
-lado = Math.Int(A * 0.1);
-logo_img = logo_base.Scale(Math.Int(lado * logo_base.GetWidth() / logo_base.GetHeight()), lado);
-logo = Sprite(logo_img);
-logo.SetX(X0 + Math.Int((L - logo_img.GetWidth()) / 2));
-logo.SetY(Y0 + Math.Int(A * 0.45 - logo_img.GetHeight() / 2));
-logo.SetZ(10);
-
-// Linha de progresso: 12,5% da largura, 2 px, a 58,3% da altura. Conta o boot, não o relógio.
-larg = Math.Int(L * 0.125);
-trilho = Sprite(Image("trilho.png").Scale(larg, 2));
-trilho.SetX(X0 + Math.Int((L - larg) / 2));
-trilho.SetY(Y0 + Math.Int(A * 0.583));
-trilho.SetZ(10);
-
-linha_base = Image("linha.png");
-linha = Sprite();
-linha.SetX(trilho.GetX());
-linha.SetY(trilho.GetY());
-linha.SetZ(11);
-
-fun progresso_cb(duracao, progresso) {
-  w = Math.Int(larg * progresso);
-  if (w < 1) w = 1;
-  linha.SetImage(linha_base.Scale(w, 2));
+// O Plymouth põe todos os monitores no mesmo quadro, cada um centrado nele: o que está no centro do quadro está no
+// centro de cada monitor. Quando um monitor aparece depois, o quadro cresce e o arruma() refaz tudo.
+fun mede() {
+  global.L = Window.GetWidth();
+  global.A = Window.GetHeight();
+  global.X0 = Window.GetX();
+  global.Y0 = Window.GetY();
 }
-Plymouth.SetBootProgressFunction(progresso_cb);
+mede();
 
-// "Novasce OS" a 6,1% do pé, com 3% da altura, em chumbo.
-nome_base = Image("nome.png");
-nh = Math.Int(A * 0.03);
-nome_img = nome_base.Scale(Math.Int(nh * nome_base.GetWidth() / nome_base.GetHeight()), nh);
-nome = Sprite(nome_img);
-nome.SetX(X0 + Math.Int((L - nome_img.GetWidth()) / 2));
-nome.SetY(Y0 + A - Math.Int(A * 0.061) - nh);
-nome.SetZ(10);
+fun centro(sprite, imagem, y, z) {
+  sprite.SetX(X0 + Math.Int((L - imagem.GetWidth()) / 2));
+  sprite.SetY(Y0 + Math.Int(y));
+  sprite.SetZ(z);
+}
 
-// Senha do disco: o texto no lugar da linha e um ponto por letra digitada.
-pedido_base = Image("pedido.png");
-ph = Math.Int(A * 0.028);
-pedido_img = pedido_base.Scale(Math.Int(ph * pedido_base.GetWidth() / pedido_base.GetHeight()), ph);
-pedido = Sprite(pedido_img);
-pedido.SetX(X0 + Math.Int((L - pedido_img.GetWidth()) / 2));
-pedido.SetY(trilho.GetY() - Math.Int(ph / 2));
-pedido.SetZ(20);
-pedido.SetOpacity(0);
+// As palavras são imagens de 48 de altura e letra 30, feitas do vetor na montagem. O initramfs não leva fonte.
+fun palavra(nome, altura) {
+  base = Image(nome + ".png");
+  largura = Math.Int(altura * base.GetWidth() / base.GetHeight());
+  if (largura > L) {
+    altura = Math.Int(altura * L / largura);
+    largura = L;
+  }
+  return base.Scale(largura, altura);
+}
 
-ponto_img = Image("ponto.png").Scale(Math.Int(A * 0.012), Math.Int(A * 0.012));
+logo_base = Image("catavento.png");
+trilho_base = Image("trilho.png");
+linha_base = Image("linha.png");
+branco_base = Image("branco.png");
+ponto_base = Image("ponto.png");
+logo = Sprite();
+trilho = Sprite();
+linha = Sprite();
+dizer = Sprite();
+titulo = Sprite();
+borda = Sprite();
+dentro = Sprite();
+campo = Sprite();
+aviso = Sprite();
+
+modo = Plymouth.GetMode();
+ligando = 1;
+dizendo = "ligando";
+if (modo == "shutdown") { ligando = 0; dizendo = "desligando"; }
+if (modo == "reboot") { ligando = 0; dizendo = "reiniciando"; }
+
+fun diz(nome) {
+  global.dizendo = nome;
+  img = palavra(nome, Math.Int(A * 0.028));
+  global.dizer.SetImage(img);
+  centro(global.dizer, img, A * 0.605, 10);
+}
+
+// O que já abriu, na ordem em que abre. O systemd avisa o Plymouth a cada serviço, e a linha anda quando um destes
+// chega: conta o caminho feito, nunca o tempo que falta. Serviço que não vier não segura a linha: o seguinte passa por ele.
+marco[0] = "dracut-pre-mount.service";
+marco[1] = "sysroot.mount";
+marco[2] = "dracut-pre-pivot.service";
+marco[3] = "plymouth-switch-root.service";
+marco[4] = "systemd-journald.service";
+marco[5] = "systemd-udevd.service";
+marco[6] = "systemd-tmpfiles-setup.service";
+marco[7] = "systemd-update-utmp.service";
+marco[8] = "systemd-resolved.service";
+marco[9] = "dbus-broker.service";
+marco[10] = "systemd-logind.service";
+marco[11] = "NetworkManager.service";
+marco[12] = "systemd-user-sessions.service";
+marcos = 13;
+
+alvo = 0.04;
+agora = 0.04;
+desenhada = 0;
+
+fun chegou_cb(quem) {
+  if (quem == "novasce:versao-nova" && global.ligando == 1) {
+    diz("versao");
+  }
+  if (quem == "novasce:pronta") {
+    global.alvo = 1;
+    global.agora = 1;
+  }
+  for (i = 0; i < global.marcos; i++) {
+    if (global.marco[i] == quem) {
+      parte = (i + 1) / (global.marcos + 1);
+      if (parte > global.alvo) global.alvo = parte;
+    }
+  }
+}
+Plymouth.SetUpdateStatusFunction(chegou_cb);
+
+fun enche(parte) {
+  w = Math.Int(global.larg * parte);
+  if (w != global.desenhada) {
+    global.desenhada = w;
+    global.linha.SetImage(global.linha_base.Scale(w, 2));
+  }
+}
+
+// A senha do disco, na mesma tela: o título, o campo com um ponto por letra e uma linha de aviso.
+aviso_agora = "";
 total_pontos = 0;
 
-fun senha_cb(prompt, quantos) {
-  trilho.SetOpacity(0);
-  linha.SetOpacity(0);
-  pedido.SetOpacity(1);
-  passo = ponto_img.GetWidth() + Math.Int(A * 0.008);
-  inicio = X0 + Math.Int((L - quantos * passo) / 2);
+pedindo = 0;    // a tela da senha está de pé
+digitou = 0;    // letras no campo agora
+enviou = 0;     // a tela da senha saiu: 1 com alguma coisa digitada, 2 com o campo vazio
+errou = 0;      // 1: a senha não abriu; 2: Enter sem senha
+pedido = "";    // o que o sistema perguntou por último
+
+fun avisa(nome) {
+  if (nome == global.aviso_agora) return;
+  global.aviso_agora = nome;
+  if (nome == "") {
+    global.aviso.SetOpacity(0);
+    return;
+  }
+  img = palavra(nome, Math.Int(A * 0.026));
+  global.aviso.SetImage(img);
+  centro(global.aviso, img, A * 0.675, 22);
+  global.aviso.SetOpacity(1);
+}
+
+fun pontos(quantos) {
+  if (quantos > global.cabem) quantos = global.cabem;
+  inicio = X0 + Math.Int((L - quantos * global.passo) / 2);
   for (i = 0; i < quantos; i++) {
     if (i >= global.total_pontos) {
-      global.ponto[i] = Sprite(ponto_img);
-      global.ponto[i].SetZ(20);
+      global.ponto[i] = Sprite();
+      global.ponto[i].SetZ(23);
       global.total_pontos = i + 1;
     }
-    global.ponto[i].SetX(inicio + i * passo);
-    global.ponto[i].SetY(pedido.GetY() + pedido_img.GetHeight() + Math.Int(A * 0.02));
+    global.ponto[i].SetImage(global.ponto_img);
+    global.ponto[i].SetY(Y0 + Math.Int(A * 0.62 + (global.ch - global.ponto_img.GetHeight()) / 2));
+    global.ponto[i].SetX(inicio + i * global.passo);
     global.ponto[i].SetOpacity(1);
   }
-  for (i = quantos; i < global.total_pontos; i++) {
-    global.ponto[i].SetOpacity(0);
+  for (i = quantos; i < global.total_pontos; i++) global.ponto[i].SetOpacity(0);
+}
+
+fun mostra_senha(sim) {
+  nao = 1 - sim;
+  if (global.ligando == 1) {
+    global.trilho.SetOpacity(nao);
+    global.linha.SetOpacity(nao);
   }
+  global.dizer.SetOpacity(nao);
+  global.titulo.SetOpacity(sim);
+  global.borda.SetOpacity(sim);
+  global.dentro.SetOpacity(sim);
+  global.campo.SetOpacity(sim);
+}
+
+fun arruma() {
+  mede();
+
+  // Cata-vento: 10% da altura, com o centro a 45% da altura.
+  lado = Math.Int(A * 0.1);
+  img = global.logo_base.Scale(Math.Int(lado * global.logo_base.GetWidth() / global.logo_base.GetHeight()), lado);
+  global.logo.SetImage(img);
+  centro(global.logo, img, A * 0.45 - lado / 2, 10);
+
+  // A linha: 12,5% da largura, 2 px, a 58,3% da altura.
+  global.larg = Math.Int(L * 0.125);
+  img = global.trilho_base.Scale(global.larg, 2);
+  global.trilho.SetImage(img);
+  centro(global.trilho, img, A * 0.583, 10);
+  global.linha.SetX(global.trilho.GetX());
+  global.linha.SetY(global.trilho.GetY());
+  global.linha.SetZ(11);
+  global.desenhada = 0;
+  enche(global.agora);
+  if (global.ligando == 0) {
+    global.trilho.SetOpacity(0);
+    global.linha.SetOpacity(0);
+  }
+  diz(global.dizendo);
+
+  // A senha do disco.
+  img = palavra("titulo", Math.Int(A * 0.045));
+  global.titulo.SetImage(img);
+  centro(global.titulo, img, A * 0.555, 20);
+  global.cw = Math.Int(A * 0.32);
+  if (global.cw > L * 0.86) global.cw = Math.Int(L * 0.86);
+  global.ch = Math.Int(A * 0.041);
+  img = global.linha_base.Scale(global.cw, global.ch);
+  global.borda.SetImage(img);
+  centro(global.borda, img, A * 0.62, 20);
+  img = global.branco_base.Scale(global.cw - 2, global.ch - 2);
+  global.dentro.SetImage(img);
+  centro(global.dentro, img, A * 0.62 + 1, 21);
+  img = palavra("campo", Math.Int(A * 0.026));
+  global.campo.SetImage(img);
+  centro(global.campo, img, A * 0.62 + (global.ch - img.GetHeight()) / 2, 22);
+  global.ponto_img = global.ponto_base.Scale(Math.Int(A * 0.012), Math.Int(A * 0.012));
+  global.passo = global.ponto_img.GetWidth() + Math.Int(A * 0.006);
+  global.cabem = Math.Int((global.cw - global.ch) / global.passo);
+
+  mostra_senha(global.pedindo);
+  if (global.digitou > 0) global.campo.SetOpacity(0);
+  pontos(global.digitou);
+  nome = global.aviso_agora;
+  global.aviso_agora = "";
+  avisa(nome);
+}
+arruma();
+Plymouth.SetDisplayHotplugFunction(arruma);
+
+fun senha_cb(pergunta, quantos) {
+  if (global.pedindo == 0) {
+    mostra_senha(1);
+    global.pedindo = 1;
+    // A mesma pergunta de novo, depois de um Enter: a senha não abriu, ou faltou. Outra pergunta é outro disco.
+    global.errou = 0;
+    if (pergunta == global.pedido) global.errou = global.enviou;
+    global.pedido = pergunta;
+    global.enviou = 0;
+  }
+  if (quantos > 0) {
+    global.errou = 0;
+    global.campo.SetOpacity(0);
+  } else {
+    global.campo.SetOpacity(1);
+  }
+  global.digitou = quantos;
+  pontos(quantos);
 }
 Plymouth.SetDisplayPasswordFunction(senha_cb);
 
 fun normal_cb() {
-  pedido.SetOpacity(0);
-  for (i = 0; i < global.total_pontos; i++) {
-    global.ponto[i].SetOpacity(0);
+  if (global.pedindo == 1) {
+    global.enviou = 2;
+    if (global.digitou > 0) global.enviou = 1;
+    global.pedindo = 0;
+    global.digitou = 0;
+    pontos(0);
+    avisa("");
+    mostra_senha(0);
   }
-  trilho.SetOpacity(1);
-  linha.SetOpacity(1);
 }
 Plymouth.SetDisplayNormalFunction(normal_cb);
+
+fun quadro_cb() {
+  if (global.pedindo == 1) {
+    caps = Plymouth.GetCapslockState();
+    nome = "";
+    if (caps) nome = "caps";
+    if (global.errou == 1) {
+      nome = "errada";
+      if (caps) nome = "errada-caps";
+    }
+    if (global.errou == 2) nome = "vazia";
+    avisa(nome);
+  } else if (global.ligando == 1) {
+    global.agora = global.agora + (global.alvo - global.agora) * 0.15;
+    enche(global.agora);
+  }
+}
+Plymouth.SetRefreshFunction(quadro_cb);

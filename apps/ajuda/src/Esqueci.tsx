@@ -15,7 +15,7 @@ export function Esqueci({ voltar }: { voltar: () => void }) {
       <div className="esqueci-texto">
         <Titulo como="h2">{d?.titulo ?? (erro ? "Não deu para gerar o código" : "Esqueceu a senha?")}</Titulo>
         <p className="resumo">{erro || d?.linha || ""}</p>
-        <p style={{ fontSize: 15, color: "var(--muted)", margin: 0 }}>Sem celular? Fale com o Eduardo.</p>
+        <p style={{ fontSize: 15, color: "var(--muted)", margin: 0 }}>Sem celular? Fale com quem administra.</p>
         <div style={{ marginTop: "auto" }}><Botao onClick={voltar}>Voltar</Botao></div>
       </div>
     </section>

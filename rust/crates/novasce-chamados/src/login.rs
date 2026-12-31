@@ -217,13 +217,13 @@ mod testes {
     #[test]
     fn quebra_a_linha_em_pedacos() {
         let l = quebrar(
-            "Só o Eduardo troca a senha deste computador. Aponte o celular para o código.",
+            "Só quem administra troca a senha deste computador. Aponte o celular para o código.",
             30,
         );
         assert!(l.iter().all(|x| x.chars().count() <= 30));
         assert_eq!(
             l.join(" "),
-            "Só o Eduardo troca a senha deste computador. Aponte o celular para o código."
+            "Só quem administra troca a senha deste computador. Aponte o celular para o código."
         );
     }
 }

@@ -25,7 +25,8 @@ Window {
     readonly property string codigo: Qt.resolvedUrl("../code/").toString().replace("file://", "")
     readonly property int corpo: Math.max(46, Math.min(width * .066, height * .108, 112))
     // Só o que a pessoa procura pelo nome. Comando de terminal, atalho de site e sair da sessão ficam de fora.
-    readonly property var fontes: ["krunner_services", "krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "novasce-busca", "locations", "calculator", "unitconverter"]
+    // Os aplicativos não estão aqui: o KDE dá a eles o código exec://, igual ao do comando de terminal (veja o arruma).
+    readonly property var fontes: ["krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "novasce-busca", "locations", "calculator", "unitconverter"]
     // Os da casa: os quatro primeiros aparecem antes de digitar, e todos se acham por este nome.
     // Uma lista de arquivos vale o primeiro que existir: o Tenancy instalado passa na frente do da web, como na linha.
     readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
@@ -103,11 +104,14 @@ Window {
         }
         for (let i = 0; i < busca.rowCount(); i++) {
             const x = busca.index(i, 0), id = String(busca.data(x, Milou.ResultsModel.IdRole))
-            if (!fontes.some(f => id.startsWith(f)) || grupos[0].some(c => c.id && id.includes(c.id + ".desktop")) || reservas.some(r => id.includes(r + ".desktop"))) continue
             const urls = busca.data(x, Milou.ResultsModel.UrlsRole) || []
+            // O arquivo .desktop é o que separa o aplicativo do comando de terminal.
+            const programa = id.startsWith("exec://") && urls.length ? (caminho(urls[0]).match(/([^/]+)\.desktop$/) || [])[1] : undefined
+            if (!programa && !fontes.some(f => id.startsWith(f))) continue
+            if (programa && (reservas.includes(programa) || grupos[0].some(c => c.id === programa))) continue
             if (urls.length && vistos.has(caminho(urls[0]))) continue
             const nome = String(busca.data(x, Qt.DisplayRole)).replace(/<[^>]*>/g, "")
-            const g = id.startsWith("krunner_services") ? 0 : id.startsWith("krunner_systemsettings") ? 1 : /^(krunner_recent|baloo)/.test(id) ? 2 : 3
+            const g = programa ? 0 : id.startsWith("krunner_systemsettings") ? 1 : /^(krunner_recent|baloo)/.test(id) ? 2 : 3
             const nossa = id.startsWith("novasce-busca") ? "notas" : g === 1 ? "ajustes" : g === 2 ? "notas" : ""
             grupos[g].push({ linha: i, casa: -1, nome: nome, tipo: id.startsWith("novasce-busca") ? (id.includes("ajuda:") ? "Ajuda" : "Nota") : g === 1 ? "Ajuste" : g === 0 ? "Aplicativo" : String(busca.data(x, Milou.ResultsModel.CategoryRole) || ""), figura: nossa ? figura(nossa) : busca.data(x, Qt.DecorationRole), peso: peso(nome, q) })
         }
