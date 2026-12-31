@@ -53,12 +53,12 @@ export const GUIAS: Guia[] = [
     ],
   },
   {
-    id: "pedir-ajuda", titulo: "Pedir ajuda", resumo: "Um botão, e a Novasce recebe o chamado já com o print.",
+    id: "pedir-ajuda", titulo: "Pedir ajuda", resumo: "Um botão, e a Novasce recebe o pedido já com o retrato da tela.",
     passos: [
       { titulo: "Abrir", oQueFazer: "Abra a ajuda na tela onde travou.", ondeClicar: "No ponto de interrogação da barra do alto.", oQueDeveAparecer: "A Central, com a ajuda da tela aberta." },
-      { titulo: "Contar o que aconteceu", oQueFazer: "Escreva ou fale.", ondeClicar: "Em Pedir ajuda, e depois em Falar se quiser.", oQueDeveAparecer: "O print e os dados da máquina em Vai junto." },
-      { titulo: "Enviar", oQueFazer: "Confira o que vai junto.", ondeClicar: "Em Enviar para a Novasce.", oQueDeveAparecer: "Chamado aberto. A resposta chega aqui e no Tenancy." },
-      { titulo: "Responder", oQueFazer: "Quando a resposta chegar, diga se resolveu.", ondeClicar: "Em Resolveu ou Ainda não, no aviso.", oQueDeveAparecer: "O aviso some e a Novasce fica sabendo." },
+      { titulo: "Contar o que aconteceu", oQueFazer: "Escreva ou fale.", ondeClicar: "Em Pedir ajuda, e depois em Falar se quiser.", oQueDeveAparecer: "O retrato da tela e a linha que diz o que vai junto." },
+      { titulo: "Mandar", oQueFazer: "Confira o retrato. Tire se tiver algo particular aberto.", ondeClicar: "Em Mandar.", oQueDeveAparecer: "Chegou na Novasce. A resposta volta em Meus pedidos e nos avisos." },
+      { titulo: "Responder", oQueFazer: "Quando a resposta chegar, diga se resolveu.", ondeClicar: "Em Resolveu ou Ainda não, em Meus pedidos ou no aviso.", oQueDeveAparecer: "O pedido fica Resolvido ou Reaberto." },
     ],
   },
   {
@@ -73,7 +73,7 @@ export const GUIAS: Guia[] = [
     id: "sem-internet", titulo: "Sem internet", resumo: "O que continua funcionando e o que espera a conexão.",
     passos: [
       { titulo: "Continua funcionando", oQueFazer: "Siga trabalhando.", ondeClicar: "No brain, nos Documentos já baixados, na voz e nos apps instalados.", oQueDeveAparecer: "Tudo abre normalmente." },
-      { titulo: "Espera a conexão", oQueFazer: "Nada: o que você pedir fica guardado.", ondeClicar: "Em nada. Para pedir ajuda, use Pedir ajuda mesmo assim.", oQueDeveAparecer: "O pedido ficou guardado neste computador e sai sozinho quando a conexão voltar." },
+      { titulo: "Espera a conexão", oQueFazer: "Nada: o que você pedir fica guardado.", ondeClicar: "Em nada. Para pedir ajuda, use Pedir ajuda mesmo assim.", oQueDeveAparecer: "Ficou guardado. O pedido sai sozinho quando a internet voltar." },
     ],
   },
   {
@@ -84,7 +84,7 @@ export const GUIAS: Guia[] = [
       { oQueAparece: "Apareceu uma cópia com o nome do computador.", oQueFazer: "O arquivo mudou em dois lugares. Abra as duas e fique com a certa." },
       { oQueAparece: "O passo 1 precisa de internet.", oQueFazer: "Conecte o Wi-Fi. O Começar continua de onde parou." },
       { oQueAparece: "O ditado não escreveu no campo.", oQueFazer: "O texto ficou copiado. Cole com Ctrl+V." },
-      { oQueAparece: "O chamado não foi enviado.", oQueFazer: "Nada: ele sai sozinho quando a conexão voltar." },
+      { oQueAparece: "O pedido de ajuda ficou guardado.", oQueFazer: "Nada: ele sai sozinho quando a internet voltar." },
     ],
   },
   {
@@ -92,7 +92,7 @@ export const GUIAS: Guia[] = [
     passos: [
       { titulo: "Fazer o Começar", oQueFazer: "Siga os três passos.", ondeClicar: "No Começar, no dock.", oQueDeveAparecer: "Pronto. Os três passos estão feitos." },
       { titulo: "Ler este guia", oQueFazer: "Leia Primeiro dia e A rotina.", ondeClicar: "Na lista Neste guia, à esquerda.", oQueDeveAparecer: "Os passos com o que fazer, onde clicar e o que deve aparecer." },
-      { titulo: "Pedir ajuda", oQueFazer: "Se algo não bateu, peça ajuda dizendo a seção.", ondeClicar: "No ponto de interrogação da barra do alto.", oQueDeveAparecer: "Chamado aberto." },
+      { titulo: "Pedir ajuda", oQueFazer: "Se algo não bateu, peça ajuda dizendo a seção.", ondeClicar: "No ponto de interrogação da barra do alto.", oQueDeveAparecer: "Chegou na Novasce." },
     ],
   },
 ];

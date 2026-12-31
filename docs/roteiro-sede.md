@@ -478,9 +478,9 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | 7 | Fechar o Começar e entrar de novo | O Começar não abre; ele saiu do dock; volta pela Ajuda |
 | 8 | Encerrar sessão e entrar na manhã seguinte | O Meu dia do Tenancy abre uma vez |
 | 9 | Clicar no "?" com o Dolphin na frente | A Central com "Nesta tela · Arquivos" |
-| 10 | Pedir ajuda com print | "Chamado aberto" e o chamado no Tenancy com print INTERNAL e dados da máquina |
-| 11 | Responder o chamado no Tenancy com tipo Solução | Aviso "A Novasce respondeu" com Resolveu e Ainda não |
-| 12 | Desligar o Wi-Fi e pedir ajuda | "O chamado não foi enviado", e ele sai sozinho ao religar |
+| 10 | Pedir ajuda com o retrato da tela | "Chegou na Novasce", o chamado no Tenancy com o retrato INTERNAL, o nome da máquina e a versão, e nada em `~/.local/state/novasce/chamados/fila` |
+| 11 | Responder o chamado no Tenancy com tipo Solução | Aviso "A Novasce respondeu" com Resolveu e Ainda não, e o mesmo em Meus pedidos, na Ajuda |
+| 12 | Desligar o Wi-Fi e pedir ajuda | "Ficou guardado", "Espera a rede" em Meus pedidos, e um chamado só ao religar, com o aviso "Chegou na Novasce" |
 | 13 | Escrever uma nota no Obsidian | Em até 3 min, a nuvem verde com "salvos há N min" |
 | 14 | Pôr um token falso numa nota | Nuvem laranja dizendo que a nota ficou só neste computador |
 | 15 | Voz: Tarefa 35 inteira | Números em `docs/medicoes/voz.md` e decisão aplicada |
