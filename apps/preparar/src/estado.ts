@@ -100,6 +100,6 @@ export function lateral(estado: Estado): ItemDaLateral[] {
   return ORDEM.map((passo, i) =>
     i < atual
       ? { passo, texto: `✓ ${feito[passo]}`, situacao: "feito" }
-      : { passo, texto: `${i + 1} · ${NOMES[passo]}`, situacao: i === atual ? "agora" : "falta" },
+      : { passo, texto: `${i + 1}. ${NOMES[passo]}`, situacao: i === atual ? "agora" : "falta" },
   );
 }

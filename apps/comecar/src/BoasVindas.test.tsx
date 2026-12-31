@@ -17,7 +17,7 @@ describe("boas-vindas", () => {
 
   it("antes dos três passos, com os três cartões", async () => {
     render(<BoasVindasTela estado={{ ...estadoDeTeste, tela: "boas-vindas", boasVindas: boas }} aoTerminar={() => {}} />);
-    expect(screen.getByText("Boas-vindas à Novasce, Ana.")).toBeInTheDocument();
+    expect(screen.getByRole("heading")).toHaveTextContent("Boas-vindas à Novasce, Ana.");
     expect(screen.getByText("Antes dos três passos, três coisas que ajudam no primeiro dia.")).toBeInTheDocument();
     expect(screen.getByText("Sua área: Comercial")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Abrir no Tenancy" }));

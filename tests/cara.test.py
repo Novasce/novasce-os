@@ -1,11 +1,19 @@
 """Testa o que o novasce-cara faz com os arquivos da pessoa: guardar, vestir e devolver. Roda no macOS e no Linux."""
+import base64
+import datetime
+import http.server
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree
@@ -132,10 +140,217 @@ class Cara(unittest.TestCase):
         self.assertEqual(len(refeito), 2)
         self.assertEqual(c.CONFIG, self.config, "a casa de quem roda volta a ser a de antes")
 
+    def test_entrada_recusa_atalho_na_pasta_da_conta_do_greeter(self):
+        from unittest import mock
+        c, casa = self.c, Path(self.tmp.name)
+        fora = casa / "fora"
+        fora.mkdir()
+        (fora / "kdeglobals").write_text("de outro\n")
+        c.ENTRADA_ESTADO, c.ENTRADA_CHAVE, c.ENTRADA_ETC = casa / "login/cara", casa / "etc/entrada-cara-nova", casa / "etc"
+        for n, atalho in enumerate((".", ".config", ".config/kdeglobals", ".config/kdeglobals.novasce")):
+            greeter = casa / f"greeter{n}"
+            c.ENTRADA_CONFIG = greeter / ".config"
+            onde = greeter / atalho
+            onde.parent.mkdir(parents=True, exist_ok=True)
+            onde.symlink_to(fora if n < 2 else fora / "kdeglobals")
+            with mock.patch.object(c.os, "getuid", return_value=0), mock.patch.object(c, "refaz_o_fundo", lambda: self.fail("não era para mexer")):
+                for acao in ("ligar", "desligar"):
+                    self.assertEqual(c.entrada(acao), 1, (atalho, acao))
+            self.assertFalse(c.ENTRADA_CHAVE.exists() or c.ENTRADA_ESTADO.exists(), atalho)
+            self.assertEqual({f.name: f.read_text() for f in fora.iterdir()}, {"kdeglobals": "de outro\n"}, atalho)
+
+    def test_dono_da_pasta_do_greeter_nao_segue_atalho(self):
+        import pwd
+        from unittest import mock
+        c, dados = self.c, []
+        c.ENTRADA_CONFIG = Path(self.tmp.name) / "greeter/.config"
+        c.ENTRADA_CONFIG.mkdir(parents=True)
+        (c.ENTRADA_CONFIG / "kdeglobals").symlink_to("/lugar/nenhum")
+        with mock.patch.object(pwd, "getpwnam", return_value=mock.Mock(pw_uid=7, pw_gid=8)), mock.patch.object(c.os, "lchown", lambda *a: dados.append(a)), mock.patch.object(c.os, "chown", lambda *a: self.fail("chown segue o atalho")):
+            c.da_conta_do_greeter()
+        self.assertEqual(dados, [(f, 7, 8) for f in (c.ENTRADA_CONFIG.parent, c.ENTRADA_CONFIG, c.ENTRADA_CONFIG / "kdeglobals")])
+
+    def test_fechar_o_terminal_no_meio_nao_para_a_troca(self):
+        from unittest import mock
+        c, feito = self.c, []
+        antes = signal.getsignal(signal.SIGHUP)
+        self.addCleanup(signal.signal, signal.SIGHUP, antes)
+        self.addCleanup(setattr, sys, "stdout", sys.stdout)
+
+        class Fechado:  # o terminal que sumiu responde assim a quem escreve
+            def write(self, _):
+                raise OSError(5, "Input/output error")
+
+            def flush(self):
+                pass
+
+        def roda(*cmd, **_):
+            feito.append(cmd[2])
+            if cmd[2] == "stop":
+                sys.stdout = Fechado()
+                os.kill(os.getpid(), signal.SIGHUP)
+            return 0, "active"
+
+        with mock.patch.multiple(c, PRECISA=[], painel=lambda _: "active", roda=roda, avisa_programas=lambda: None, monta=lambda: False, faltando=lambda: ["com.novasce.topo"], solta_atalho=lambda: None):
+            self.assertEqual(c.ligar(), 1)
+        self.assertEqual([x for x in feito if x in ("stop", "start")][-1], "start", "o painel volta")
+        self.assertFalse(c.ligada())
+        for nome, texto in ANTES.items():
+            self.assertEqual(self.le(nome), texto, nome)
+
+    def programa(self, nome):
+        arq = SHARE / "plasma/plasmoids/com.novasce.topo/contents/code" / nome
+        spec = importlib.util.spec_from_file_location(nome[:-3], arq)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+    def lista_de_ensaio(self):
+        m, casa = self.programa("arquivos.py"), Path(self.tmp.name) / "pessoa"
+        agora = time.time()
+        for nome, dias in (("Trabalho/Relatório da obra.pdf", 1), ("Trabalho/relatorio velho.odt", 400), ("Trabalho/Obra/planta.png", 0), (".segredo/relatorio.txt", 0), ("node_modules/relatorio.js", 0), ("ontem no mar.txt", 30)):
+            f = casa / nome
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("x")
+            os.utime(f, (agora - 86400 * dias,) * 2)
+        rede = casa / "Rede"
+        rede.mkdir()
+        (rede / "relatorio da rede.txt").write_text("x")
+        os.utime(rede, (agora - 86400 * 9,) * 2)
+        return m, casa, "\n".join(m.linhas(m.varre(str(casa), {str(rede)}), datetime.date.today())) + "\n"
+
+    def test_lista_de_arquivos_so_nomes_do_mais_novo_ao_mais_velho(self):
+        m, casa, texto = self.lista_de_ensaio()
+        campos = [x.split("\t") for x in texto.splitlines()]
+        nomes = [os.path.basename(c[3]) for c in campos if c[2] == "f"]
+        self.assertEqual(nomes, ["planta.png", "Relatório da obra.pdf", "ontem no mar.txt", "relatorio velho.odt"], "escondido, dependência e pasta de rede ficam de fora")
+        obra = next(c for c in campos if c[3].endswith("da obra.pdf"))
+        self.assertEqual(obra[0], "\x02ontem\x01relatorio\x01da\x01obra\x01pdf")
+        self.assertEqual(m.montagens_de_rede("a /casa/Minha\\040nuvem fuse.rclone rw 0 0\nb /x btrfs rw 0 0\nc /y nfs4 rw 0 0\n"), {"/casa/Minha nuvem", "/y"})
+        self.assertEqual(m.varre(str(casa), prazo=-1), [], "o prazo vale")
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_a_busca_acha_pelo_comeco_de_cada_palavra(self):
+        """Roda o achaArquivos do Busca.qml sobre a lista que o arquivos.py escreve."""
+        texto = self.lista_de_ensaio()[2]
+        qml = (SHARE / "plasma/plasmoids/com.novasce.topo/contents/ui/Busca.qml").read_text(encoding="utf-8")
+        funcao = re.search(r"\n    function achaArquivos.*?\n    }\n", qml, re.S).group(0)
+        casos = {"relat": ["Relatório da obra.pdf", "relatorio velho.odt"], "obra rel": ["Relatório da obra.pdf"], "atorio": [], "ontem": ["Relatório da obra.pdf", "ontem no mar.txt"], "relat ontem": ["Relatório da obra.pdf"], "...": []}
+        js = f"const arquivos = {json.dumps(texto)};{funcao};console.log(JSON.stringify({json.dumps(list(casos))}.map(q => achaArquivos(q, 9).map(f => f.caminho.split('/').pop()))))"
+        saida = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(dict(zip(casos, saida)), casos)
+
+    def no_node(self, arquivo, trecho, js):
+        """Roda no node um pedaço do QML, com o resto da tela de mentira, e devolve o que o js pôs em r."""
+        qml = (SHARE / "plasma/plasmoids" / arquivo).read_text(encoding="utf-8")
+        pedacos = [re.search(t, qml, re.S).group(1) for t in trecho]
+        for n, p in enumerate(pedacos):
+            js = js.replace(f"@{n}", p)
+        saida = subprocess.run(["node", "-e", f"const r = [];{js};console.log(JSON.stringify(r))"], capture_output=True, text=True)
+        self.assertEqual(saida.returncode, 0, saida.stderr)
+        return json.loads(saida.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_busca_fechada_nao_guarda_a_lista_e_clique_duplo_abre_uma_vez(self):
+        busca = "com.novasce.topo/contents/ui/Busca.qml"
+        r = self.no_node(busca, [r"onNewData: (\(c, d\) => \{.*?\n        \})\n"], """
+            const tela = { visible: false, arquivos: "", termo: "", arruma() {} }, relogio = {}, disconnectSource = () => {};
+            const chegou = @0;
+            chegou("arquivos.py'", { stdout: "lista" }); r.push(tela.arquivos);
+            tela.visible = true; chegou("arquivos.py'", { stdout: "lista" }); r.push(tela.arquivos)""")
+        self.assertEqual(r, ["", "lista"])
+        r = self.no_node(busca, [r"\n    (function roda\(i\) \{.*?\n    \})\n", r"\n    (function abreEndereco[^\n]*)"], """
+            const termo = "x", total = 2, itens = [{ casa: -1, url: "file:///a" }], tarefas = [{ url: "https://t/1" }];
+            const saida = { running: false, start() { this.running = true } }, Qt = { openUrlExternally: u => r.push(u) };
+            @0 @1
+            roda(0); roda(0); saida.running = false; roda(1); roda(1)""")
+        self.assertEqual(r, ["file:///a", "https://t/1"])
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_tudo_fecha_janela_pelo_teclado(self):
+        r = self.no_node("com.novasce.linha/contents/ui/Tudo.qml", [r"Keys.onPressed: (e => \{.*?\n            \})\n", r"\n    (function encerra[^\n]*)"], """
+            const Qt = new Proxy({}, { get: (_, k) => k }), janelas = { makeModelIndex: i => i, requestClose: i => r.push("fecha " + i) };
+            let noFechar = false; const qual = v => v + 10; @1
+            const tela = { sel: 1, quantas: 2, encerra, traz: v => r.push("traz " + v), anda() { noFechar = false }, fecha: () => r.push("sai"), get noFechar() { return noFechar }, set noFechar(v) { noFechar = v } };
+            const tecla = @0, t = (key, isAutoRepeat = false) => tecla({ key, isAutoRepeat });
+            t("Key_Return"); t("Key_Right"); t("Key_Return"); t("Key_Return", true); t("Key_Return");
+            t("Key_Right"); t("Key_Left"); t("Key_Enter"); t("Key_Right"); t("Key_Down"); t("Key_Enter");
+            t("Key_Delete"); t("Key_Delete", true); t("Key_Escape")""")
+        self.assertEqual(r, ["traz 1", "fecha 11", "traz 1", "traz 1", "traz 1", "fecha 11", "sai"])
+
+    def test_tarefas_do_tenancy(self):
+        m, casa = self.programa("tarefas.py"), Path(self.tmp.name) / "pessoa"
+        pedidos, resposta = [], {"status": 200, "corpo": {"data": [
+            {"id": "1", "title": "Outra coisa", "status": "FAZENDO"}, {"id": "2", "title": "Orçamento\n da vitrine", "status": "FEITO"},
+            {"id": "a/3", "title": "Refazer o orçamento", "status": "FAZENDO"}, {"id": 4, "title": "torta"}]}}
+
+        class Servidor(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                pedidos.append((self.path, self.headers["Authorization"], self.headers["X-Linha"]))
+                self.send_response(resposta["status"])
+                self.send_header("Location", "/outro")
+                self.end_headers()
+                self.wfile.write(json.dumps(resposta["corpo"]).encode())
+
+            def log_message(self, *_):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Servidor)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        (casa / ".config/novasce").mkdir(parents=True)
+        config = casa / ".config/novasce/tenancy.json"
+        config.write_text(json.dumps({"api": f"http://127.0.0.1:{srv.server_port}/api/v1", "web": "https://tenancy.exemplo.invalid"}))
+        m.do_cofre = lambda: None
+        self.assertEqual(m.main([], casa), {"estado": "sem-conta", "itens": []})
+
+        def guarda(prazo, modo=0o600):
+            meio = base64.urlsafe_b64encode(json.dumps({"exp": time.time() + prazo}).encode()).decode().rstrip("=")
+            arq = casa / ".local/state/novasce/tenancy-sessao"
+            arq.parent.mkdir(parents=True, exist_ok=True)
+            arq.write_text(f"x.{meio}.x")
+            arq.chmod(modo)
+            return f"x.{meio}.x"
+
+        guarda(60, 0o644)
+        self.assertEqual(m.main([], casa)["estado"], "sem-conta", "reserva aberta a outros não se lê")
+        guarda(-60)
+        self.assertEqual(m.main(["obra"], casa)["estado"], "venceu")
+        chave = guarda(60)
+        self.assertEqual(m.main([], casa), {"estado": "ok", "itens": []})
+        self.assertEqual(pedidos, [], "abrir a busca não usa a rede")
+        r = m.main(["or%C3%A7amento"], casa)
+        self.assertEqual([(t["titulo"], t["situacao"], t["url"]) for t in r["itens"]], [
+            ("Refazer o orçamento", "Fazendo", "https://tenancy.exemplo.invalid/tarefas/a%2F3"),
+            ("Orçamento da vitrine", "Feito", "https://tenancy.exemplo.invalid/tarefas/2"),
+            ("Outra coisa", "Fazendo", "https://tenancy.exemplo.invalid/tarefas/1")])
+        self.assertTrue(pedidos[0][0].startswith("/api/v1/tasks?search=or%C3%A7amento&page=1&"))
+        self.assertEqual(pedidos[0][1:], (f"Bearer {chave}", "todas"))
+        self.assertNotIn(chave, json.dumps(r))
+        for status, estado in ((401, "venceu"), (403, "sem-acesso"), (500, "sem-rede"), (302, "sem-rede")):
+            resposta["status"] = status
+            self.assertEqual(m.main(["obra"], casa)["estado"], estado, status)
+        self.assertFalse([p for p in pedidos if p[0] == "/outro"], "a chave não segue desvio")
+        config.write_text(json.dumps({"api": "http://exemplo.invalid/api/v1"}))
+        self.assertEqual(m.main(["obra"], casa)["estado"], "sem-conta", "sem https a chave não sai")
+
+    def test_a_tela_nao_promete_pedido_a_ia(self):
+        for f in (SHARE / "plasma/plasmoids/com.novasce.topo").rglob("*"):
+            if f.suffix in (".qml", ".json"):
+                self.assertIsNone(re.search(r"\bpedir\b|à IA", f.read_text(encoding="utf-8"), re.I), f)
+
+    def test_o_lugar_na_linha_nao_depende_do_que_esta_aberto(self):
+        texto = (SHARE / "plasma/plasmoids/com.novasce.linha/contents/ui/main.qml").read_text(encoding="utf-8")
+        self.assertIn("readonly property int lugares: apps.length + 1", texto)
+        self.assertIn("x: vez * width; width: parent ? parent.width / raiz.lugares : 0", texto)
+        self.assertNotIn("tarefas.count", texto)
+
     def test_texto_de_tela_sem_travessao_nem_ponto_do_meio(self):
         arquivos = [RAIZ / "system_files/usr/bin/novasce-cara", RAIZ / "cara-nova/instalar.sh"]
         arquivos += [f for p in self.c.SHARE for f in (SHARE / p).rglob("*") if f.suffix in (".qml", ".js", ".json", ".theme")]
         arquivos += (RAIZ / "cara-nova/icones").glob("*.py")
+        arquivos += [f for p in self.c.SHARE for f in (SHARE / p).rglob("*") if f.suffix in (".qml", ".js", ".json", ".py")]
         for f in arquivos:
             self.assertIsNone(re.search("[\u2014\u00b7]", f.read_text(encoding="utf-8")), f)
 

@@ -44,4 +44,6 @@ confere "gitleaks segura token preparado" "gitleaks git --pre-commit --staged --
 python3 -c "import wave; w=wave.open('/tmp/silencio.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b'\0\0'*16000); w.close()"
 confere "whisper-cli carrega o modelo" "/usr/libexec/novasce/whisper-cli -m /usr/share/novasce/voz/ggml-base-q5_1.bin -f /tmp/silencio.wav -l pt -nt -np"
 confere "sem travessão nos textos da casa" "! grep -rl \$'\\xe2\\x80\\x94' /usr/share/novasce/apps.toml /usr/share/novasce/ajuda /usr/share/applications/novasce-ajuda.desktop /usr/share/applications/novasce-comecar.desktop"
+confere "letras da marca nos apps da casa" "fc-list : family | grep '^Inter Tight' >/dev/null && fc-list : family | grep '^Instrument Serif' >/dev/null"
+confere "licença ao lado das letras" "grep 'SIL Open Font License' /usr/share/fonts/novasce-cara-nova/InterTight-OFL.txt /usr/share/fonts/novasce-cara-nova/InstrumentSerif-OFL.txt >/dev/null"
 exit "$falhou"

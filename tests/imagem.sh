@@ -40,7 +40,7 @@ conferir "conta nova nasce com o papel da Novasce" grep -qx 'Image=Novasce' "$LN
 conferir "conta que já existia ganha o papel da Novasce" grep -q 'wallpapers/Novasce' /usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/91-novasce-papel-de-parede.js
 conferir "logo teal do menu" grep -q 'fill="#00666C"' /usr/share/icons/hicolor/scalable/apps/novasce-logo.svg
 conferir "ícone start-here é o cata-vento" grep -q 'fill="#00666C"' /usr/share/icons/hicolor/scalable/places/distributor-logo-symbolic.svg
-conferir "fonte Inter instalada" sh -c 'fc-list : family | grep -q "^Inter"'
+conferir "fonte Inter instalada" sh -c 'fc-list : family | grep -qE "^Inter(,|\$)"'
 
 echo "== Boot"
 conferir "tema de boot é o novasce" grep -qx 'Theme=novasce' /etc/plymouth/plymouthd.conf
@@ -97,7 +97,8 @@ for peca in catavento trilho linha ponto nome pedido; do
   conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
 done
 conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /etc/plymouth/plymouthd.conf"
-conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs novasce-cara-nova /etc/plasmalogin.conf.d /usr/lib/plasmalogin"
+# O que o `novasce-cara entrada ligar` grava: o nome do fundo no plasmalogin.conf e a chave em /etc/novasce.
+conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs com.novasce.frequencia /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin && test ! -e /etc/novasce/entrada-cara-nova"
 
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version
@@ -132,7 +133,13 @@ for f in novasce-agentes.sysusers novasce-agentes.tmpfiles 50-novasce-sede-sem-s
   conferir "arquivo da sede: $f" test -s "/usr/share/novasce/sede/$f"
 done
 conferir "agentes não nascem em todo notebook" test ! -e /usr/lib/sysusers.d/novasce-agentes.conf
-conferir "executor só na sede" grep -q 'ExecCondition=/usr/bin/grep -qx sede /etc/novasce/papel' /usr/lib/systemd/system/novasce-assistente.service
+conferir "executor só na sede e na que trabalha sozinha" grep -qx 'ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel' /usr/lib/systemd/system/novasce-assistente.service
+for u in system/novasce-sede-guarda user/novasce-sede user/novasce-tranca; do
+  conferir "só na sede: $u" grep -qx 'ExecCondition=/usr/bin/grep -qx sede /etc/novasce/papel' "/usr/lib/systemd/$u.service"
+done
+conferir "arquivo da autonoma: a tela não tranca sozinha" grep -qx 'Autolock=false' /usr/share/novasce/autonoma/kscreenlockerrc
+conferir "ajudante sabe trocar o papel" /usr/libexec/novasce/novasce-helper trocar-papel --help
+conferir "ajudante recusa papel que não existe" sh -c "/usr/libexec/novasce/novasce-helper papel servidor 2>/dev/null | grep 'Não conheço o papel' >/dev/null"
 conferir "executor marca a rodada" grep -q 'rodada.lock' /usr/lib/systemd/system/novasce-assistente.service
 conferir "sinal ligado" test "$(systemctl --root=/ is-enabled novasce-sinal.timer 2>/dev/null)" = enabled
 conferir "executor desligado até o doctor" test "$(systemctl --root=/ is-enabled novasce-assistente.timer 2>/dev/null)" != enabled

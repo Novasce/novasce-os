@@ -1,4 +1,4 @@
-import { Botao, Catavento } from "@novasce/ui";
+import { Botao, Catavento, Frequencia, Titulo } from "@novasce/ui";
 import * as ponte from "./ponte";
 import type { EstadoTela } from "./tipos";
 
@@ -20,7 +20,7 @@ export function BoasVindasTela({ estado, aoTerminar }: { estado: EstadoTela; aoT
   if (b.primeiraTarefa)
     cartoes.push({
       titulo: "Sua primeira tarefa",
-      texto: `Já está no Tenancy: ${b.primeiraTarefa.titulo}${b.primeiraTarefa.prazo ? ` · prazo ${prazoCurto(b.primeiraTarefa.prazo)}` : ""}.`,
+      texto: `Já está no Tenancy: ${b.primeiraTarefa.titulo}${b.primeiraTarefa.prazo ? `, prazo ${prazoCurto(b.primeiraTarefa.prazo)}` : ""}.`,
       botao: "Abrir no Tenancy",
       acao: () => void ponte.abrirUrl(b.primeiraTarefa!.url),
     });
@@ -28,9 +28,10 @@ export function BoasVindasTela({ estado, aoTerminar }: { estado: EstadoTela; aoT
   return (
     <div className="boas">
       <div className="boas-lado">
-        <Catavento tamanho={72} cor="#F5F5F7" />
-        <h1>Boas-vindas à Novasce, {b.firstName}.</h1>
+        <Catavento tamanho={72} cor="var(--teal)" />
+        <Titulo palavra={b.firstName}>{`Boas-vindas à Novasce, ${b.firstName}.`}</Titulo>
         <p>{antes}, {NUMEROS[cartoes.length]} que ajudam no primeiro dia.</p>
+        <Frequencia className="boas-onda" />
       </div>
       <section className="boas-corpo">
         {cartoes.map((c, n) => (
@@ -42,7 +43,7 @@ export function BoasVindasTela({ estado, aoTerminar }: { estado: EstadoTela; aoT
         ))}
         <div className="acoes">
           <Botao variante="primario" onClick={async () => { await ponte.boasVindasVista(); aoTerminar(); }}>Vamos para os passos</Botao>
-          <span style={{ fontSize: 13, color: "var(--muted)" }}>Dá para voltar aqui pelo dock.</span>
+          <span style={{ fontSize: 14, color: "var(--muted)" }}>Dá para voltar aqui pelo dock.</span>
         </div>
       </section>
     </div>

@@ -1,5 +1,5 @@
 import { fichaPorId } from "@novasce/ajuda";
-import { Botao, Ficha } from "@novasce/ui";
+import { Botao, Ficha, Titulo } from "@novasce/ui";
 import { SemInternet } from "./Estados";
 import * as ponte from "./ponte";
 import { StatusCodigo } from "./Status";
@@ -12,8 +12,8 @@ export function Passo1({ aoTerminar }: { aoTerminar: () => void }) {
   const codigo = f.fase === "esperando" ? f.codigo : null;
   return (
     <>
-      <span className="etq teal">Passo 1 · Tenancy</span>
-      <h1 className="titulo-passo">Entre no Tenancy com o seu e-mail da Novasce.</h1>
+      <span className="etq teal">Passo 1: Tenancy</span>
+      <Titulo className="titulo-passo" palavra="Tenancy">Entre no Tenancy com o seu e-mail da Novasce.</Titulo>
       <div className="cartao sel">
         <b>Entrar no Tenancy</b>
         <span>Abrimos o Tenancy no navegador. Confira o código e aprove. Sem digitar senha aqui.</span>

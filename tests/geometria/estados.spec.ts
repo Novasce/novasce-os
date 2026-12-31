@@ -1,0 +1,144 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** Os quatro apps, tela a tela: passar, focar e apertar cada controle não move nada (0 px). */
+type Falso = { rotulo: string; respostas: Record<string, unknown> };
+
+/** Um Tauri de mentira para os apps que não têm ponte falsa (Preparar e Voz). */
+const tauri = ({ rotulo, respostas }: Falso) => {
+  const chamadas: Record<number, (e: unknown) => void> = {};
+  const ouvintes: Record<string, number[]> = {};
+  let n = 0;
+  Object.assign(window, {
+    __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+    __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: rotulo }, currentWebview: { label: rotulo } },
+      transformCallback: (f: (e: unknown) => void) => { chamadas[(n += 1)] = f; return n; },
+      invoke: async (cmd: string, a: { event: string; handler: number }) => {
+        if (cmd === "plugin:event|listen") (ouvintes[a.event] ??= []).push(a.handler);
+        return respostas[cmd] ?? null;
+      },
+    },
+    emitir: (evento: string, payload: unknown) => (ouvintes[evento] ?? []).forEach((id) => chamadas[id]({ event: evento, payload })),
+  });
+};
+const emitir = (page: Page, evento: string, payload: unknown) =>
+  page.evaluate(([e, p]) => (window as unknown as { emitir: (e: string, p: unknown) => void }).emitir(e as string, p), [evento, payload] as const);
+
+const PREPARAR: Falso = {
+  rotulo: "main",
+  respostas: {
+    placa_de_video: { nvidia: null, nvidiaAntiga: false, varianteDaImagem: "padrao" },
+    estado_da_rede: { conectada: true, porCabo: false },
+    redes_wifi: [{ ssid: "Rede Exemplo", sinal: 82, protegida: true, emUso: true }, { ssid: "Outra rede", sinal: 41, protegida: true, emUso: false }],
+    listar_time: [{ id: "1", name: "Ana Exemplo", email: "ana@exemplo.com", role: "DEV" }],
+  },
+};
+
+const medir = (page: Page) =>
+  page.evaluate(() => [
+    window.scrollY,
+    ...[...document.querySelectorAll("body *")].map((e) => { const r = e.getBoundingClientRect(); return `${e.tagName}.${e.getAttribute("class") ?? ""} ${r.x} ${r.y} ${r.width} ${r.height}`; }),
+  ]);
+
+async function estadosNaoMovem(page: Page) {
+  const controles = page.locator("button, input, textarea");
+  const total = await controles.count();
+  expect(total).toBeGreaterThan(0);
+  for (let i = 0; i < total; i += 1) {
+    const c = controles.nth(i);
+    await c.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    const antes = await medir(page);
+    const b = await c.boundingBox();
+    if (!b) continue;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    expect(await medir(page)).toEqual(antes);
+    await c.focus();
+    expect(await medir(page)).toEqual(antes);
+    await page.mouse.down();
+    expect(await medir(page)).toEqual(antes);
+    // Solta fora: aperta sem clicar.
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+}
+
+for (const tela of ["passo1", "passo2", "passo3", "espacos", "fim"])
+  test(`Começar, ${tela}: estado não move nada`, async ({ page }) => {
+    await page.goto(`http://localhost:4310/?tela=${tela}`);
+    if (tela === "passo1") await expect(page.getByText("ABCD-EFGH")).toBeVisible();
+    if (tela === "passo3") await expect(page.getByText("Conectado")).toBeVisible();
+    await estadosNaoMovem(page);
+  });
+
+for (const [nome, busca] of [["central", "janela=central&tela=comecar"], ["recomendados", "janela=central&modo=recomendados"], ["esqueci", "janela=central&modo=esqueci"], ["pedir", "janela=pedir"]])
+  test(`Ajuda, ${nome}: estado não move nada`, async ({ page }) => {
+    await page.goto(`http://localhost:4311/?${busca}`);
+    if (nome === "pedir") await expect(page.getByText(/Dados da máquina: \S/)).toBeVisible();
+    if (nome === "recomendados") await expect(page.getByText("Já instalado")).toBeVisible();
+    await estadosNaoMovem(page);
+  });
+
+test("Preparar: estado e escolha não movem nada, passo a passo", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(tauri, PREPARAR);
+  await page.goto("http://localhost:4312/");
+  await expect(page.getByText(/Nenhuma placa NVIDIA/)).toBeVisible();
+  await estadosNaoMovem(page);
+  const antes = await medir(page);
+  await page.getByRole("radio", { name: "Notebook" }).click();
+  expect(await medir(page)).toEqual(antes);
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await expect(page.getByRole("radio", { name: "Outra rede" })).toBeVisible();
+  await expect(page.getByText(/já está na internet/)).toBeVisible();
+  await estadosNaoMovem(page);
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await expect(page.getByText("Pedindo um código ao Tenancy.")).toBeVisible();
+  const semCodigo = await page.locator(".codigo").boundingBox();
+  await emitir(page, "registro", { evento: "codigo", codigo: "R7M2PX", expiraEm: "" });
+  await expect(page.getByText("R7M 2PX")).toBeVisible();
+  expect(await page.locator(".codigo").boundingBox()).toEqual(semCodigo);
+  await emitir(page, "registro", { evento: "aprovado", maquina: "x" });
+
+  await page.getByRole("radio", { name: /Ana Exemplo/ }).click();
+  await estadosNaoMovem(page);
+  const semAviso = await page.locator(".acoes").boundingBox();
+  await page.getByLabel("Senha da pessoa").fill("12345678");
+  await page.getByLabel("Repita a senha").fill("1234");
+  await expect(page.getByText("As duas senhas não batem.")).toBeVisible();
+  expect(await page.locator(".acoes").boundingBox()).toEqual(semAviso);
+});
+
+test("Voz: o texto e o nível mudam, a pílula e o lugar das barras não", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 48 });
+  await page.addInitScript(tauri, { rotulo: "painel", respostas: { movimento: 1 } });
+  await page.goto("http://localhost:4313/");
+  await expect(page.locator(".pilula")).toBeVisible();
+  const lugares = () => Promise.all([".pilula", ".pilula .ponto", ".pilula .texto", ".barras"].map((s) => page.locator(s).boundingBox()));
+  // Antes da primeira fala a janela fica escondida: a medida começa com ela na tela.
+  await emitir(page, "voz://estado", { fase: "segurando", nivel: 0, mensagem: null });
+  await expect(page.locator(".pilula .texto")).not.toBeEmpty();
+  const antes = await lugares();
+  for (const [fase, nivel, mensagem] of [["segurando", 0.9, null], ["maos-livres", 0.2, null], ["escrevendo", 0, null], ["erro", 0, "O texto está copiado. Cole com Ctrl+V."]]) {
+    await emitir(page, "voz://estado", { fase, nivel, mensagem });
+    await expect(page.locator(".pilula .texto")).not.toBeEmpty();
+    expect(await lugares()).toEqual(antes);
+  }
+});
+
+test("a frequência descansa e não acorda com a digitação", async ({ page }) => {
+  await page.goto("http://localhost:4311/?janela=pedir");
+  const onda = page.locator(".nv-frequencia canvas");
+  await expect(onda).toHaveCount(1);
+  await expect(onda).toHaveAttribute("data-estado", /descansando|sem-desenho/, { timeout: 12_000 });
+  const lugar = await onda.boundingBox();
+  await page.evaluate(() => {
+    const c = document.querySelector(".nv-frequencia canvas")!;
+    new MutationObserver(() => { document.body.dataset.mexeu = c.getAttribute("data-estado") ?? ""; }).observe(c, { attributes: true, attributeFilter: ["data-estado"] });
+  });
+  await page.getByLabel("O que aconteceu?").pressSequentially("A impressora parou.");
+  expect(await page.evaluate(() => document.body.dataset.mexeu ?? "parada")).toBe("parada");
+  expect(await onda.boundingBox()).toEqual(lugar);
+});

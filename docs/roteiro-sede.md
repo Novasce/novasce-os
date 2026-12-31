@@ -432,6 +432,32 @@ grep IMAGE_VERSION /usr/lib/os-release
 
 **Esperado [só na máquina]:** fundo grafite `#1E1E20` com destaque ciano; na abertura, a linha aparece sem animar.
 
+## 17. Máquina que trabalha sozinha, sem TV
+
+Para uma máquina que roda os agentes e não mostra a Sala. Na conta de administrador, no terminal ou por SSH. O primeiro comando só mostra o que muda; nada acontece sem o `--fazer`.
+
+```bash
+sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma
+sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma --fazer
+cat /etc/novasce/papel
+sudo grep -rnE '^ *User *=.' /etc/plasmalogin.conf /etc/plasmalogin.conf.d
+systemctl is-active novasce-sede-guarda.service
+systemctl reboot -i
+```
+
+**Esperado:** a lista do que muda, e "Nada mudou ainda." no primeiro comando; `autonoma`; o `grep` sem nenhuma linha (o `[Autologin]` vazio que vem no `/etc/plasmalogin.conf` fica, e não faz ninguém entrar); a guarda `inactive`. Rodar o `--fazer` de novo diz "Nada a mudar."
+
+Depois de reiniciar, **sem entrar em conta nenhuma [só na máquina]:**
+
+- A tela de login fica parada: nenhuma conta entra sozinha e a Sala não abre. Esperar 5 minutos: a tela de login não reinicia.
+- Por SSH: `systemctl list-timers 'novasce-*'` mostra o sinal e o executor (se ele já foi ligado no passo 11), e `journalctl -u novasce-sinal -b` mostra "Sinal enviado" entre 3 e 23 minutos depois de ligar (o timer sorteia até 20 minutos a mais).
+- `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` responde `no` ou `na`.
+- Entrar numa conta pessoal e não mexer por 10 minutos: a tela não tranca. `Meta+L` continua trancando.
+
+Para a máquina voltar a trabalhar sozinha depois de faltar luz, o disco precisa abrir pelo TPM (passo 12) e a rede precisa ser da máquina (passo 7.2b). Com o disco pedindo a senha, ela para nessa tela.
+
+Para voltar ao papel de antes: `sudo /usr/libexec/novasce/novasce-helper trocar-papel --voltar` mostra, e com `--fazer` no fim, faz. Reiniciar.
+
 ## O que só se confirma na máquina
 
 | Item | Por que o CI não prova |
@@ -461,6 +487,7 @@ grep IMAGE_VERSION /usr/lib/os-release
 | O Chrome é o navegador padrão de uma conta nova (`BrowserApplication` e `mimeapps.list`) | depende da ordem do `XDG_CONFIG_DIRS` na sessão |
 | A Sala continua pareada depois de reiniciar (perfil persistente do Chrome) | depende da página `/sala` do M2 |
 | A tela da Sede não apaga (`powerdevilrc`) | precisa da sessão |
+| Na máquina que trabalha sozinha, a tela de login parada depois do boot, sem dormir e sem trancar | depende do plasmalogin, do logind e do KDE lendo `/etc/xdg/kscreenlockerrc` |
 | A versão no `rpm-ostree status --json` | só existe numa máquina com deployments |
 
 ## Depois do M3 publicado
@@ -490,7 +517,7 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | 19 | Tela de login | Cartão com o QR no canto; o celular abre `/os/esqueci?m=…` |
 | 20 | KDE: velocidade de animação em "Instantânea" e abrir o Começar | O terço aparece pintado, sem movimento |
 
-Premissas para conferir aqui (do plano do M3): fundo por máquina em `/etc/plasmalogin.conf.d/`, KWallet abrindo sozinho, painel da voz como camada sem roubar foco, Chrome Flatpak e título "Sala da Novasce", acesso do OAuth App aos repositórios dos espaços, cliente do Google fora do modo de teste, `Meta+Espaço` livre.
+Premissas para conferir aqui (do plano do M3): fundo por máquina em `/etc/plasmalogin.conf` (o `conf.d` perde para o padrão do pacote), KWallet abrindo sozinho, painel da voz como camada sem roubar foco, Chrome Flatpak e título "Sala da Novasce", acesso do OAuth App aos repositórios dos espaços, cliente do Google fora do modo de teste, `Meta+Espaço` livre.
 
 Conferências que a execução do M3 levantou (não dava para provar no Mac):
 

@@ -1,4 +1,4 @@
-import { Botao } from "@novasce/ui";
+import { Botao, Frequencia, Titulo } from "@novasce/ui";
 import * as ponte from "./ponte";
 
 export function Carregando() {
@@ -13,7 +13,7 @@ export function Carregando() {
 export function SemInternet({ passo }: { passo: number }) {
   return (
     <section className="estado-centro">
-      <h1>O passo {passo} precisa de internet</h1>
+      <Titulo>{`O passo ${passo} precisa de internet`}</Titulo>
       <p>Conecte o Wi-Fi e o Começar continua daqui. Nada do que você já fez se perdeu.</p>
       <Botao variante="primario" onClick={() => void ponte.abrirWifi()}>Abrir o Wi-Fi</Botao>
     </section>
@@ -22,10 +22,13 @@ export function SemInternet({ passo }: { passo: number }) {
 
 export function ErroCarregar({ tentar }: { tentar: () => void }) {
   return (
-    <section className="estado-centro">
-      <h1>O Começar não carregou. Nada do que você já fez se perdeu.</h1>
-      <p>O serviço da máquina não respondeu. Tente de novo; se continuar, peça ajuda pelo ponto de interrogação da barra.</p>
-      <Botao variante="primario" onClick={tentar}>Tentar de novo</Botao>
-    </section>
+    <div className="janela-erro">
+      <section className="estado-centro">
+        <Titulo palavra="carregou">O Começar não carregou. Nada do que você já fez se perdeu.</Titulo>
+        <p>O serviço da máquina não respondeu. Tente de novo; se continuar, peça ajuda pelo ponto de interrogação da barra.</p>
+        <Botao variante="primario" onClick={tentar}>Tentar de novo</Botao>
+      </section>
+      <Frequencia className="onda-erro" />
+    </div>
   );
 }

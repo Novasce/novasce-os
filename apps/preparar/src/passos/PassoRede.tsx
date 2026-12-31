@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Botao, Campo } from "@novasce/ui";
+import { Botao, Campo, Titulo } from "@novasce/ui";
 import { api, type EstadoDaRede, type RedeWifi } from "../api";
 
 export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }) {
@@ -44,7 +44,7 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
 
   return (
     <section className="passo">
-      <h1>Conectar à internet</h1>
+      <Titulo tamanho="grande">Conectar à internet</Titulo>
       <p className={`linha-estado ${rede?.conectada ? "linha-estado--ok" : "linha-estado--neutro"}`}>
         <span className="ponto" aria-hidden="true" />
         {situacao}
@@ -65,8 +65,8 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
           >
             <b>{r.ssid}</b>
             <span>
-              {r.emUso ? "conectada · " : ""}
-              {r.protegida ? "com senha" : "aberta"} · sinal {r.sinal}%
+              {r.emUso ? "conectada, " : ""}
+              {r.protegida ? "com senha" : "aberta"}, sinal {r.sinal}%
             </span>
           </button>
         ))}

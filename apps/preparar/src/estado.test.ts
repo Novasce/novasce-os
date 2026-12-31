@@ -39,8 +39,8 @@ describe("estado do Preparar", () => {
     expect(lateral(noRegistro)).toEqual([
       { passo: "papel", texto: "✓ Papel: notebook", situacao: "feito" },
       { passo: "rede", texto: "✓ Rede: Novasce Sede", situacao: "feito" },
-      { passo: "registro", texto: "3 · Registro", situacao: "agora" },
-      { passo: "dono", texto: "4 · De quem é", situacao: "falta" },
+      { passo: "registro", texto: "3. Registro", situacao: "agora" },
+      { passo: "dono", texto: "4. De quem é", situacao: "falta" },
     ]);
   });
 

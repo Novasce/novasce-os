@@ -24,7 +24,7 @@ export const GUIAS: Guia[] = [
     passos: [
       { titulo: "Chegar de manhã", oQueFazer: "Entre na sua conta.", ondeClicar: "Em nada: o Meu dia abre sozinho na primeira entrada do dia.", oQueDeveAparecer: "Bom dia, com a coisa que fecha hoje." },
       { titulo: "Saber se salvou", oQueFazer: "Olhe a nuvem na barra do alto.", ondeClicar: "Em nada, ou na nuvem para ver os detalhes.", oQueDeveAparecer: "A nuvem verde e a frase salvos há poucos minutos." },
-      { titulo: "Falar em vez de digitar", oQueFazer: "Ponha o cursor no campo de texto.", ondeClicar: "Segure Super + Espaço e fale. Solte para escrever.", oQueDeveAparecer: "Ouvindo · solte para escrever, e depois o texto no campo." },
+      { titulo: "Falar em vez de digitar", oQueFazer: "Ponha o cursor no campo de texto.", ondeClicar: "Segure Super + Espaço e fale. Solte para escrever.", oQueDeveAparecer: "Ouvindo: solte para escrever, e depois o texto no campo." },
     ],
   },
   {

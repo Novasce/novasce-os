@@ -1,5 +1,5 @@
 import { RECOMENDADOS } from "@novasce/ajuda";
-import { Botao } from "@novasce/ui";
+import { Botao, Titulo } from "@novasce/ui";
 import { useEffect, useState } from "react";
 import * as ponte from "./ponte";
 
@@ -27,7 +27,7 @@ export function Recomendados({ voltar, abrirFicha }: { voltar: () => void; abrir
   return (
     <section className="detalhe">
       <Botao tamanho="pequeno" onClick={voltar}>Voltar</Botao>
-      <h2>Recomendados da casa</h2>
+      <Titulo como="h2">Recomendados da casa</Titulo>
       <p className="resumo">Instalar não pede senha de administrador: o app entra só para você.</p>
       <div className="grade-recomendados">
         {RECOMENDADOS.map((r) => {

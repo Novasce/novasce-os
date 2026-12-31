@@ -1,6 +1,6 @@
 //! novasce-helper: roda como root pelo pkexec (política com.novasce.helper, só
 //! para wheel). Cada evento sai numa linha JSON no stdout, para o Preparar ler.
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use novasce_core::config::Config;
 use novasce_core::contrato::{Papel, PedidoDeRegistro};
 use novasce_core::registro::{self, ErroDoRegistro, Espera, FimDoRegistro};
@@ -10,7 +10,10 @@ use novasce_core::sistema::{
 use novasce_core::tenancy::{ClienteTenancy, ErroTenancy};
 use novasce_core::token::GuardaDoToken;
 use novasce_helper::acoes::{self, Ambiente, ExecutorReal};
+use novasce_helper::troca;
 use serde_json::{json, Value};
+use std::error::Error;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -22,16 +25,22 @@ struct Cli {
     comando: Comando,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum PapelArg {
-    Sede,
-    Notebook,
-}
-
 #[derive(Subcommand)]
 enum Comando {
-    /// Grava o papel e o nome da máquina, e liga o que é só da sede.
-    Papel { papel: PapelArg },
+    /// Grava o papel e o nome da máquina (sede, notebook ou autonoma), e liga o que é dele.
+    Papel { papel: Papel },
+    /// Troca o papel de uma máquina já em uso para autonoma, ou volta ao de antes.
+    /// Sem --fazer, só mostra o que mudaria.
+    TrocarPapel {
+        #[arg(required_unless_present = "voltar", conflicts_with = "voltar")]
+        papel: Option<Papel>,
+        /// Volta ao papel de antes da troca.
+        #[arg(long)]
+        voltar: bool,
+        /// Faz a troca. Sem isto, nada muda.
+        #[arg(long)]
+        fazer: bool,
+    },
     /// Registra a máquina no Tenancy e espera a aprovação.
     Registrar,
     /// Lista o time do Tenancy para escolher o dono (só nas primeiras 24 h).
@@ -57,7 +66,16 @@ fn emitir(valor: Value) {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(erro) => {
+            // O Preparar só lê o JSON da saída: o pedido errado também sai por lá.
+            if erro.use_stderr() {
+                emitir(json!({"evento": "erro", "mensagem": pedido_errado(&erro)}));
+            }
+            erro.exit()
+        }
+    };
     // SAFETY: geteuid não tem efeito colateral.
     if unsafe { libc::geteuid() } != 0 {
         emitir(
@@ -74,6 +92,13 @@ fn main() -> ExitCode {
     }
 }
 
+/// O motivo em português, quando é o papel que não existe.
+fn pedido_errado(erro: &clap::Error) -> String {
+    erro.source()
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "O ajudante não entendeu o pedido.".to_string())
+}
+
 fn executar(comando: Comando) -> Result<(), String> {
     let executor = ExecutorReal;
     let amb = Ambiente {
@@ -82,12 +107,27 @@ fn executar(comando: Comando) -> Result<(), String> {
     };
     match comando {
         Comando::Papel { papel } => {
-            let papel = match papel {
-                PapelArg::Sede => Papel::Sede,
-                PapelArg::Notebook => Papel::Notebook,
-            };
             acoes::definir_papel(&amb, papel).map_err(|e| e.to_string())?;
             emitir(json!({"evento": "papel", "papel": papel.como_texto()}));
+        }
+        Comando::TrocarPapel {
+            papel,
+            voltar: _,
+            fazer,
+        } => {
+            let plano = match papel {
+                Some(papel) => troca::planejar(&amb, papel),
+                None => troca::planejar_volta(&amb),
+            }
+            .map_err(|e| e.to_string())?;
+            if fazer {
+                troca::fazer(&amb, &plano).map_err(|e| e.to_string())?;
+            }
+            if std::io::stdout().is_terminal() {
+                print!("{}", plano.para_o_terminal(fazer));
+            } else {
+                emitir(plano.evento(fazer));
+            }
         }
         Comando::Registrar => registrar()?,
         Comando::Time => {
@@ -147,7 +187,7 @@ fn registrar() -> Result<(), String> {
     let papel = ler_papel(Path::new(CAMINHO_PAPEL))
         .ok_or("Defina o papel da máquina antes de registrar.")?;
     let pedido = PedidoDeRegistro {
-        role: papel,
+        role: papel.no_tenancy(),
         variant: ler_variante(Path::new(CAMINHO_VARIANTE)),
         hostname: nome_da_maquina(),
         os_version: versao_do_sistema(),
@@ -210,10 +250,43 @@ mod testes {
     }
 
     #[test]
-    fn papel_so_aceita_sede_ou_notebook() {
+    fn papel_so_aceita_os_tres_que_existem() {
         assert!(Cli::try_parse_from(["novasce-helper", "papel", "sede"]).is_ok());
         assert!(Cli::try_parse_from(["novasce-helper", "papel", "notebook"]).is_ok());
-        assert!(Cli::try_parse_from(["novasce-helper", "papel", "servidor"]).is_err());
+        assert!(Cli::try_parse_from(["novasce-helper", "papel", "autonoma"]).is_ok());
+        let erro = Cli::try_parse_from(["novasce-helper", "papel", "servidor"])
+            .err()
+            .unwrap();
+        assert_eq!(
+            pedido_errado(&erro),
+            "Não conheço o papel \"servidor\". Os papéis são sede, notebook e autonoma."
+        );
+    }
+
+    #[test]
+    fn trocar_papel_so_mostra_ate_pedirem_para_fazer() {
+        let pedido = |args: &[&str]| {
+            Cli::try_parse_from([&["novasce-helper", "trocar-papel"], args].concat())
+                .map(|c| c.comando)
+        };
+        assert!(matches!(
+            pedido(&["autonoma"]),
+            Ok(Comando::TrocarPapel {
+                papel: Some(Papel::Autonoma),
+                voltar: false,
+                fazer: false
+            })
+        ));
+        assert!(matches!(
+            pedido(&["--voltar", "--fazer"]),
+            Ok(Comando::TrocarPapel {
+                papel: None,
+                voltar: true,
+                fazer: true
+            })
+        ));
+        assert!(pedido(&[]).is_err());
+        assert!(pedido(&["autonoma", "--voltar"]).is_err());
     }
 
     #[test]

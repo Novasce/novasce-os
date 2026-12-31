@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Esqueci } from "./Esqueci";
 import * as ponte from "./ponte";
@@ -9,7 +9,7 @@ describe("Esqueci a senha", () => {
   it("QR com os textos da prancha 15", async () => {
     vi.mocked(ponte.esqueci).mockResolvedValue({ svg: "<svg data-qr></svg>", titulo: "Esqueceu a senha, Luan?", linha: "Só o Eduardo troca a senha deste computador." });
     const { container } = render(<Esqueci voltar={() => {}} />);
-    expect(await screen.findByText("Esqueceu a senha, Luan?")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading")).toHaveTextContent("Esqueceu a senha, Luan?"));
     expect(screen.getByText("Sem celular? Fale com o Eduardo.")).toBeInTheDocument();
     expect(container.querySelector("[data-qr]")).not.toBeNull();
   });
