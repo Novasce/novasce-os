@@ -201,6 +201,37 @@ mod testes {
         assert_eq!(e.tela(), Tela::DeVolta);
     }
 
+    /// Fechar e reabrir em qualquer ponto: o que volta do disco leva à mesma tela, com o que já foi feito.
+    #[test]
+    fn reabrir_volta_ao_mesmo_passo_em_cada_ponto() {
+        let d = tempfile::tempdir().unwrap();
+        let c = Caminhos::em(d.path());
+        type Muda = fn(&mut EstadoComecar);
+        let pontos: [(Muda, Tela, u8); 9] = [
+            (|e| e.pessoa_nova = true, Tela::BoasVindas, 0),
+            (|e| e.boas_vindas_vista = true, Tela::Passo1, 0),
+            (|e| e.tenancy = true, Tela::Passo2, 1),
+            // escolheu e a instalação ainda não terminou
+            (|e| e.ias = vec!["claude".into()], Tela::Passo2, 1),
+            (|e| e.ia = true, Tela::Passo3, 2),
+            // conectou o GitHub e o brain ainda não foi criado
+            (|e| e.github_login = Some("luan".into()), Tela::Passo3, 2),
+            // o brain está pronto e faltam os espaços
+            (|e| e.github = true, Tela::Espacos, 2),
+            (|e| e.espacos_vistos = true, Tela::Fim, 3),
+            (|e| e.fim_visto = true, Tela::Fim, 3),
+        ];
+        for (muda, tela, feitos) in pontos {
+            let mut e = ler(&c);
+            muda(&mut e);
+            gravar(&c, &e).unwrap();
+            let reaberto = ler(&c);
+            assert_eq!(reaberto, e);
+            assert_eq!((reaberto.tela(), reaberto.passos_feitos()), (tela, feitos));
+        }
+        assert_eq!(ler(&c).ias, vec!["claude"]);
+    }
+
     #[test]
     fn abre_sozinho_ate_ver_o_fim() {
         let mut e = EstadoComecar {
