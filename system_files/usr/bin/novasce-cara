@@ -320,8 +320,16 @@ def acalma():
     if not silencio_da_gaveta():
         return
     nome, grupo, chave = NAO_PERTURBE
+    porta = "kwriteconfig6", "--notify", "--file", nome, "--group", grupo.strip("[]"), "--key", chave
+    agora = secoes(le(CONFIG / nome))
+    ate = [int(float(x)) for x in pega(agora, grupo, chave).split("=", 1)[1].split(",")[:5]]
+    if (pega(agora, grupo, "NotificationSoundsMuted") or "").endswith("=true") and time.mktime((*ate, 0, 0, 0, -1)) <= time.time():
+        # Venceu com a mesa fechada, e o som que o KDE calou ficou mudo: ele só religa quando vê o silêncio acabar.
+        l = time.localtime(time.time() + 60)
+        roda(*porta, f"{l.tm_year},{l.tm_mon},{l.tm_mday},{l.tm_hour},{l.tm_min},{l.tm_sec}")
+        time.sleep(1)
     velha = pega(secoes(le(ESTADO / "antes" / nome)), grupo, chave)
-    roda("kwriteconfig6", "--notify", "--file", nome, "--group", grupo.strip("[]"), "--key", chave, *([velha.split("=", 1)[1]] if velha else ["--delete", ""]))
+    roda(*porta, *([velha.split("=", 1)[1]] if velha else ["--delete", ""]))
     time.sleep(1)
 
 

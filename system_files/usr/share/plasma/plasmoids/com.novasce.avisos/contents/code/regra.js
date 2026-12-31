@@ -49,3 +49,9 @@ function silencio(ate, agora) {
     const n = dias(ate, agora), h = ate.getHours() + "h" + (ate.getMinutes() ? dois(ate.getMinutes()) : "")
     return n > 300 ? "Em silêncio" : "Em silêncio até " + (n === 0 ? "hoje" : n === 1 ? "amanhã" : data(ate, agora)) + ", " + h
 }
+
+// O silêncio da gaveta venceu com a mesa fechada e o som dos avisos continua mudo: o KDE só religa o som quando vê o
+// silêncio acabar. `mudo` é a marca do próprio KDE de que foi ele quem calou; o som que a pessoa calou não a tem.
+function somPreso(ate, daqui, mudo, agora) {
+    return mudo === true && !!ate && ate <= agora && daqui !== "" && Math.floor(ate / 1000) === Math.floor(Number(daqui) / 1000)
+}

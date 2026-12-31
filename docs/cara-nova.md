@@ -88,7 +88,7 @@ O relógio mostra quantos avisos esperam a pessoa, e o toque abre a gaveta. Não
 - **"Espera você":** tem ação (ou tinha quando chegou), é urgente, ou é da casa e ficou sem prazo. Fica até a pessoa responder ou tocar em "Tirar". O resto é "Só para saber", e sai quando a gaveta fecha depois de a pessoa ver; no histórico do KDE ele continua.
 - **Programa da casa que pede resposta** manda `appname("Novasce OS")` com `Timeout::Never`, como a `novasce-barra` já faz.
 - **Reiniciar ou sair da conta apaga a lista:** o Plasma guarda os avisos só na memória. O silêncio fica, porque é configuração.
-- **Silêncio até amanhã** é o não perturbe do Plasma, até as 8h. Entre meia-noite e 5h, são as 8h do mesmo dia. Aviso crítico passa, a menos que a pessoa tenha desligado isso nas Configurações do KDE.
+- **Silêncio até amanhã** é o não perturbe do Plasma, até as 8h. Entre meia-noite e 5h, são as 8h do mesmo dia. Aviso crítico passa, a menos que a pessoa tenha desligado isso nas Configurações do KDE. O KDE cala o som dos avisos junto, e só o religa se vir o silêncio acabar: quando ele vence com a máquina desligada, quem religa é a gaveta, ao abrir, ou o `novasce-cara desligar`. O som que a pessoa calou por conta própria continua calado.
 - Fora da lista: o que as Configurações do KDE tiram do histórico (de fábrica, a área de transferência e o VLC) e o andamento de cópias, que segue na bandeja.
 - Teclado, na gaveta: setas escolhem, Enter faz, Delete tira, Esc fecha.
 

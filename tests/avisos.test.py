@@ -74,6 +74,20 @@ class Regra(unittest.TestCase):
         r = self.roda(f"[new Date(2027,0,1,8), new Date(2026,11,31,18,30), new Date(2027,0,3,8), new Date(2027,11,31,14,30), new Date(2026,11,31,14,30), new Date(NaN), undefined].map(d => silencio(d, {agora}))")
         self.assertEqual(r, ["Em silêncio até amanhã, 8h", "Em silêncio até hoje, 18h30", "Em silêncio até 03/01/2027, 8h", "Em silêncio", "", "", ""])
 
+    def test_silencio_que_venceu_com_a_maquina_desligada(self):
+        agora, ate = "new Date(2027, 0, 1, 9, 0)", "new Date(2027, 0, 1, 8, 0)"
+        meu = f"String({ate}.getTime())"
+        casos = {
+            f"{ate}, {meu}, true": True,
+            f"{ate}, {meu}, false": False,  # o KDE já religou, ou quem calou foi a pessoa
+            f"{ate}, '', true": False,  # não foi a gaveta
+            f"new Date(2027, 0, 1, 7, 0), {meu}, true": False,  # a pessoa trocou pelo KDE
+            f"new Date(2027, 0, 2, 8, 0), String(new Date(2027, 0, 2, 8, 0).getTime()), true": False,  # ainda vale
+            f"undefined, {meu}, true": False,
+            f"new Date(NaN), {meu}, true": False,
+        }
+        self.assertEqual(self.roda(f"[{','.join(f'somPreso({c}, {agora})' for c in casos)}]"), list(casos.values()))
+
     def test_quando_chegou(self):
         agora = "new Date(2027, 0, 2, 14, 30)"
         r = self.roda(f"[[2027,0,2,14,30],[2027,0,2,14,5],[2027,0,2,9,7],[2027,0,1,23,50],[2026,11,30,8,0]].map(d => quando(new Date(...d), {agora}))")
@@ -155,10 +169,28 @@ class Volta(unittest.TestCase):
             self.c.guarda()
             self.cala()
             feito = []
-            with mock.patch.object(self.c, "roda", lambda *a, **_: feito.append(a) or (0, "")), mock.patch.object(self.c.time, "sleep", lambda _: None):
-                self.c.acalma()
+            self.acalma(feito, "2026-12-31 22:00")
             self.assertEqual(feito, [("kwriteconfig6", "--notify", "--file", "plasmanotifyrc", "--group", "DoNotDisturb", "--key", "Until", *fim)])
             shutil.rmtree(self.c.ESTADO / "antes")
+
+    def acalma(self, feito, agora):
+        relogio = time.mktime(time.strptime(agora, "%Y-%m-%d %H:%M"))
+        with mock.patch.object(self.c, "roda", lambda *a, **_: feito.append(a) or (0, "")), mock.patch.multiple(self.c.time, sleep=lambda _: None, time=lambda: relogio):
+            self.c.acalma()
+
+    def test_desligar_com_o_silencio_ja_vencido_religa_o_som_que_o_kde_calou(self):
+        porta = ("kwriteconfig6", "--notify", "--file", "plasmanotifyrc", "--group", "DoNotDisturb", "--key", "Until")
+        self.c.guarda()
+        self.cala()
+        # O KDE só religa quando vê o silêncio acabar: ele volta a valer por um instante, e então sai.
+        feito = []
+        self.acalma(feito, "2027-01-01 09:30")
+        self.assertEqual(feito, [(*porta, "2027,1,1,9,31,0"), (*porta, "--delete", "")])
+        # Sem a marca do KDE, quem calou foi a pessoa: nada de religar.
+        self.rc.write_text(self.rc.read_text().replace("NotificationSoundsMuted=true\n", ""))
+        feito = []
+        self.acalma(feito, "2027-01-01 09:30")
+        self.assertEqual(feito, [(*porta, "--delete", "")])
 
     def test_ao_lado_entra_e_sai_do_kwin(self):
         kwinrc, atalhos = self.config / "kwinrc", self.config / "kglobalshortcutsrc"

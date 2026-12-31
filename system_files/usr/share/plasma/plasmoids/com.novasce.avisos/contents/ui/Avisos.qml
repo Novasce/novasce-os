@@ -64,6 +64,23 @@ QtObject {
     function cala() { const ate = Regra.ateAmanha(new Date()); silencioDaqui = String(ate.getTime()); ajustes.notificationsInhibitedUntil = ate; ajustes.save(); agora = new Date() }
     function fala() { silencioDaqui = ""; ajustes.notificationsInhibitedUntil = undefined; ajustes.save(); agora = new Date() }
 
+    // Ao abrir: se o silêncio venceu com a mesa fechada, ele volta a valer por meio segundo e acaba de novo, e aí o KDE
+    // religa o som. Repete porque, logo na entrada, o servidor de som pode ainda não ter respondido ao KDE.
+    property Timer religa: Timer {
+        property int vezes: 0
+        property var vencido: null
+        interval: 3000; repeat: true; running: true
+        onTriggered: {
+            if (vencido) {
+                raiz.ajustes.notificationsInhibitedUntil = vencido; raiz.ajustes.save(); vencido = null; interval = 3000
+                if (vezes >= 10) stop()
+            } else if (Regra.somPreso(raiz.ajustes.notificationsInhibitedUntil, raiz.silencioDaqui, raiz.ajustes.notificationSoundsInhibited, new Date())) {
+                vezes++; vencido = raiz.ajustes.notificationsInhibitedUntil; interval = 500
+                raiz.ajustes.notificationsInhibitedUntil = new Date(Date.now() + 60000); raiz.ajustes.save()
+            } else stop()
+        }
+    }
+
     property NM.Settings ajustes: NM.Settings {}
     property NM.Notifications avisos: NM.Notifications {
         showExpired: true; showDismissed: true; showJobs: false
