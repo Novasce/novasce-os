@@ -4,61 +4,132 @@ import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.layershell as LayerShell
 import org.kde.milou as Milou
+import org.kde.plasma.plasma5support as P5Support
 import org.kde.taskmanager as TaskManager
 
-// "Buscar ou pedir": uma tela só. Quem acha é o motor de busca do KDE; aqui mudam a ordem e a cara.
-// O pedido à IA ainda não existe: a linha dele fica apagada e não se escolhe.
+// A busca: uma tela só. Aplicativo, ajuste, nota e ajuda vêm do motor de busca do KDE; arquivo vem de uma lista de
+// nomes lida ao abrir (code/arquivos.py), porque o Aurora deixa a pasta da pessoa fora do indexador do KDE; tarefa vem
+// do Tenancy (code/tarefas.py), com a conta do aplicativo. O que é da máquina não espera a rede.
 Window {
     id: tela
     property int sel: 0
     property bool espera: false   // Enter antes de a busca responder: abre o primeiro quando ele chegar
-    property var itens: []        // o que a busca achou, na nossa ordem
+    property var itens: []        // o que a máquina achou, na nossa ordem
+    property var tarefas: []      // o que o Tenancy achou, sempre embaixo: chega depois e não empurra nada
+    property string conta: ""     // como está a conta do Tenancy: "" enquanto não se sabe, "ok" ou o motivo
+    property string arquivos: ""  // a lista de nomes; o formato está em code/arquivos.py
     readonly property string termo: campo.text.trim()
-    readonly property int total: termo ? itens.length : Math.min(4, atalhos.count)
+    readonly property int total: termo ? itens.length + tarefas.length : Math.min(4, atalhos.count)
+    readonly property int cabem: Math.max(4, Math.floor((height - lista.y) / 58))
+    readonly property int dasTarefas: cabem < 8 ? 2 : 3 // o lugar delas fica guardado
+    readonly property string codigo: Qt.resolvedUrl("../code/").toString().replace("file://", "")
     readonly property int corpo: Math.max(46, Math.min(width * .066, height * .108, 112))
     // Só o que a pessoa procura pelo nome. Comando de terminal, atalho de site e sair da sessão ficam de fora.
-    readonly property var fontes: ["krunner_services", "krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "locations", "calculator", "unitconverter"]
+    readonly property var fontes: ["krunner_services", "krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "novasce-busca", "locations", "calculator", "unitconverter"]
     // Os da casa: os quatro primeiros aparecem antes de digitar, e todos se acham por este nome.
     // Uma lista de arquivos vale o primeiro que existir: o Tenancy instalado passa na frente do da web, como na linha.
     readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["systemsettings", "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
         .map(a => [[].concat(a[0]).find(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== "") || "", a[1], a[2], [].concat(a[0])])
         .filter(a => a[0])
     // O que ficou para trás (o Tenancy da web, com o instalado na frente) também não aparece na busca: um Tenancy só.
-    readonly property var reservas: daCasa.flatMap(a => a[3].filter(id => id !== a[0]))
+    readonly property var reservas: daCasa.reduce((r, a) => r.concat(a[3].filter(id => id !== a[0])), [])
 
-    function abre() { campo.text = ""; sel = 0; espera = false; visible = true; campo.forceActiveFocus() }
-    function fecha() { visible = false }
+    function abre() { campo.text = ""; sel = 0; espera = false; visible = true; campo.forceActiveFocus(); executa("arquivos.py"); executa("tarefas.py") }
+    function fecha() { visible = false; for (const t of [relogio, demora, vezDasTarefas, saida]) t.stop(); arquivos = ""; itens = []; tarefas = [] }
     function troca() { visible ? fecha() : abre() }
+    // Roda um dos dois programas da busca. O termo vai codificado: só letra, número e %.
+    function executa(nome, termo) {
+        const c = "/usr/bin/python3 -I '" + decodeURIComponent(codigo).replace(/'/g, "'\\''") + nome + "'" + (termo ? " " + codifica(termo) : "")
+        programas.disconnectSource(c); programas.connectSource(c)
+        return c
+    }
+    function codifica(s) { return encodeURIComponent(s).replace(/[^A-Za-z0-9%]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()) }
     function roda(i) {
         if (i < 0 || i >= total) return
+        if (termo && i >= itens.length) return abreEndereco(tarefas[i - itens.length].url)
         const casa = termo ? itens[i].casa : i
         if (casa >= 0) { atalhos.requestActivate(atalhos.makeModelIndex(casa)); fecha() }
+        else if (itens[i].url) abreEndereco(itens[i].url)
         else if (busca.run(busca.index(itens[i].linha, 0))) fecha()
     }
+    // Fechar no mesmo instante cancela a abertura: o KDE pede o passe da janela nova a esta, que já sumiu.
+    function abreEndereco(url) { Qt.openUrlExternally(url); saida.start() }
     function entra() { if (termo && (relogio.running || busca.querying)) espera = true; else roda(sel) }
     function liso(s) { return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
-    // O KDE mistura palavra-chave com nome: primeiro o que começa pelo termo, depois o que tem o termo no nome, depois o resto.
+    function peso(nome, q) { const n = liso(nome); return n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : n.includes(q) ? 2 : 3 }
+
+    // Os arquivos cujo nome tem todas as palavras, pelo começo de cada uma. A lista já vem do mais novo para o mais velho.
+    function achaArquivos(q, quantos) {
+        const marcas = q.replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(p => p).map(p => (p === "hoje" || p === "ontem" ? "\x02" : "\x01") + p).sort((a, b) => b.length - a.length)
+        const r = [], tudo = arquivos
+        for (let p = 0; marcas.length && r.length < quantos && (p = tudo.indexOf(marcas[0], p)) >= 0;) {
+            const fim = tudo.indexOf("\n", p), l = tudo.slice(tudo.lastIndexOf("\n", p) + 1, fim).split("\t")
+            if (marcas.every(m => l[0].includes(m))) r.push({ data: Number(l[1]) * 1000, pasta: l[2] === "d", caminho: l.slice(3).join("\t") })
+            p = fim
+        }
+        return r
+    }
+    function caminho(url) { try { return decodeURIComponent(String(url).replace("file://", "")) } catch (e) { return "" } }
+    function dia(ms) {
+        const d = new Date(ms), h = new Date(), dias = Math.round((new Date(h.getFullYear(), h.getMonth(), h.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5)
+        return dias === 0 ? "hoje" : dias === 1 ? "ontem" : Qt.formatDate(d, d.getFullYear() === h.getFullYear() ? "dd/MM" : "dd/MM/yyyy")
+    }
+    // Onde o arquivo mora e quando mudou: é o que separa dois com o mesmo nome.
+    function onde(partes, pasta, data) {
+        const mae = partes.length > 3 ? partes[partes.length - 1] : ""
+        return (pasta ? "Pasta" : "Arquivo") + (mae ? " em " + (mae.length > 24 ? mae.slice(0, 23) + "…" : mae) : "") + ", " + dia(data)
+    }
+
+    // Quatro grupos: aplicativo, ajuste, arquivo e o resto. O melhor de cada um sempre aparece; o que sobra de lugar
+    // vai por ordem de acerto: nome que começa pelo termo, palavra que começa, termo no meio, palavra-chave.
     function arruma() {
-        const q = liso(termo), l = []
-        for (let i = 0; q && i < atalhos.count; i++) {
+        const q = liso(termo)
+        if (!q) { itens = []; return }
+        const grupos = [[], [], [], []], vistos = new Set(), notas = new Set()
+        for (let i = 0; i < busca.rowCount(); i++) {
+            const m = String(busca.data(busca.index(i, 0), Milou.ResultsModel.IdRole)).match(/^novasce-busca.*?nota:(.*)$/)
+            if (m) notas.add("/Brain/" + m[1])
+        }
+        for (let i = 0; i < atalhos.count; i++) {
             const a = app(atalhos.data(atalhos.makeModelIndex(i), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon))
-            if (a && liso(a[1]).startsWith(q)) l.push({ linha: -1, casa: i, id: a[0], nome: a[1], tipo: "Aplicativo", figura: figura(a[2]), peso: -1 })
+            if (a && liso(a[1]).startsWith(q)) grupos[0].push({ linha: -1, casa: i, id: a[0], nome: a[1], tipo: "Aplicativo", figura: figura(a[2]), peso: -1 })
         }
-        for (let i = 0; q && i < busca.rowCount(); i++) {
-            const x = busca.index(i, 0)
-            const id = String(busca.data(x, Milou.ResultsModel.IdRole))
-            if (!fontes.some(f => id.startsWith(f)) || l.some(c => c.id && id.includes(c.id + ".desktop")) || reservas.some(r => id.includes(r + ".desktop"))) continue
-            const nome = String(busca.data(x, Qt.DisplayRole)).replace(/<[^>]*>/g, ""), n = liso(nome)
-            l.push({ linha: i, casa: -1, nome: nome, tipo: String(busca.data(x, Milou.ResultsModel.CategoryRole) || ""), figura: busca.data(x, Qt.DecorationRole), peso: n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : n.includes(q) ? 2 : 3 })
+        for (const f of achaArquivos(q, 4 + notas.size)) {
+            if ([...notas].some(n => f.caminho.endsWith(n))) continue // já aparece como nota, com o título dela
+            const partes = f.caminho.split("/"), nome = partes.pop(), url = "file://" + encodeURI(f.caminho).replace(/[?#]/g, encodeURIComponent)
+            vistos.add(f.caminho)
+            grupos[2].push({ linha: -1, casa: -1, url: url, nome: nome, tipo: onde(partes, f.pasta, f.data), figura: figura(f.pasta ? "arquivos" : "notas"), peso: Math.min(1, peso(nome, q)) })
         }
-        const certo = l.some(x => x.peso < 2) // achou pelo nome: a palavra-chave só atrapalha
-        itens = l.filter(x => !certo || x.peso < 2).sort((a, b) => a.peso - b.peso || a.linha - b.linha).slice(0, 5)
+        for (let i = 0; i < busca.rowCount(); i++) {
+            const x = busca.index(i, 0), id = String(busca.data(x, Milou.ResultsModel.IdRole))
+            if (!fontes.some(f => id.startsWith(f)) || grupos[0].some(c => c.id && id.includes(c.id + ".desktop")) || reservas.some(r => id.includes(r + ".desktop"))) continue
+            const urls = busca.data(x, Milou.ResultsModel.UrlsRole) || []
+            if (urls.length && vistos.has(caminho(urls[0]))) continue
+            const nome = String(busca.data(x, Qt.DisplayRole)).replace(/<[^>]*>/g, "")
+            const g = id.startsWith("krunner_services") ? 0 : id.startsWith("krunner_systemsettings") ? 1 : /^(krunner_recent|baloo)/.test(id) ? 2 : 3
+            const nossa = id.startsWith("novasce-busca") ? "notas" : g === 1 ? "ajustes" : g === 2 ? "notas" : ""
+            grupos[g].push({ linha: i, casa: -1, nome: nome, tipo: id.startsWith("novasce-busca") ? (id.includes("ajuda:") ? "Ajuda" : "Nota") : g === 1 ? "Ajuste" : g === 0 ? "Aplicativo" : String(busca.data(x, Milou.ResultsModel.CategoryRole) || ""), figura: nossa ? figura(nossa) : busca.data(x, Qt.DecorationRole), peso: peso(nome, q) })
+        }
+        const ordem = (a, b) => a.peso - b.peso || a.grupo - b.grupo || a.vez - b.vez, primeiros = [], resto = []
+        grupos.forEach((l, g) => {
+            const certo = l.some(x => x.peso < 2) // achou pelo nome: a palavra-chave só atrapalha
+            l.forEach((x, n) => { x.grupo = g; x.vez = n })
+            l.filter(x => !certo || x.peso < 2).sort(ordem).slice(0, [3, 4, 4, 3][g]).forEach((x, n) => (n ? resto : primeiros).push(x))
+        })
+        itens = primeiros.concat(resto.sort(ordem)).slice(0, cabem - dasTarefas).sort(ordem)
         if (espera && itens.length && !busca.querying) { espera = false; roda(0) }
     }
+    // Uma linha só, e só quando as tarefas ficaram de fora.
+    readonly property string avisoDaConta: ({
+        "sem-conta": "Para achar suas tarefas aqui, entre no aplicativo do Tenancy neste computador",
+        "trancado": "Suas tarefas ficaram de fora: o cofre de senhas deste computador está trancado",
+        "venceu": "Suas tarefas ficaram de fora: entre de novo no aplicativo do Tenancy",
+        "sem-acesso": "Sua conta do Tenancy não alcança o quadro de tarefas",
+        "sem-rede": "O Tenancy não respondeu agora: suas tarefas ficaram de fora" })[conta] || ""
     function app(url) { return daCasa.find(a => String(url).includes(a[0] + ".desktop")) }
     function figura(nome) { return StandardPaths.locate(StandardPaths.GenericDataLocation, "novasce/cara-nova/icones/" + nome + ".svg") }
 
-    color: "#ffffff"; flags: Qt.FramelessWindowHint; title: "Buscar ou pedir"
+    color: "#ffffff"; flags: Qt.FramelessWindowHint; title: "Buscar"
     LayerShell.Window.scope: "novasce-busca"
     LayerShell.Window.layer: LayerShell.Window.LayerTop
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
@@ -67,12 +138,30 @@ Window {
     LayerShell.Window.wantsToBeOnActiveScreen: true
 
     TaskManager.TasksModel { id: atalhos; launcherList: tela.daCasa.map(a => "applications:" + a[0] + ".desktop"); launchInPlace: true; sortMode: TaskManager.TasksModel.SortManual; groupMode: TaskManager.TasksModel.GroupApplications; filterByVirtualDesktop: false }
-    Timer { id: relogio; interval: 90; onTriggered: busca.queryString = tela.termo }
+    Timer { id: relogio; interval: 90; onTriggered: { busca.queryString = tela.termo; demora.restart() } }
+    Timer { id: saida; interval: 200; onTriggered: tela.fecha() }
+    Timer { id: demora; interval: 250; onTriggered: tela.arruma() } // o motor do KDE não respondeu: mostra o que já há
+    Timer { id: vezDasTarefas; interval: 350; property string pergunta: ""; onTriggered: pergunta = tela.executa("tarefas.py", tela.termo) }
+    P5Support.DataSource {
+        id: programas
+        engine: "executable"
+        onNewData: (c, d) => {
+            disconnectSource(c)
+            const saida = String(d.stdout)
+            if (c.endsWith("arquivos.py'")) { if (saida.trim()) tela.arquivos = saida; if (tela.termo && !relogio.running) tela.arruma(); return }
+            let r = { estado: "sem-rede", itens: [] }
+            try { r = JSON.parse(saida) } catch (e) {}
+            if (c.endsWith("tarefas.py'")) tela.conta = r.estado
+            else if (c === vezDasTarefas.pergunta && tela.termo) { tela.conta = r.estado; tela.tarefas = r.itens.slice(0, tela.dasTarefas) }
+        }
+    }
     Milou.ResultsModel {
         id: busca
         limit: 30
-        onRowsInserted: tela.arruma(); onRowsRemoved: tela.arruma(); onRowsMoved: tela.arruma(); onModelReset: tela.arruma(); onDataChanged: tela.arruma()
-        onQueryingChanged: if (!querying) { tela.arruma(); tela.espera = false }
+        // Enquanto o motor ainda responde, a tela não treme a cada linha que chega: espera o fim ou o prazo.
+        function mudou() { if (!querying && !relogio.running) tela.arruma() }
+        onRowsInserted: mudou(); onRowsRemoved: mudou(); onRowsMoved: mudou(); onModelReset: mudou(); onDataChanged: mudou()
+        onQueryingChanged: if (!querying) { demora.stop(); tela.arruma(); tela.espera = false }
     }
 
     component Letra: Text { font { family: "Inter Tight"; pixelSize: 16; letterSpacing: -.2 } color: "#060808"; textFormat: Text.PlainText }
@@ -103,7 +192,10 @@ Window {
         color: "#060808"; selectionColor: "#DAEAEB"; selectedTextColor: "#060808"
         Accessible.name: "O que você procura?"
         cursorDelegate: Rectangle { width: 3; color: "#00666C"; visible: campo.cursorVisible }
-        onTextChanged: { tela.sel = 0; tela.espera = false; if (tela.termo) relogio.restart(); else { relogio.stop(); busca.queryString = ""; tela.itens = [] } }
+        onTextChanged: { tela.sel = 0; tela.espera = false; tela.tarefas = []; vezDasTarefas.pergunta = ""
+            if (tela.termo.length > 2 && tela.conta !== "" && !["sem-conta", "trancado", "venceu", "sem-acesso"].includes(tela.conta)) vezDasTarefas.restart(); else vezDasTarefas.stop()
+            if (tela.termo) relogio.restart(); else { relogio.stop(); demora.stop(); busca.queryString = ""; tela.itens = [] }
+        }
         Keys.onPressed: e => {
             if (e.key === Qt.Key_Escape) tela.fecha()
             else if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) tela.sel = tela.total ? (tela.sel + (e.key === Qt.Key_Down ? 1 : -1) + tela.total) % tela.total : 0
@@ -114,6 +206,7 @@ Window {
         Text { visible: !campo.text; text: "O que você procura?"; font: campo.font; color: "#6B7578" }
     }
     Column {
+        id: lista
         x: 28; y: Math.round(tela.height * .433); width: tela.width - 56
         Repeater {
             model: tela.termo ? null : atalhos
@@ -128,7 +221,11 @@ Window {
             model: tela.termo ? tela.itens : 0
             Linha { required property int index; required property var modelData; n: index; nome: modelData.nome; lado: modelData.tipo; desenho: modelData.figura }
         }
-        Linha { visible: tela.termo !== "" && !tela.itens.length && !busca.querying && !relogio.running; nome: "Nada com esse nome"; desenho: "search" }
-        Linha { nome: "Pedir à IA"; lado: "Ainda não ligado"; desenho: tela.figura("ia") }
+        Repeater {
+            model: tela.termo ? tela.tarefas : 0
+            Linha { required property int index; required property var modelData; n: tela.itens.length + index; nome: modelData.titulo; lado: modelData.situacao ? "Tarefa, " + modelData.situacao : "Tarefa"; desenho: tela.figura("tenancy") }
+        }
+        Linha { visible: tela.termo !== "" && !tela.total && !busca.querying && !relogio.running && !demora.running && !vezDasTarefas.running; nome: "Nada com esse nome"; desenho: "search" }
+        Linha { visible: tela.termo !== "" && tela.avisoDaConta !== ""; nome: tela.avisoDaConta; desenho: tela.figura("tenancy") }
     }
 }
