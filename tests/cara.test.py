@@ -129,6 +129,36 @@ class Cara(unittest.TestCase):
         self.assertEqual(len(refeito), 2)
         self.assertEqual(c.CONFIG, self.config, "a casa de quem roda volta a ser a de antes")
 
+    def test_entrada_recusa_atalho_na_pasta_da_conta_do_greeter(self):
+        from unittest import mock
+        c, casa = self.c, Path(self.tmp.name)
+        fora = casa / "fora"
+        fora.mkdir()
+        (fora / "kdeglobals").write_text("de outro\n")
+        c.ENTRADA_ESTADO, c.ENTRADA_CHAVE, c.ENTRADA_ETC = casa / "login/cara", casa / "etc/entrada-cara-nova", casa / "etc"
+        for n, atalho in enumerate((".", ".config", ".config/kdeglobals", ".config/kdeglobals.novasce")):
+            greeter = casa / f"greeter{n}"
+            c.ENTRADA_CONFIG = greeter / ".config"
+            onde = greeter / atalho
+            onde.parent.mkdir(parents=True, exist_ok=True)
+            onde.symlink_to(fora if n < 2 else fora / "kdeglobals")
+            with mock.patch.object(c.os, "getuid", return_value=0), mock.patch.object(c, "refaz_o_fundo", lambda: self.fail("não era para mexer")):
+                for acao in ("ligar", "desligar"):
+                    self.assertEqual(c.entrada(acao), 1, (atalho, acao))
+            self.assertFalse(c.ENTRADA_CHAVE.exists() or c.ENTRADA_ESTADO.exists(), atalho)
+            self.assertEqual({f.name: f.read_text() for f in fora.iterdir()}, {"kdeglobals": "de outro\n"}, atalho)
+
+    def test_dono_da_pasta_do_greeter_nao_segue_atalho(self):
+        import pwd
+        from unittest import mock
+        c, dados = self.c, []
+        c.ENTRADA_CONFIG = Path(self.tmp.name) / "greeter/.config"
+        c.ENTRADA_CONFIG.mkdir(parents=True)
+        (c.ENTRADA_CONFIG / "kdeglobals").symlink_to("/lugar/nenhum")
+        with mock.patch.object(pwd, "getpwnam", return_value=mock.Mock(pw_uid=7, pw_gid=8)), mock.patch.object(c.os, "lchown", lambda *a: dados.append(a)), mock.patch.object(c.os, "chown", lambda *a: self.fail("chown segue o atalho")):
+            c.da_conta_do_greeter()
+        self.assertEqual(dados, [(f, 7, 8) for f in (c.ENTRADA_CONFIG.parent, c.ENTRADA_CONFIG, c.ENTRADA_CONFIG / "kdeglobals")])
+
     def programa(self, nome):
         arq = SHARE / "plasma/plasmoids/com.novasce.topo/contents/code" / nome
         spec = importlib.util.spec_from_file_location(nome[:-3], arq)

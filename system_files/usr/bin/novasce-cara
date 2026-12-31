@@ -556,6 +556,13 @@ def na_entrada(funcao):
         CONFIG, ESTADO, CHAVES, INTEIROS = antes
 
 
+def atalho_na_entrada():
+    """O primeiro atalho simbólico no caminho do que o root grava na casa do greeter, ou None. Seguir um atalho
+    posto pela conta do greeter faria o root escrever, ou dar a ela, um arquivo de fora dali."""
+    arquivo = ENTRADA_CONFIG / "kdeglobals"
+    return next((p for p in (ENTRADA_CONFIG.parent, ENTRADA_CONFIG, arquivo, arquivo.with_name("kdeglobals.novasce")) if p.is_symlink()), None)
+
+
 def da_conta_do_greeter():
     import pwd
     try:
@@ -563,8 +570,8 @@ def da_conta_do_greeter():
     except KeyError:
         return
     for f in (ENTRADA_CONFIG.parent, ENTRADA_CONFIG, ENTRADA_CONFIG / "kdeglobals"):
-        if f.exists():
-            os.chown(f, conta.pw_uid, conta.pw_gid)
+        if os.path.lexists(f):
+            os.lchown(f, conta.pw_uid, conta.pw_gid)
 
 
 def refaz_o_fundo():
@@ -579,6 +586,9 @@ def entrada(acao):
     if acao == "estado":
         diga("Tela de entrar da cara nova:", "ligada" if ligada_ja else "desligada")
         return 0
+    if acao in ("ligar", "desligar") and (atalho := atalho_na_entrada()):
+        diga(f"Nada mudou: {atalho} é um atalho para outro lugar, e não deveria ser. Apague o atalho e rode de novo.")
+        return 1
     if acao == "ligar":
         if ligada_ja:
             diga("A tela de entrar da cara nova já está ligada.")
