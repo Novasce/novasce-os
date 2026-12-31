@@ -77,21 +77,23 @@ export function useInternet(ponte: PonteDaInternet): Internet | null {
 export const InternetAgora = createContext<Internet | null>(null);
 
 /**
- * Faz `acao` sozinha quando a internet volta, se havia algo esperando. Uma vez por queda: se falhar
- * de novo com a rede de pé, quem decide é a pessoa. Vale também para a queda que já tinha passado
- * quando a falha apareceu.
+ * Faz `acao` sozinha quando a internet volta, ou quando aparece uma rede depois de não haver nenhuma, se
+ * havia algo esperando. Uma vez por melhora: se falhar de novo com a rede de pé, quem decide é a pessoa.
+ * Vale também para a queda que já tinha passado quando a falha apareceu.
  */
 export function useNaVolta(esperando: boolean, acao: () => void): void {
   const i = useContext(InternetAgora);
-  const caiu = useRef(false);
+  /** Até onde a rede caiu desde a última vez: 0 sem rede, 1 rede sem resposta, 2 internet. */
+  const pior = useRef(2);
   const ultima = useRef(acao);
   ultima.current = acao;
-  const tem = i?.tem ?? null;
+  const nivel = i ? (i.tem ? 2 : semRede(i) ? 0 : 1) : null;
   useEffect(() => {
-    if (tem === false) caiu.current = true;
-    if (tem && esperando && caiu.current) {
-      caiu.current = false;
+    if (nivel === null) return;
+    if (nivel <= pior.current) pior.current = nivel;
+    else if (esperando) {
+      pior.current = nivel;
       ultima.current();
     }
-  }, [tem, esperando]);
+  }, [nivel, esperando]);
 }

@@ -247,3 +247,40 @@ fn rede_que_pisca_sem_parar_nao_trava_ninguem() {
     nm.fica(DESLIGADA);
     while sabido(&rx).porque != Some(Porque::WifiDesligado) {}
 }
+
+/// O script da Sala decide por estes códigos: só o 1 a faz parar de tentar.
+#[test]
+fn o_programa_separa_rede_nenhuma_de_rede_sem_resposta() {
+    let b = Barramento::novo();
+    let rodar = |o_que: &str| {
+        Command::new(env!("CARGO_BIN_EXE_novasce-internet"))
+            .arg(o_que)
+            .env("DBUS_SYSTEM_BUS_ADDRESS", &b.endereco)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap()
+    };
+    let agora = || rodar("agora").wait().unwrap().code();
+    assert_eq!(agora(), Some(2));
+    let nm = Nm::em(&b, DESLIGADA);
+    let _servico = b.servico();
+    let rx = b.ouvinte();
+    sabido(&rx);
+    assert_eq!(agora(), Some(1));
+
+    // Quem espera sem rede nenhuma acorda com a rede que aparece, mesmo muda.
+    let mut espera = rodar("esperar");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(espera.try_wait().unwrap(), None);
+    nm.fica(MUDA);
+    assert_eq!(espera.wait().unwrap().code(), Some(0));
+    assert_eq!(agora(), Some(3));
+
+    // Quem começa a esperar com a rede muda só acorda com a internet.
+    let mut espera = rodar("esperar");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(espera.try_wait().unwrap(), None);
+    nm.fica(BOA);
+    assert_eq!(espera.wait().unwrap().code(), Some(0));
+    assert_eq!(agora(), Some(0));
+}

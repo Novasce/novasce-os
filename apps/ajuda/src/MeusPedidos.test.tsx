@@ -113,6 +113,20 @@ describe("Meus pedidos", () => {
     }
   });
 
+  it.each([["sem-rede", 0], ["wifi-mudo", 1]] as const)("a cada minuto, com %s, busca %i vez", async (porque, vezes) => {
+    vi.useFakeTimers();
+    try {
+      lista(pedido({}));
+      render(<InternetAgora.Provider value={{ tem: false, porque, desde: null, desdeQueLigou: false }}><MeusPedidos pedirAjuda={() => {}} /></InternetAgora.Provider>);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      const antes = vi.mocked(ponte.meusPedidos).mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(vi.mocked(ponte.meusPedidos).mock.calls.length - antes).toBe(vezes);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("na dúvida se chegou, a pessoa diz qual é ou manda de novo", async () => {
     lista(pedido({ id: "a2", numero: null, estado: "conferir", talvez: [{ ticketId: "t9", numero: "#9", titulo: "Impressora" }] }));
     vi.mocked(ponte.pedidoEEste).mockResolvedValue(undefined);

@@ -1,4 +1,4 @@
-import { InternetAgora, useNaVolta } from "@novasce/ui";
+import { InternetAgora, semRede, useNaVolta } from "@novasce/ui";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Codigo, ErroVisao, Espera } from "./tipos";
 
@@ -12,8 +12,8 @@ export type FaseCodigo =
 
 /**
  * Pede o código, espera a aprovação no intervalo pedido e avisa quando termina. Rede que cai durante a
- * espera não joga o código fora: a tela diz que está sem internet e continua sozinha na volta, sem ficar
- * tentando enquanto ela falta.
+ * espera não joga o código fora: a tela diz que está sem internet e continua sozinha na volta. Sem rede
+ * nenhuma ela não tenta; com rede ligada e sem resposta, segue no mesmo ritmo.
  */
 export function usarCodigo(iniciar: () => Promise<Codigo>, esperar: () => Promise<Espera>, aoTerminar: () => void, automatico = true) {
   const [f, setF] = useState<FaseCodigo>({ fase: automatico ? "pedindo" : "parado" });
@@ -21,13 +21,13 @@ export function usarCodigo(iniciar: () => Promise<Codigo>, esperar: () => Promis
   const funcoes = useRef({ iniciar, esperar, aoTerminar });
   funcoes.current = { iniciar, esperar, aoTerminar };
   const vez = useRef(0);
-  const tem = useContext(InternetAgora)?.tem ?? null;
+  const parada = semRede(useContext(InternetAgora));
   const falta = useRef(false);
   const voltou = useRef<() => void>(() => undefined);
   useEffect(() => {
-    falta.current = tem === false;
-    if (!falta.current) voltou.current();
-  }, [tem]);
+    falta.current = parada;
+    if (!parada) voltou.current();
+  }, [parada]);
 
   const acompanhar = useCallback(async (codigo: Codigo) => {
     const minha = ++vez.current;

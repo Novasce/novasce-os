@@ -113,6 +113,8 @@ impl ErroBrain {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ResumoBrain {
     pub enviou: bool,
+    /// O GitHub respondeu nesta volta, nem que tenha sido para recusar: há internet.
+    pub respondeu: bool,
     pub retidos: Vec<Achado>,
     pub copias: Vec<String>,
     pub erro: Option<ErroBrain>,
@@ -390,6 +392,7 @@ fn enviar(repo: &Path, maquina: &str, r: &mut ResumoBrain) -> Result<(), ErroBra
     // Se outro computador enviou entre o buscar e o enviar, busca de novo uma vez.
     for ultima in [false, true] {
         git_ok(repo, &["fetch", "-q", "origin"]).map_err(ErroBrain::do_git)?;
+        r.respondeu = true;
         if conta(format!("HEAD..{remoto}")).unwrap_or(0) > 0 {
             let _vez = pegar_vez(repo, ESPERA_A_VEZ).ok_or(ErroBrain::Ocupado)?;
             r.copias
@@ -430,13 +433,8 @@ fn guardar(repo: &Path, maquina: &str, varredura: &dyn Varredura, agora: &str) -
     r
 }
 
-/// Sem internet: as notas ficam guardadas aqui, e nada bate na rede.
-pub fn sem_internet(
-    repo: &Path,
-    maquina: &str,
-    varredura: &dyn Varredura,
-    agora: &str,
-) -> ResumoBrain {
+/// Sem rede nenhuma: as notas ficam guardadas aqui, e nada tenta sair.
+pub fn sem_rede(repo: &Path, maquina: &str, varredura: &dyn Varredura, agora: &str) -> ResumoBrain {
     let mut r = guardar(repo, maquina, varredura, agora);
     r.erro = r.erro.or(Some(ErroBrain::SemRede));
     r
@@ -454,6 +452,7 @@ pub fn sincronizar_brain(
         return r;
     }
     if let Err(e) = enviar(repo, maquina, &mut r) {
+        r.respondeu |= e == ErroBrain::Recusado;
         r.erro = Some(e);
     }
     r
@@ -773,21 +772,22 @@ mod testes {
     }
 
     #[test]
-    fn sem_internet_guarda_aqui_e_a_volta_manda_tudo() {
+    fn sem_rede_guarda_aqui_e_a_volta_manda_tudo() {
         let (_d, remoto, a) = montar();
         std::fs::write(a.join("um.md"), "um").unwrap();
         // O endereço não existe: se tentasse a rede, o erro seria do git, e não o nosso.
         let longe = a.join("nao-existe").to_string_lossy().to_string();
         g(&a, &["remote", "set-url", "origin", &longe]);
-        let r = sem_internet(&a, "n", &SemAchados, "t1");
-        assert_eq!((r.erro, r.enviou), (Some(ErroBrain::SemRede), false));
+        let r = sem_rede(&a, "n", &SemAchados, "t1");
+        assert_eq!((r.erro, r.respondeu), (Some(ErroBrain::SemRede), false));
         std::fs::write(a.join("dois.md"), "dois").unwrap();
-        sem_internet(&a, "n", &SemAchados, "t2");
+        sem_rede(&a, "n", &SemAchados, "t2");
         g(
             &a,
             &["remote", "set-url", "origin", remoto.to_str().unwrap()],
         );
-        assert!(sincronizar_brain(&a, "n", &SemAchados, "t3").enviou);
+        let r = sincronizar_brain(&a, "n", &SemAchados, "t3");
+        assert!(r.enviou && r.respondeu);
         let b = remoto.parent().unwrap().join("b");
         clonar(&remoto, &b);
         assert!(b.join("um.md").exists() && b.join("dois.md").exists());

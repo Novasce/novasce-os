@@ -6,7 +6,6 @@ use crate::flatpak::{self, Motivo};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -27,6 +26,7 @@ pub struct Aplicativo {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Visao {
+    /// Há por onde sair. Com rede ligada e sem resposta também: quem decide é a instalação.
     pub rede: bool,
     pub aplicativos: Vec<Aplicativo>,
 }
@@ -47,12 +47,7 @@ impl Maquina for EstaMaquina {
         flatpak::listar()
     }
     fn rede(&self) -> bool {
-        let dito = Command::new("nmcli")
-            .args(["-t", "-f", "CONNECTIVITY", "general"])
-            .output()
-            .map(|s| String::from_utf8_lossy(&s.stdout).into_owned())
-            .unwrap_or_default();
-        tem_rede(&dito)
+        !novasce_internet::sem_rede()
     }
     fn instalar(&self, id: &str) -> Result<(), String> {
         flatpak::instalar(id)
@@ -60,11 +55,6 @@ impl Maquina for EstaMaquina {
     fn abrir(&self, id: &str) -> Result<(), String> {
         abrir::rodar_solto(&["flatpak", "run", id])
     }
-}
-
-/// Na dúvida (sem o NetworkManager, ou com a conferência dele desligada), há rede: quem decide é a instalação.
-fn tem_rede(conectividade: &str) -> bool {
-    !matches!(conectividade.trim(), "none" | "limited" | "portal")
 }
 
 enum EmCurso {
@@ -357,20 +347,6 @@ mod testes {
         let (l, f) = loja(Falsa::default());
         assert!(l.abrir(ZOOM).is_err());
         assert!(f.feito.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn rede_so_falta_quando_a_maquina_diz() {
-        for (dito, tem) in [
-            ("full\n", true),
-            ("unknown\n", true),
-            ("", true),
-            ("none\n", false),
-            ("limited\n", false),
-            ("portal\n", false),
-        ] {
-            assert_eq!(tem_rede(dito), tem, "{dito}");
-        }
     }
 
     #[test]

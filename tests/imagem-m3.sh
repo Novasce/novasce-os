@@ -44,7 +44,7 @@ for t in loja senhas; do
   confere "$t no menu" "grep -qx 'Exec=/usr/bin/novasce-ajuda --$t' /usr/share/applications/novasce-$t.desktop && desktop-file-validate /usr/share/applications/novasce-$t.desktop"
   confere "ícone de $t, com a cara nova e sem ela" "test -s /usr/share/icons/hicolor/scalable/status/novasce-$t.svg && test -s /usr/share/icons/novasce-cara-nova/apps/scalable/novasce-$t.svg"
 done
-comandos "o que a Loja usa do sistema" flatpak nmcli kioclient
+comandos "o que a Loja usa do sistema" flatpak kioclient
 # "Ver todos os aplicativos" abre a primeira de [loja].completa; o Aurora instala o Bazaar no primeiro boot.
 confere "a loja completa do sistema" "test -e /usr/share/applications/org.kde.discover.desktop || grep -rqs io.github.kolunmi.Bazaar /usr/share/flatpak /usr/share/ublue-os /etc/ublue-os /etc/flatpak"
 confere "Nuvem no menu" "grep -qx 'Exec=/usr/bin/novasce-nuvem' /usr/share/applications/novasce-nuvem.desktop && desktop-file-validate /usr/share/applications/novasce-nuvem.desktop"

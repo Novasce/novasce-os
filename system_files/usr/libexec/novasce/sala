@@ -2,8 +2,10 @@
 # Abre a Sala em tela cheia na conta Sede. Em qualquer outra conta, sai.
 # Se o Tenancy ainda não responde, mostra a página local "A Sala chega com o
 # Tenancy" e confere de novo a cada minuto. Sem internet, a página diz isso e
-# desde quando, e nada bate na rede: quem avisa da volta é o sistema. Se o
-# Chrome fechar, abre de novo.
+# desde quando. Sem rede nenhuma ela não tenta, e quem avisa da volta é o
+# sistema; com rede ligada e sem resposta, tenta a cada minuto do mesmo jeito:
+# o sistema confere um endereço só, e a rede pode barrar esse.
+# Se o Chrome fechar, abre de novo.
 # O sistema não guarda token de tela: a página /sala pareia e guarda o token
 # dela. O perfil abaixo persiste entre boots para a TV não pedir código de novo.
 set -uo pipefail
@@ -38,19 +40,23 @@ fechar() {
   wait "$CHROME" 2>/dev/null
 }
 
-# Falta internet? Sem resposta do serviço da casa, não: segue como se houvesse.
-sem_internet() {
+# O que o serviço da casa diz: 1 é sem rede nenhuma, 3 é com rede e sem resposta. Sem o serviço, segue
+# como se houvesse internet.
+internet() {
   /usr/libexec/novasce/novasce-internet agora >/dev/null 2>&1
-  [ $? -eq 1 ]
+  echo $?
 }
 
 # A página da reserva. Sem internet, leva desde quando, e o dia se não for hoje.
 endereco() {
   local desde formato=+%H:%M
-  if ! sem_internet; then
-    echo "$RESERVA"
-    return
-  fi
+  case $(internet) in
+    1 | 3) ;;
+    *)
+      echo "$RESERVA"
+      return
+      ;;
+  esac
   desde=$(/usr/libexec/novasce/novasce-internet agora | jq -r '.desde // empty')
   if [ -n "$desde" ]; then
     [ "$(date -d "@$desde" +%F)" = "$(date +%F)" ] || formato=+%d/%m,%%20%H:%M
@@ -59,7 +65,7 @@ endereco() {
   echo "$RESERVA?sem-internet=$desde"
 }
 
-sala_pronta() { ! sem_internet && /usr/bin/novasce-sinal sala-pronta; }
+sala_pronta() { [ "$(internet)" != 1 ] && /usr/bin/novasce-sinal sala-pronta; }
 
 # No primeiro boot o Chrome ainda está sendo instalado (flatpak-preinstall).
 until flatpak info "$APP" >/dev/null 2>&1; do sleep 15; done
@@ -72,11 +78,10 @@ while na_sede; do
     pagina=$(endereco)
     abrir "$pagina"
     while :; do
-      if sem_internet; then
-        timeout 60 /usr/libexec/novasce/novasce-internet esperar
-      else
-        sleep 60
-      fi
+      case $(internet) in
+        1 | 3) timeout 60 /usr/libexec/novasce/novasce-internet esperar ;;
+        *) sleep 60 ;;
+      esac
       sala_pronta && break
       if [ "$(endereco)" != "$pagina" ]; then
         fechar

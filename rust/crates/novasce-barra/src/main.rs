@@ -471,8 +471,8 @@ mod servico {
             let veio_sinal = rx.recv_timeout(espera).is_ok();
             if veio_sinal {
                 falhas = 0;
-            } else if internet.fora() {
-                // Sem internet, tentar de novo é bater na rede à toa: a volta dela é um dos sinais.
+            } else if internet.sem_rede() {
+                // Sem rede nenhuma, tentar é à toa: a volta dela é um dos sinais.
                 continue;
             }
             if veio_sinal || (falhas > 0 && falhas < 24) {
@@ -504,7 +504,7 @@ mod servico {
         loop {
             let voltou = volta::esperar(&rx, volta::PASSO);
             contador += 1;
-            let agora = rodada(internet.fora(), voltou, contador);
+            let agora = rodada(internet.sem_rede(), voltou, contador);
             if agora.fila && Fila::da_pessoa(&ctx.c).tem_pendentes() {
                 for e in com_correio(&ctx, |c| c.esvaziar_fila()) {
                     let titulo = match e.numero {

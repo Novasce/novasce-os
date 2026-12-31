@@ -44,6 +44,14 @@ pub struct Estado {
 }
 
 impl Estado {
+    /// Não há por onde sair: Wi-Fi desligado ou rede nenhuma. É a única falta que para o trabalho.
+    ///
+    /// O sistema confere um endereço só. Se a rede barra esse endereço, ele diz que não há internet com
+    /// tudo funcionando: com rede ligada, a tela avisa e quem trabalha segue tentando no seu ritmo.
+    pub fn sem_rede(&self) -> bool {
+        !self.tem && matches!(self.porque, Some(Porque::WifiDesligado | Porque::SemRede))
+    }
+
     fn com() -> Estado {
         Estado {
             tem: true,
@@ -124,12 +132,20 @@ pub fn com_hora(porque: Option<Porque>, do_servico: Option<Estado>) -> Estado {
     }
 }
 
+#[derive(Default)]
+struct Visto {
+    estado: Option<Estado>,
+    /// Algo saiu para a internet depois de o sistema dizer que ela não responde.
+    respondeu: bool,
+}
+
 /// O último estado visto, para quem precisa saber a qualquer hora sem perguntar de novo.
 #[derive(Clone, Default)]
-pub struct Vigia(std::sync::Arc<std::sync::Mutex<Option<Estado>>>);
+pub struct Vigia(std::sync::Arc<std::sync::Mutex<Visto>>);
 
 impl Vigia {
-    /// Ouve o serviço num fio à parte. `ao_voltar` roda cada vez que a internet volta de uma queda.
+    /// Ouve o serviço num fio à parte. `ao_voltar` roda quando a internet volta de uma queda, e também
+    /// quando aparece uma rede depois de não haver nenhuma: já há por onde tentar.
     pub fn nova(ao_voltar: impl Fn() + Send + 'static) -> Vigia {
         let v = Vigia::default();
         let copia = v.clone();
@@ -143,30 +159,42 @@ impl Vigia {
         v
     }
 
-    /// `true`: a internet acabou de voltar.
-    fn anotar(&self, e: Option<Estado>) -> bool {
-        let mut atual = self.0.lock().unwrap();
-        let voltou = atual.as_ref().is_some_and(|a| !a.tem) && e.as_ref().is_some_and(|e| e.tem);
+    /// `true`: acabou de voltar, e vale tentar agora.
+    pub fn anotar(&self, e: Option<Estado>) -> bool {
+        let mut visto = self.0.lock().unwrap();
+        let voltou = match (&visto.estado, &e) {
+            (Some(a), Some(e)) => (!a.tem && e.tem) || (a.sem_rede() && !e.sem_rede()),
+            _ => false,
+        };
         // O serviço que sumiu por um instante não apaga a queda: a volta dele ainda conta.
-        if e.is_some() || atual.as_ref().is_some_and(|a| a.tem) {
-            *atual = e;
+        if e.is_some() || visto.estado.as_ref().is_some_and(|a| a.tem) {
+            visto.estado = e;
+            visto.respondeu = false;
         }
         voltou
     }
 
-    /// `None`: ninguém sabe (o serviço não respondeu). Quem usa a rede segue tentando, como antes.
-    pub fn tem(&self) -> Option<bool> {
-        self.0.lock().unwrap().as_ref().map(|e| e.tem)
+    /// Um pedido deu certo: há internet, diga o sistema o que disser. Vale até ele avisar de outra mudança.
+    pub fn respondeu(&self) {
+        self.0.lock().unwrap().respondeu = true;
     }
 
-    pub fn fora(&self) -> bool {
-        self.tem() == Some(false)
+    /// `None`: ninguém sabe (o serviço não respondeu). Quem usa a rede segue tentando, como antes.
+    pub fn tem(&self) -> Option<bool> {
+        let visto = self.0.lock().unwrap();
+        visto.estado.as_ref().map(|e| e.tem || visto.respondeu)
+    }
+
+    /// Só aqui se para de tentar.
+    pub fn sem_rede(&self) -> bool {
+        let visto = self.0.lock().unwrap();
+        visto.estado.as_ref().is_some_and(Estado::sem_rede)
     }
 }
 
-/// Falta internet agora? Sem resposta do serviço, não.
-pub fn fora() -> bool {
-    ler().is_some_and(|e| !e.tem)
+/// Falta rede agora, e tentar é à toa? Sem resposta do serviço, não.
+pub fn sem_rede() -> bool {
+    ler().is_some_and(|e| e.sem_rede())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -259,13 +287,59 @@ mod testes {
         assert_eq!(v.tem(), None);
         assert!(!v.anotar(Some(Estado::com())), "nunca caiu");
         assert!(!v.anotar(Some(fora)));
-        assert!(v.fora());
+        assert!(v.sem_rede());
         assert!(!v.anotar(None));
-        assert!(v.fora(), "o serviço reiniciou no meio da queda");
+        assert!(v.sem_rede(), "o serviço reiniciou no meio da queda");
         assert!(v.anotar(Some(Estado::com())));
         assert!(!v.anotar(Some(Estado::com())));
         assert!(!v.anotar(None));
         assert_eq!(v.tem(), None);
+    }
+
+    fn sem(p: Porque) -> Option<Estado> {
+        Some(seguinte(Some(&Estado::com()), Some(p), Some(1), 1))
+    }
+
+    /// A rede de uma empresa pode barrar só o endereço que o sistema confere.
+    #[test]
+    fn rede_ligada_sem_resposta_nao_para_o_trabalho() {
+        for (p, para) in [
+            (Porque::WifiDesligado, true),
+            (Porque::SemRede, true),
+            (Porque::WifiMudo, false),
+            (Porque::CaboMudo, false),
+            (Porque::RedeMuda, false),
+            (Porque::Pagina, false),
+        ] {
+            let v = Vigia::default();
+            v.anotar(sem(p));
+            assert_eq!(v.sem_rede(), para, "{p:?}");
+            assert_eq!(v.tem(), Some(false), "a tela ainda pode avisar: {p:?}");
+        }
+    }
+
+    #[test]
+    fn o_que_deu_certo_conta_como_internet_ate_a_proxima_mudanca() {
+        let v = Vigia::default();
+        v.anotar(sem(Porque::CaboMudo));
+        v.respondeu();
+        assert_eq!(v.tem(), Some(true));
+        // O serviço que reiniciou não disse nada de novo.
+        v.anotar(None);
+        assert_eq!(v.tem(), Some(true));
+        v.anotar(sem(Porque::WifiDesligado));
+        assert_eq!((v.tem(), v.sem_rede()), (Some(false), true));
+    }
+
+    #[test]
+    fn a_rede_que_aparece_ja_acorda_quem_esperava() {
+        let v = Vigia::default();
+        assert!(!v.anotar(sem(Porque::SemRede)));
+        assert!(v.anotar(sem(Porque::WifiMudo)), "há por onde tentar");
+        assert!(!v.anotar(sem(Porque::Pagina)), "mudou só o motivo");
+        assert!(v.anotar(Some(Estado::com())), "a internet voltou");
+        assert!(!v.anotar(sem(Porque::WifiMudo)));
+        assert!(!v.anotar(sem(Porque::WifiDesligado)));
     }
 
     #[test]

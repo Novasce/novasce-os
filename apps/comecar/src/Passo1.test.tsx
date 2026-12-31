@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Passo1 } from "./Passo1";
 import * as ponte from "./ponte";
-import { estadoDeTeste, FORA, TEM } from "./teste-dados";
+import { estadoDeTeste, FORA, MUDA, TEM } from "./teste-dados";
 
 vi.mock("./ponte");
 
@@ -77,6 +77,17 @@ describe("passo 1", () => {
     rerender(tela(TEM));
     expect(await screen.findByText("Feito. Oi, Luan.")).toBeInTheDocument();
     expect(ponte.tenancyIniciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("com rede ligada e sem resposta, a espera segue no mesmo ritmo e a aprovação passa", async () => {
+    const tela = (i: typeof FORA) => <InternetAgora.Provider value={i}><Passo1 estado={{ ...estadoDeTeste, pessoa: { firstName: "Luan", name: "Luan Exemplo", email: "luan@exemplo.com" } }} atualizar={async () => null} aoTerminar={() => {}} /></InternetAgora.Provider>;
+    const { rerender } = render(tela(TEM));
+    await screen.findByText("ABCD-EFGH");
+    rerender(tela(MUDA));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(screen.queryByText(/Sem internet/)).toBeNull();
+    vi.mocked(ponte.tenancyEsperar).mockResolvedValue("pronto");
+    expect(await screen.findByText("Feito. Oi, Luan.")).toBeInTheDocument();
   });
 
   it("abriu sem internet: o código chega sozinho quando ela volta", async () => {

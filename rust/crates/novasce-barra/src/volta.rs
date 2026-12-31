@@ -1,5 +1,5 @@
-//! Quando a barra tenta de novo o que depende da internet. Sem internet ela não bate na rede: quem a
-//! acorda é o sistema, na volta. Quando ninguém sabe se há internet, segue tentando, como antes.
+//! Quando a barra tenta de novo o que depende da internet. Sem rede nenhuma ela não tenta: quem a acorda
+//! é o sistema, na volta. Com rede ligada e sem resposta, ou quando ninguém sabe, segue no mesmo ritmo.
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -13,10 +13,10 @@ pub struct Rodada {
 }
 
 /// As respostas são buscadas a cada três passos, e logo que a internet volta.
-pub fn rodada(fora: bool, voltou: bool, passo: u32) -> Rodada {
+pub fn rodada(sem_rede: bool, voltou: bool, passo: u32) -> Rodada {
     Rodada {
-        fila: !fora,
-        respostas: !fora && (voltou || passo % 3 == 1),
+        fila: !sem_rede,
+        respostas: !sem_rede && (voltou || passo % 3 == 1),
     }
 }
 
@@ -47,7 +47,7 @@ mod testes {
     };
 
     #[test]
-    fn sem_internet_nada_bate_na_rede_e_na_volta_sai_tudo() {
+    fn sem_rede_nada_bate_na_rede_e_na_volta_sai_tudo() {
         for passo in 0..100 {
             assert_eq!(rodada(true, false, passo), NADA);
         }

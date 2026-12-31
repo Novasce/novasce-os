@@ -1724,6 +1724,7 @@ dependencies = [
  "keyring",
  "mockito",
  "novasce-core",
+ "novasce-internet",
  "serde",
  "serde_json",
  "tempfile",

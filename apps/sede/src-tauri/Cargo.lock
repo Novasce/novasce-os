@@ -2202,6 +2202,7 @@ dependencies = [
  "chrono",
  "keyring",
  "novasce-core",
+ "novasce-internet",
  "serde",
  "serde_json",
  "toml 0.8.2",
@@ -2218,6 +2219,15 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 0.8.2",
  "ureq",
+]
+
+[[package]]
+name = "novasce-internet"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zbus 4.4.0",
 ]
 
 [[package]]

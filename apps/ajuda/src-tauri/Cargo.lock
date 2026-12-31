@@ -2196,6 +2196,7 @@ dependencies = [
  "chrono",
  "keyring",
  "novasce-core",
+ "novasce-internet",
  "serde",
  "serde_json",
  "toml 0.8.23",

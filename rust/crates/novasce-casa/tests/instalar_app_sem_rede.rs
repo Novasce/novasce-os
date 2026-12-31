@@ -1,7 +1,9 @@
-//! A rede cai no meio de instalar um recomendado: a falha diz que nada mudou, ele não aparece como
-//! instalado, e tentar de novo termina. O `flatpak` é de mentira, no PATH só deste teste.
+//! A rede cai no meio de instalar um aplicativo da Loja: ele não aparece como instalado, a linha diz que
+//! foi a internet, e tentar de novo termina. O `flatpak` é de mentira, no PATH só deste teste.
 #![cfg(unix)]
-use novasce_casa::flatpak::{instalados, instalar, listar};
+use novasce_casa::config_casa::SecaoLoja;
+use novasce_casa::flatpak::Motivo;
+use novasce_casa::loja::{EstaMaquina, Estado, Loja};
 use std::os::unix::fs::PermissionsExt;
 
 const APP: &str = "org.exemplo.App";
@@ -27,11 +29,18 @@ fn a_rede_que_cai_no_meio_nao_perde_nada_e_a_volta_termina() {
     let antes = std::env::var("PATH").unwrap_or_default();
     std::env::set_var("PATH", format!("{}:{antes}", d.path().display()));
 
-    let e = instalar(APP).unwrap_err();
-    assert!(e.contains("Nada mudou no computador"), "{e}");
-    assert!(instalados(&listar(), &[APP.to_string()]).is_empty());
-
+    let secao = SecaoLoja {
+        aplicativos: vec![APP.into()],
+        completa: vec![],
+    };
+    let loja = Loja::nova(secao, Box::new(EstaMaquina));
+    let instalar = || {
+        assert_eq!(loja.comecar(APP), Ok(true));
+        loja.terminar(APP);
+        let app = loja.visao().aplicativos.remove(0);
+        (app.estado, app.motivo)
+    };
+    assert_eq!(instalar(), (Estado::Disponivel, Some(Motivo::Rede)));
     std::fs::write(&rede, "").unwrap();
-    instalar(APP).unwrap();
-    assert_eq!(instalados(&listar(), &[APP.to_string()]), [APP]);
+    assert_eq!(instalar(), (Estado::Instalado, None));
 }

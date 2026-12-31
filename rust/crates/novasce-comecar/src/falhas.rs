@@ -143,10 +143,10 @@ pub fn do_brain(e: &ErroGithub) -> Falha {
     }
 }
 
-/// `sem_internet`: o que o sistema diz. O instalador que cai no meio nem sempre fala de rede.
-pub fn da_instalacao(ia: Ia, erro: &str, sem_internet: bool) -> Falha {
+/// `sem_rede`: o que o sistema diz. O instalador que cai no meio nem sempre fala de rede.
+pub fn da_instalacao(ia: Ia, erro: &str, sem_rede: bool) -> Falha {
     let nome = ia.nome_na_tela();
-    if sem_internet || foi_a_rede(erro) {
+    if sem_rede || foi_a_rede(erro) {
         Falha::nova(
             "sem-internet",
             format!("A internet caiu e o {nome} não terminou de instalar. Nada do que você fez se perdeu."),

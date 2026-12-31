@@ -791,43 +791,68 @@ class Sala(unittest.TestCase):
         # Anota a página e fica aberto até alguém fechar, como o Chrome.
         "flatpak": 'case $1 in run) echo "abre ${@: -1}" >>"$T/diario"; echo $$ >"$T/chrome"; exec sleep 60;; kill) echo fecha >>"$T/diario"; kill "$(cat "$T/chrome")";; esac',
         "sleep": '[ "$1" = 60 ] && { echo espera-60 >>"$T/diario"; exec /usr/bin/sleep 0.05; }; exec /usr/bin/sleep 0.05',
+        # O minuto de espera passa depressa.
+        "timeout": 'shift; exec /usr/bin/timeout 0.2 "$@"',
         "novasce-sinal": 'case $1 in url) echo https://exemplo.invalid/sala;; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
-        "novasce-internet": 'case $1 in agora) cat "$T/estado"; ! grep -q \'"tem":false\' "$T/estado";; esperar) echo esperar >>"$T/diario"; until grep -q \'"tem":true\' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac',
+        # Os mesmos códigos do serviço: 1 sem rede nenhuma, 3 com rede e sem resposta.
+        "novasce-internet": """case $1 in
+            agora) cat "$T/estado"; case $(cat "$T/estado") in *'"tem":true'*) exit 0;; *sem-rede*) exit 1;; *) exit 3;; esac;;
+            esperar) echo esperar >>"$T/diario"; until grep -q '"tem":true' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac""",
     }
 
-    def test_sem_internet_diz_desde_quando_nao_bate_na_rede_e_abre_sozinha_na_volta(self):
+    @contextlib.contextmanager
+    def rodando(self, estado, tenancy=True):
+        """A Sala de pé; devolve a pasta, o diário e quem espera uma linha aparecer nele."""
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
             for nome, texto in self.FALSOS.items():
                 # O Chrome de mentira dorme pelo sleep de verdade.
                 (t / nome).write_text("#!/bin/bash\n" + texto.replace("exec sleep", "exec /usr/bin/sleep") + "\n")
                 (t / nome).chmod(0o755)
-            caiu = datetime.datetime.now().replace(second=0, microsecond=0) - datetime.timedelta(days=2)
-            (t / "estado").write_text(json.dumps({"tem": False, "desde": int(caiu.timestamp())}, separators=(",", ":")))
-            (t / "tenancy").touch()
+            (t / "estado").write_text(json.dumps(estado, separators=(",", ":")))
+            if tenancy:
+                (t / "tenancy").touch()
             (t / "papel").write_text("sede\n")
             script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
             for de, para in (("/usr/bin/novasce-sinal", t / "novasce-sinal"), ("/usr/libexec/novasce/novasce-internet", t / "novasce-internet"), ("/etc/novasce/papel", t / "papel"), ("/usr/share/novasce", SHARE / "novasce")):
                 self.assertIn(de, script)
                 script = script.replace(de, str(para))
             diario = lambda: (t / "diario").read_text().split("\n") if (t / "diario").exists() else []
+
+            def ate(linha):
+                fim = time.time() + 15
+                while linha not in diario():
+                    self.assertLess(time.time(), fim, diario())
+                    time.sleep(.02)
             p = subprocess.Popen(["bash", "-c", script], env={"PATH": f"{t}:/usr/bin:/bin", "HOME": str(t), "T": str(t)}, start_new_session=True)
             try:
-                def ate(linha):
-                    fim = time.time() + 15
-                    while linha not in diario():
-                        self.assertLess(time.time(), fim, diario())
-                        time.sleep(.02)
-                reserva = f"file://{t}/.var/app/com.google.Chrome/sala-reserva/index.html"
-                ate(f"abre {reserva}?sem-internet={caiu:%d/%m,%%20%H:%M}")
-                ate("esperar")
-                self.assertNotIn("rede", diario(), "bateu na rede sem internet")
-                (t / "estado").write_text('{"tem":true}')
-                ate("abre https://exemplo.invalid/sala")
-                self.assertNotIn("espera-60", diario(), "esperou o minuto em vez do aviso")
+                yield t, diario, ate
             finally:
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
+
+    RESERVA = "file://{}/.var/app/com.google.Chrome/sala-reserva/index.html"
+    SALA = "abre https://exemplo.invalid/sala"
+
+    def test_rede_que_barra_a_conferencia_do_sistema_nao_segura_a_sala(self):
+        # O sistema confere um endereço só. O Tenancy responde: a Sala abre, sem esperar o sistema mudar de ideia.
+        with self.rodando({"tem": False, "porque": "wifi-mudo", "desde": 1}) as (_, _, ate):
+            ate(self.SALA)
+        # E, se o Tenancy ainda não responde, ela segue tentando de minuto em minuto.
+        with self.rodando({"tem": False, "porque": "cabo-mudo", "desde": None}, tenancy=False) as (t, diario, ate):
+            ate(f"abre {self.RESERVA.format(t)}?sem-internet=")
+            (t / "tenancy").touch()
+            ate(self.SALA)
+
+    def test_sem_rede_diz_desde_quando_nao_tenta_e_abre_sozinha_na_volta(self):
+        caiu = datetime.datetime.now().replace(second=0, microsecond=0) - datetime.timedelta(days=2)
+        with self.rodando({"tem": False, "porque": "sem-rede", "desde": int(caiu.timestamp())}) as (t, diario, ate):
+            ate(f"abre {self.RESERVA.format(t)}?sem-internet={caiu:%d/%m,%%20%H:%M}")
+            ate("esperar")
+            self.assertNotIn("rede", diario(), "tentou sair sem rede nenhuma")
+            (t / "estado").write_text('{"tem":true}')
+            ate(self.SALA)
+            self.assertNotIn("espera-60", diario(), "esperou o minuto em vez do aviso")
 
 
 class Irmas(unittest.TestCase):

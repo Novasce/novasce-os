@@ -1,4 +1,4 @@
-import { Botao, InternetAgora, Titulo, useNaVolta } from "@novasce/ui";
+import { Botao, InternetAgora, semRede, Titulo, useNaVolta } from "@novasce/ui";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import * as ponte from "./ponte";
 import type { EstadoPedido, MeuPedido, MeusPedidos as Lista } from "./tipos";
@@ -75,8 +75,8 @@ function Pedido({ p, recarregar }: { p: MeuPedido; recarregar: () => Promise<voi
       });
   };
   // A resposta que não saiu por falta de internet sai sozinha na volta, enquanto a janela está aberta.
-  const semRede = p.perguntar && erro.startsWith("Sem internet");
-  useNaVolta(semRede, () => { if (ultima.current) fazer(...ultima.current); });
+  const esperaRede = p.perguntar && erro.startsWith("Sem internet");
+  useNaVolta(esperaRede, () => { if (ultima.current) fazer(...ultima.current); });
   const linha =
     p.estado === "conferir" ? "A internet caiu na hora de mandar, e este pedido pode já ter chegado."
     : p.estado === "recusado" ? `O Tenancy não aceitou este pedido. ${p.motivo ?? ""}`.trim()
@@ -97,7 +97,7 @@ function Pedido({ p, recarregar }: { p: MeuPedido; recarregar: () => Promise<voi
       {temAcao ? (
         <>
           <div className="pedido-acoes"><Acoes p={p} ocupado={Boolean(fazendo)} fazer={fazer} /></div>
-          <span className={`status ${erro ? "alerta" : ""}`} aria-live="polite">{fazendo || (semRede && sem ? "Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta." : erro)}</span>
+          <span className={`status ${erro ? "alerta" : ""}`} aria-live="polite">{fazendo || (esperaRede && sem ? "Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta." : erro)}</span>
         </>
       ) : null}
     </li>
@@ -109,8 +109,9 @@ export function MeusPedidos({ pedirAjuda }: { pedirAjuda: () => void }) {
   const [buscou, setBuscou] = useState(false);
   const vez = useRef(0);
   const sem = useContext(InternetAgora)?.tem === false;
-  const falta = useRef(sem);
-  falta.current = sem;
+  const parada = semRede(useContext(InternetAgora));
+  const falta = useRef(parada);
+  falta.current = parada;
 
   const recarregar = useCallback(async () => {
     const esta = (vez.current += 1);
