@@ -74,7 +74,7 @@ O relógio mostra quantos avisos esperam a pessoa, e o toque abre a gaveta. Não
 
 ## Duas janelas lado a lado
 
-"Ao lado" divide a tela entre a janela tocada e a última usada antes dela; outro toque, em qualquer uma das duas, devolve cada uma ao lugar de antes, inclusive tela cheia. Também está no menu da janela (Alt + F3), que serve às que desenham a própria moldura, e em Atalhos, sem tecla de fábrica.
+"Ao lado" divide a tela entre a janela tocada e a última usada antes dela; outro toque, em qualquer uma das duas, devolve cada uma ao lugar de antes, inclusive tela cheia. Também está no menu da janela (Alt + F3, em "Extensões"), que serve às que desenham a própria moldura, e em Atalhos, sem tecla de fábrica.
 
 | Caso | O que acontece |
 |---|---|
