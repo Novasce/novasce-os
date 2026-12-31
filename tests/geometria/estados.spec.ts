@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 /** Os quatro apps, tela a tela: passar, focar e apertar cada controle não move nada (0 px). */
@@ -111,8 +112,52 @@ test("Preparar: estado e escolha não movem nada, passo a passo", async ({ page 
   expect(await page.locator(".acoes").boundingBox()).toEqual(semAviso);
 });
 
+/** O tamanho da janela da voz vem do app: mudou lá, o teste mede no tamanho novo. */
+const raiz = new URL("../../", import.meta.url).pathname;
+const VOZ = (({ width, height }) => ({ width, height }))(JSON.parse(readFileSync(`${raiz}apps/voz/src-tauri/tauri.conf.json`, "utf8")).app.windows[0]);
+/** As frases saem do Rust: frase nova ou mais comprida entra no teste sozinha. */
+const MENSAGENS_DA_VOZ = [...new Set(["whisper.rs", "escrever.rs"].flatMap((f) => {
+  const [, corpo] = readFileSync(`${raiz}rust/crates/novasce-voz/src/${f}`, "utf8").match(/pub fn texto\(&self\) -> &str \{([\s\S]*?)\n {4}\}/)!;
+  return [...corpo.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+}))];
+
+const LETRA = readFileSync(`${raiz}system_files/usr/share/fonts/novasce-cara-nova/InterTight[wght].ttf`).toString("base64");
+for (const [nome, css] of [
+  ["letra normal", ""],
+  ["letra a 1,25", ".pilula { font-size: 20px !important; }"],
+  ["tela a 1,25", "html { zoom: 1.25; }"],
+] as const)
+  test(`Voz, ${nome}: as mensagens de erro aparecem inteiras e o painel não pula`, async ({ page }) => {
+    expect(MENSAGENS_DA_VOZ).toHaveLength(5);
+    await page.setViewportSize(VOZ);
+    await page.addInitScript(tauri, { rotulo: "painel", respostas: { movimento: 1 } });
+    await page.goto("http://localhost:4313/");
+    await page.addStyleTag({ content: `@font-face { font-family: "Inter Tight"; src: url(data:font/ttf;base64,${LETRA}); font-weight: 100 900; } ${css}` });
+    await emitir(page, "voz://estado", { fase: "segurando", nivel: 0, mensagem: null });
+    await page.evaluate(() => document.fonts.load('16px "Inter Tight"'));
+    const pilula = page.locator(".pilula");
+    const antes = await pilula.boundingBox();
+    for (const mensagem of MENSAGENS_DA_VOZ) {
+      await emitir(page, "voz://estado", { fase: "erro", nivel: 0, mensagem });
+      await expect(page.getByText(mensagem, { exact: true })).toBeVisible();
+      expect(await pilula.boundingBox()).toEqual(antes);
+      const medida = await page.evaluate(() => {
+        const dentro = (a: DOMRect, b: DOMRect) => a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
+        const texto = document.querySelector(".pilula .texto")!;
+        const r = document.createRange();
+        r.selectNodeContents(texto);
+        const caixa = document.querySelector(".pilula")!.getBoundingClientRect();
+        const barras = document.querySelector(".barras")!.getBoundingClientRect();
+        const letras = r.getBoundingClientRect();
+        const janela = new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+        return { naPilula: dentro(letras, caixa), naJanela: dentro(caixa, janela), longeDasBarras: letras.right <= barras.left, reticencias: getComputedStyle(texto).textOverflow };
+      });
+      expect(medida).toEqual({ naPilula: true, naJanela: true, longeDasBarras: true, reticencias: "clip" });
+    }
+  });
+
 test("Voz: o texto e o nível mudam, a pílula e o lugar das barras não", async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 48 });
+  await page.setViewportSize(VOZ);
   await page.addInitScript(tauri, { rotulo: "painel", respostas: { movimento: 1 } });
   await page.goto("http://localhost:4313/");
   await expect(page.locator(".pilula")).toBeVisible();
