@@ -28,7 +28,7 @@ input[type="checkbox"] { accent-color: var(--teal); }
 .status.alerta { color: var(--alerta); }
 .status.ok { color: var(--ok); }
 .status.erro { color: var(--erro); }
-.linha-espaco { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--nv-raio-cartao); font: 400 14px/1.4 var(--nv-fonte); letter-spacing: var(--nv-espaco); background: var(--nv-papel); color: var(--ink2); }
+.linha-espaco { display: flex; align-items: center; gap: 12px; padding: 7px 14px; border: 1px solid var(--line); border-radius: var(--nv-raio-cartao); font: 400 14px/1.4 var(--nv-fonte); letter-spacing: var(--nv-espaco); background: var(--nv-papel); color: var(--ink2); }
 button.linha-espaco { border-color: var(--line2); cursor: pointer; transition: background-color var(--nv-troca) var(--nv-curva), border-color var(--nv-troca) var(--nv-curva); }
 button.linha-espaco:hover { border-color: var(--teal); background: var(--teal-soft); }
 button.linha-espaco:disabled { cursor: default; }
