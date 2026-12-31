@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "KWin/Decoration",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "Moldura branca, com as ações escritas",
+        "Id": "kwin4_decoration_qml_novasce",
+        "License": "Proprietária",
+        "Name": "Novasce, cara nova",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    }
+}

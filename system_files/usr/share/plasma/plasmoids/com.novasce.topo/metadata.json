@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "O botão e a tela de busca da cara nova",
+        "Id": "com.novasce.topo",
+        "License": "Proprietária",
+        "Name": "Buscar ou pedir",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

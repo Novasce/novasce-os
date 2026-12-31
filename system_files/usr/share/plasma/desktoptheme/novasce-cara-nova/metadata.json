@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Theme",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Novasce"
+            }
+        ],
+        "Description": "Barras brancas, sem sombra",
+        "Id": "novasce-cara-nova",
+        "License": "Proprietária",
+        "Name": "Novasce, cara nova",
+        "Version": "0.1",
+        "Website": "https://novasce.com"
+    },
+    "X-Plasma-API": "5.0"
+}
