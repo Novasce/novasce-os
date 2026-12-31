@@ -4,6 +4,7 @@ mod comandos;
 use argumentos::TelaInicial;
 use novasce_casa::{caminhos::Caminhos, chaveiro::ChaveiroSistema, config_casa::ConfigCasa, nucleo::Config, sinal_local::SinalLocal};
 use novasce_voz::gravacao::Gravador;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
@@ -14,12 +15,14 @@ pub struct Estado {
     pub chaveiro: ChaveiroSistema,
     pub sinal: SinalLocal,
     pub inicial: Mutex<TelaInicial>,
-    pub print: Mutex<Option<Vec<u8>>>,
+    pub print: Mutex<Option<comandos::Retrato>>,
+    pub vai_junto: Mutex<Option<comandos::VaiJunto>>,
     pub gravador: Mutex<Option<Gravador>>,
 }
 
 /// Tira o print da tela atual. A janela da Ajuda ainda está escondida, então o print mostra onde a pessoa travou.
-pub fn tirar_print(c: &Caminhos) -> Option<Vec<u8>> {
+pub fn tirar_print(c: &Caminhos) -> Option<comandos::Retrato> {
+    static VEZ: AtomicU64 = AtomicU64::new(1);
     let destino = c.runtime_novasce().join("print-ajuda.png");
     let _ = std::fs::create_dir_all(c.runtime_novasce());
     let ok = std::process::Command::new("spectacle")
@@ -30,12 +33,12 @@ pub fn tirar_print(c: &Caminhos) -> Option<Vec<u8>> {
         .unwrap_or(false);
     let bytes = ok.then(|| std::fs::read(&destino).ok()).flatten();
     let _ = std::fs::remove_file(&destino);
-    bytes.and_then(|b| comandos::reduzir_png(&b, 1920).ok())
+    let png = comandos::reduzir_png(&bytes?, 1920).ok()?;
+    Some(comandos::Retrato { id: VEZ.fetch_add(1, Ordering::Relaxed), png })
 }
 
 fn mostrar(app: &tauri::AppHandle, t: &TelaInicial) {
-    let alvo = if t.modo == "pedir" { "pedir" } else { "central" };
-    if let Some(w) = app.get_webview_window(alvo) {
+    if let Some(w) = app.get_webview_window("central") {
         let _ = w.show();
         let _ = w.set_focus();
     }
@@ -53,10 +56,8 @@ pub fn rodar() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             let t = argumentos::ler(&args);
             if argumentos::precisa_print(&t) {
-                for rotulo in ["central", "pedir"] {
-                    if let Some(w) = app.get_webview_window(rotulo) {
-                        let _ = w.hide();
-                    }
+                if let Some(w) = app.get_webview_window("central") {
+                    let _ = w.hide();
                 }
                 std::thread::sleep(std::time::Duration::from_millis(150));
                 let s = app.state::<Estado>();
@@ -73,6 +74,7 @@ pub fn rodar() {
             sinal: SinalLocal::padrao(),
             inicial: Mutex::new(inicial.clone()),
             print: Mutex::new(print),
+            vai_junto: Mutex::new(None),
             gravador: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
@@ -80,6 +82,11 @@ pub fn rodar() {
             comandos::preparar_pedido,
             comandos::enviar_pedido,
             comandos::tentar_agora,
+            comandos::meus_pedidos,
+            comandos::responder_pedido,
+            comandos::pedido_e_este,
+            comandos::mandar_de_novo,
+            comandos::apagar_pedido,
             comandos::ditar_iniciar,
             comandos::ditar_nivel,
             comandos::ditar_parar,
@@ -87,7 +94,6 @@ pub fn rodar() {
             comandos::instalar_recomendado,
             comandos::esqueci,
             comandos::novidades,
-            comandos::abrir_pedir,
             comandos::abrir_comecar,
             comandos::abrir_url,
             comandos::fechar_janela,

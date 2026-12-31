@@ -1,8 +1,10 @@
 html, body, #raiz { margin: 0; height: 100%; background: transparent; }
+/* A janela tem sempre 480 por 64: duas linhas inteiras, também com a letra a 1,25. Assim a frase
+   mais comprida cabe e o painel não muda de tamanho entre uma mensagem e outra. */
 /* Fica por cima de qualquer coisa: o contorno em chumbo separa o branco do que estiver atrás. */
-.pilula { box-sizing: border-box; height: 48px; width: 420px; background: var(--nv-papel); color: var(--nv-tinta); border: 1px solid var(--nv-linha-2); border-radius: var(--nv-raio-cartao); padding: 0 20px; display: flex; align-items: center; gap: 12px; font: 400 16px var(--nv-fonte); letter-spacing: var(--nv-espaco); }
-.pilula .texto { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pilula { box-sizing: border-box; height: 100%; width: 100%; background: var(--nv-papel); color: var(--nv-tinta); border: 1px solid var(--nv-linha-2); border-radius: var(--nv-raio-cartao); padding: 0 20px; display: flex; align-items: center; gap: 12px; font: 400 16px/1.2 var(--nv-fonte); letter-spacing: var(--nv-espaco); }
+.pilula .texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pilula .ponto { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--nv-linha-2); transition: background-color var(--dur-estado) var(--curva); }
 .pilula[data-ouvindo="sim"] .ponto { background: var(--nv-teal); }
-.barras { display: flex; gap: 3px; align-items: center; height: 24px; width: 27px; }
+.barras { display: flex; gap: 3px; align-items: center; height: 24px; width: 27px; flex: none; }
 .barras i { width: 3px; background: var(--nv-teal); transition: height calc(80ms * var(--fator)) linear; }
