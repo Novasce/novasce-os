@@ -69,6 +69,7 @@ APELIDOS = {
     "battery-100-charging": "battery-full-charging",
     "notification-inactive": "notifications",
     "notifications-disabled": "notification-disabled",
+    "x-office-calendar": "go-jump-today view-calendar-day",  # Modificados hoje e ontem, na lista de lugares
     "novasce-ajuda": "help-browser",
     "novasce-tenancy": "com.novasce.Tenancy",
     "system-file-manager": "org.kde.dolphin",       # na linha da cara nova ele já é "Arquivos"

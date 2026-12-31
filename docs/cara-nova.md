@@ -23,13 +23,32 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Moldura das janelas | `kwin/decorations/kwin4_decoration_qml_novasce` |
 | Cores | `color-schemes/NovasceCaraNova.colors` |
 | Letras, com a licença ao lado | `fonts/novasce-cara-nova` |
-| Ícones e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
+| Ícones da linha e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
+| Ícones de pastas, arquivos, sinais e aplicativos | `icons/novasce-cara-nova` |
 
 - `cara-nova/pecas.txt` é a lista única para a montagem, o pacote e a conferência; a do `novasce-cara` (`SHARE`) tem de ser igual, e o teste confere.
 - Os shaders são `cara-nova/fita.vert` e `fita.frag`. `cara-nova/compilar.sh` gera os `.qsb` no estágio `apps`, com o Qt da mesma base: eles não entram no git.
 - Letras: Inter Tight e Instrument Serif, as duas em SIL Open Font License 1.1, que permite redistribuir com o texto da licença junto. A letra do manual não tem licença de distribuição e não entra aqui.
 - A bandeja e o relógio são os do KDE: os quatro sinais da casa aparecem como na mesa de hoje.
 - Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte.
+
+## Os ícones da casa
+
+Um tema de ícones na família dos sete da linha: grade de 24, traço de 1,35, pontas redondas, sem fundo. Cada ícone tem dois desenhos, o de 24 (serve de 22 para cima) e um à parte para 16. A cor segue o esquema do KDE, e o que muda de um sinal para outro é a forma, nunca a cor.
+
+| Quero | Onde |
+|---|---|
+| Mudar ou criar um desenho | `cara-nova/icones/desenhar.py`, e rodar `python3 -I cara-nova/icones/desenhar.py`: ele grava os SVG, que vão no git |
+| Dar outro nome a um desenho, ou um tipo de arquivo novo | `APELIDOS` e `REGRAS` em `cara-nova/icones/nomes.py` |
+| Ver todos juntos, a 16, 22, 32 e 64 | `python3 cara-nova/icones/folha.py folha.png` (precisa do PySide6) |
+| Conferir numa máquina | `python3 -I cara-nova/icones/nomes.py --conferir /usr/share/icons/novasce-cara-nova` |
+
+- **Os outros nomes não estão no git.** São uns 1.200 atalhos que o `nomes.py` cria na montagem e no `instalar.sh`, com o Breeze e os tipos de arquivo daquela máquina.
+- **O KDE corta o nome antes de olhar o tema herdado.** Sem o atalho em `kde/`, `preferences-system-network` mostraria o nosso `preferences-system`. O `nomes.py` acha esses casos e devolve cada um ao Breeze; a montagem para se sobrar algum.
+- **Marca dos outros não se redesenha.** WhatsApp, Claude, Chrome e os aplicativos do KDE com marca própria (Kate, Discover) mantêm o ícone deles. Arquivos e Ajustes têm o da casa, como já era na linha.
+- **O logo continua o vetor oficial:** `novasce-logo` e `novasce-atualizacao` não estão no tema.
+- **Brain e Espaços** têm desenho (`folder-novasce-brain` e `folder-novasce-espacos`), mas nada os põe nas pastas da pessoa ainda.
+- Programa GTK já aberto pega os ícones na entrada seguinte. A tela de entrar não muda.
 
 ## A abertura: da máquina ligando até a mesa
 
