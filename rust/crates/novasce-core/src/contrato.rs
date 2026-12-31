@@ -8,8 +8,12 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Papel {
+    /// Com a TV: entra sozinha na conta Sede, mostra a Sala e roda os agentes.
     Sede,
+    /// De uma pessoa: login normal, dorme e tranca como qualquer notebook.
     Notebook,
+    /// "Trabalha sozinha": roda os agentes sem TV e sem ninguém entrar.
+    Autonoma,
 }
 
 impl Papel {
@@ -17,6 +21,31 @@ impl Papel {
         match self {
             Papel::Sede => "sede",
             Papel::Notebook => "notebook",
+            Papel::Autonoma => "autonoma",
+        }
+    }
+
+    /// Como a tela chama o papel.
+    pub fn nome_na_tela(self) -> &'static str {
+        match self {
+            Papel::Sede => "Sede",
+            Papel::Notebook => "Notebook",
+            Papel::Autonoma => "Trabalha sozinha",
+        }
+    }
+
+    /// O executor dos agentes roda nesta máquina?
+    pub fn roda_agentes(self) -> bool {
+        matches!(self, Papel::Sede | Papel::Autonoma)
+    }
+
+    /// O papel que vai no registro (`role` do `/os/machines/pair`). O contrato do Tenancy só
+    /// conhece `sede` e `notebook`, e as rotas `/os/*` não mudam: a máquina que trabalha sozinha
+    /// se registra como `sede`, que também roda os agentes e não tem dono.
+    pub fn no_tenancy(self) -> Papel {
+        match self {
+            Papel::Autonoma => Papel::Sede,
+            outro => outro,
         }
     }
 }
@@ -27,7 +56,10 @@ impl FromStr for Papel {
         match texto.trim() {
             "sede" => Ok(Papel::Sede),
             "notebook" => Ok(Papel::Notebook),
-            outro => Err(format!("papel desconhecido: {outro}")),
+            "autonoma" => Ok(Papel::Autonoma),
+            outro => Err(format!(
+                "Não conheço o papel \"{outro}\". Os papéis são sede, notebook e autonoma."
+            )),
         }
     }
 }
@@ -381,8 +413,38 @@ mod testes {
     fn papel_vem_do_texto() {
         assert_eq!("sede".parse::<Papel>(), Ok(Papel::Sede));
         assert_eq!(" notebook\n".parse::<Papel>(), Ok(Papel::Notebook));
-        assert!("servidor".parse::<Papel>().is_err());
+        assert_eq!("autonoma\n".parse::<Papel>(), Ok(Papel::Autonoma));
         assert_eq!(Papel::Notebook.como_texto(), "notebook");
+        for papel in [Papel::Sede, Papel::Notebook, Papel::Autonoma] {
+            assert_eq!(papel.como_texto().parse::<Papel>(), Ok(papel));
+        }
+    }
+
+    #[test]
+    fn papel_desconhecido_e_recusado_com_a_lista_dos_que_existem() {
+        for texto in ["servidor", "", "Autonoma", "sede2"] {
+            let erro = texto.parse::<Papel>().unwrap_err();
+            assert_eq!(
+                erro,
+                format!(
+                    "Não conheço o papel \"{texto}\". Os papéis são sede, notebook e autonoma."
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn a_maquina_que_trabalha_sozinha_se_registra_como_sede() {
+        assert_eq!(Papel::Autonoma.no_tenancy(), Papel::Sede);
+        assert_eq!(Papel::Sede.no_tenancy(), Papel::Sede);
+        assert_eq!(Papel::Notebook.no_tenancy(), Papel::Notebook);
+    }
+
+    #[test]
+    fn so_o_notebook_nao_roda_os_agentes() {
+        assert!(Papel::Sede.roda_agentes());
+        assert!(Papel::Autonoma.roda_agentes());
+        assert!(!Papel::Notebook.roda_agentes());
     }
 
     #[test]

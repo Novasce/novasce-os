@@ -1,16 +1,16 @@
 #!/usr/bin/bash
-# Prepara os agentes na primeira vez, só na sede: confere a máquina, clona o
+# Prepara os agentes na primeira vez, na sede ou na máquina que trabalha sozinha: confere a máquina, clona o
 # brain e o executor com chave só de leitura, instala o Claude e roda os testes.
 # Pode rodar de novo: cada passo pula o que já está feito.
 set -euo pipefail
 
 [ "$(id -u)" = 0 ] || { echo "Rode com sudo: sudo novasce-primeiro-uso" >&2; exit 1; }
-grep -qx sede /etc/novasce/papel 2>/dev/null || {
-  echo "Esta máquina não está no papel sede. Os agentes só rodam na sede." >&2
+grep -qx -e sede -e autonoma /etc/novasce/papel 2>/dev/null || {
+  echo "Os agentes só rodam na sede ou na máquina que trabalha sozinha. O papel desta é outro." >&2
   exit 1
 }
 getent passwd agentes >/dev/null || {
-  echo "O usuário agentes não existe. Defina o papel sede pelo Preparar esta máquina." >&2
+  echo "O usuário agentes não existe. Defina de novo o papel da máquina com o novasce-helper." >&2
   exit 1
 }
 

@@ -1,0 +1,6 @@
+# Novasce OS, papel autonoma (o novasce-helper copia para /etc/xdg/kscreenlockerrc).
+# A tela não tranca sozinha com uma sessão de trabalho rodando. Trancar à mão continua valendo,
+# e a conta que escolheu outra coisa nas Configurações fica com a escolha dela.
+[Daemon]
+Autolock=false
+LockOnResume=false
