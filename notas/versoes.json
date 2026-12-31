@@ -4,5 +4,11 @@
     "tipo": "importante",
     "linha": "O Wi-Fi volta sozinho quando a máquina liga, antes de alguém entrar na conta.",
     "custo": "Reiniciar leva alguns minutos. Salve o que estiver aberto antes."
+  },
+  {
+    "versao": "2026.12.31.3",
+    "tipo": "opcional",
+    "linha": "Ajustes da casa numa janela só, o pedido de ajuda mostra a resposta, e o Começar explica cada passo.",
+    "custo": "Reiniciar leva alguns minutos. Salve o que estiver aberto antes."
   }
 ]
