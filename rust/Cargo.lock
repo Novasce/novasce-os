@@ -1682,6 +1682,7 @@ name = "novasce-ajustes"
 version = "0.1.0"
 dependencies = [
  "novasce-casa",
+ "novasce-internet",
  "serde",
  "serde_json",
  "tempfile",
@@ -1697,6 +1698,7 @@ dependencies = [
  "notify-rust",
  "novasce-casa",
  "novasce-chamados",
+ "novasce-internet",
  "novasce-sede",
  "serde",
  "serde_json",
@@ -1833,6 +1835,7 @@ dependencies = [
  "ksni",
  "notify",
  "novasce-casa",
+ "novasce-internet",
  "serde",
  "serde_json",
  "tempfile",

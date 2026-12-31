@@ -1,3 +1,4 @@
+import type { Internet } from "@novasce/ui";
 import type { EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoRede, EstadoSom, Falha, Nivel, Parte, Troca } from "./tipos";
 
 /**
@@ -26,16 +27,18 @@ async function ler<T>(nome: string, dados: T): Promise<T> {
 
 const vazio = cena === "vazio";
 const rede: EstadoRede = {
-  internet: cena === "sem-rede" ? "nao" : "sim",
-  semRedeDesde: cena === "sem-rede" ? new Date().setHours(8, 10, 0, 0) / 1000 : null,
+  internet: cena === "sem-rede"
+    ? { tem: false, porque: (q.get("porque") as Internet["porque"]) ?? "wifi-mudo", desde: q.has("sem-hora") ? null : new Date().setHours(14, 5, 0, 0) / 1000, desdeQueLigou: q.has("ligou") }
+    : { tem: true, porque: null, desde: null, desdeQueLigou: false },
   cabo: false,
-  wifi: "ligado",
+  wifi: q.get("porque") === "wifi-desligado" ? "desligado" : "ligado",
   soDaConta: q.get("so-da-conta") === "sim",
   podeTrocar: cena !== "sem-permissao",
+  daSala: q.has("sala"),
   redes: vazio
     ? []
     : [
-        { id: "a", nome: "Casa Exemplo", sinal: 82, seguranca: "senha", conectada: cena !== "sem-rede", guardada: true },
+        { id: "a", nome: "Casa Exemplo", sinal: 82, seguranca: "senha", conectada: cena !== "sem-rede" || !["sem-rede", "cabo-mudo"].includes(q.get("porque") ?? ""), guardada: true },
         { id: "b", nome: "Escritório Exemplo", sinal: 74, seguranca: "senha", conectada: false, guardada: true },
         { id: "c", nome: "Vizinho Exemplo", sinal: 60, seguranca: "senha", conectada: false, guardada: false },
         { id: "d", nome: "Café Exemplo", sinal: 44, seguranca: "aberta", conectada: false, guardada: false },
@@ -49,7 +52,7 @@ export async function redeTrocar(id: string, senha: string | null): Promise<Troc
   const alvo = rede.redes.find((r) => r.id === id)!;
   if (alvo.seguranca === "outra") throw { tipo: "sem-permissao", mensagem: `${alvo.nome} pede um cadastro que só o painel completo faz.` } satisfies Falha;
   if (senha !== null && senha !== "exemplo123") throw { tipo: "senha", mensagem: `A senha de ${alvo.nome} não serviu. Você voltou para Casa Exemplo.` } satisfies Falha;
-  rede.internet = "sim";
+  rede.internet = { tem: true, porque: null, desde: null, desdeQueLigou: false };
   for (const r of rede.redes) r.conectada = r === alvo;
   alvo.guardada = true;
   return { nome: alvo.nome, daMaquina: alvo.seguranca === "senha" };

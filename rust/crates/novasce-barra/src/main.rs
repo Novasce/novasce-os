@@ -7,6 +7,7 @@ mod servico {
         self, deve_abrir, dia_de_trabalho, tenancy_responde, EstadoManha, AVISO_FORA,
     };
     use novasce_barra::partida::esperar_config;
+    use novasce_barra::volta::{self, rodada};
     use novasce_casa::abrir::{abrir_tenancy, rodar_solto};
     use novasce_casa::caminhos::Caminhos;
     use novasce_casa::chaveiro::{Chaveiro, ChaveiroSistema, CONTA_TENANCY};
@@ -18,6 +19,7 @@ mod servico {
     use novasce_chamados::pedido::{rota_para, Correio, Rota};
     use novasce_chamados::registro::Registro;
     use novasce_chamados::respostas::{self, novidades, textos, Acompanhamento};
+    use novasce_internet::Vigia;
     use std::collections::HashMap;
     use std::path::PathBuf;
     use std::sync::mpsc::{channel, Receiver, Sender};
@@ -441,6 +443,10 @@ mod servico {
 
     fn ciclo_manha(ctx: Ctx, ajuda: ksni::Handle<AjudaSinal>) {
         let (tx, rx) = channel::<()>();
+        let volta = tx.clone();
+        let internet = Vigia::nova(move || {
+            let _ = volta.send(());
+        });
         ouvir_sinal(
             zbus::blocking::Connection::session,
             "org.freedesktop.ScreenSaver",
@@ -465,6 +471,9 @@ mod servico {
             let veio_sinal = rx.recv_timeout(espera).is_ok();
             if veio_sinal {
                 falhas = 0;
+            } else if internet.fora() {
+                // Sem internet, tentar de novo é bater na rede à toa: a volta dela é um dos sinais.
+                continue;
             }
             if veio_sinal || (falhas > 0 && falhas < 24) {
                 falhas = if tentar_manha(&ctx, &ajuda) {
@@ -487,11 +496,16 @@ mod servico {
         } else {
             "maquina"
         };
+        let (tx, rx) = channel::<()>();
+        let internet = Vigia::nova(move || {
+            let _ = tx.send(());
+        });
         let mut contador = 0u32;
         loop {
-            std::thread::sleep(Duration::from_secs(120));
+            let voltou = volta::esperar(&rx, volta::PASSO);
             contador += 1;
-            if Fila::da_pessoa(&ctx.c).tem_pendentes() {
+            let agora = rodada(internet.fora(), voltou, contador);
+            if agora.fila && Fila::da_pessoa(&ctx.c).tem_pendentes() {
                 for e in com_correio(&ctx, |c| c.esvaziar_fila()) {
                     let titulo = match e.numero {
                         Some(n) => format!("Chegou na Novasce: pedido {n}"),
@@ -503,7 +517,7 @@ mod servico {
                     );
                 }
             }
-            if contador % 3 != 1 {
+            if !agora.respostas {
                 continue;
             }
             let caminho = respostas::caminho(&ctx.c, via);

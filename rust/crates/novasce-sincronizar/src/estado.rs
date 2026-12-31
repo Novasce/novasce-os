@@ -43,6 +43,20 @@ fn problema(m: impl Into<String>) -> Item {
     }
 }
 
+/// O GitHub ou o Drive não responderam, mas a internet está de pé: a culpa não é dela.
+pub fn quem_nao_respondeu(item: Item, tem_internet: Option<bool>, quem: &str, o_que: &str) -> Item {
+    let falou_da_internet = item
+        .mensagem
+        .as_deref()
+        .is_some_and(|m| m.starts_with("Sem internet."));
+    if !falou_da_internet || tem_internet != Some(true) {
+        return item;
+    }
+    problema(format!(
+        "{quem} não respondeu. {o_que} neste computador, e a próxima tentativa é sozinha."
+    ))
+}
+
 pub fn do_resumo_brain(r: &ResumoBrain, agora: &str) -> Item {
     match &r.erro {
         Some(ErroBrain::SemBrain) => {
@@ -191,6 +205,21 @@ mod testes {
             "t",
         );
         assert_eq!(rede.mensagem.as_deref(), Some("Sem internet. As notas estão salvas neste computador e sobem quando a conexão voltar."));
+    }
+
+    #[test]
+    fn so_culpa_a_internet_quando_ela_falta() {
+        let caiu = problema("Sem internet. As notas sobem depois.");
+        let troca =
+            |i: &Item, tem| quem_nao_respondeu(i.clone(), tem, "O GitHub", "As notas estão");
+        assert_eq!(troca(&caiu, Some(false)), caiu);
+        assert_eq!(troca(&caiu, None), caiu);
+        assert_eq!(
+            troca(&caiu, Some(true)).mensagem.as_deref(),
+            Some("O GitHub não respondeu. As notas estão neste computador, e a próxima tentativa é sozinha.")
+        );
+        let outro = problema("A varredura de segredo não rodou. Nada foi enviado.");
+        assert_eq!(troca(&outro, Some(true)), outro);
     }
 
     #[test]

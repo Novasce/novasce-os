@@ -37,7 +37,7 @@ pub(crate) fn ler_propriedade<T: TryFrom<OwnedValue>>(
 }
 
 /// `None`: o NetworkManager não está de pé, e aí não se sabe nada.
-fn ler_nm(con: &Connection) -> Option<Leitura> {
+pub fn ler_do_sistema(con: &Connection) -> Option<Leitura> {
     let m = con
         .call_method(Some(NM), RAIZ_NM, Some(PROPRIEDADES), "GetAll", &(NM,))
         .ok()?;
@@ -120,7 +120,7 @@ pub fn servir(con: &Connection, arquivo: &Path, ligou: i64) -> zbus::Result<()> 
         Ok(())
     };
     let sinais = sinais_de(con, NM, RAIZ_NM)?;
-    if let Some(l) = ler_nm(con) {
+    if let Some(l) = ler_do_sistema(con) {
         // Se caiu enquanto o serviço estava parado, a hora não se sabe.
         anotar(l, None)?;
     }
@@ -128,7 +128,7 @@ pub fn servir(con: &Connection, arquivo: &Path, ligou: i64) -> zbus::Result<()> 
         if m?.message_type() != zbus::message::Type::Signal {
             continue;
         }
-        if let Some(l) = ler_nm(con) {
+        if let Some(l) = ler_do_sistema(con) {
             anotar(l, Some(agora()))?;
         }
     }

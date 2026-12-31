@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 novasce-casa = { path = "../novasce-casa" }
+novasce-internet = { path = "../novasce-internet" }
 serde.workspace = true
 serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

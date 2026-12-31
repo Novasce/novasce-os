@@ -160,7 +160,8 @@ fn resolver_conflitos(repo: &Path, maquina: &str) -> Result<Vec<String>, String>
     Ok(copias)
 }
 
-pub fn sincronizar_brain(
+/// Guarda as notas no histórico deste computador, sem usar a rede. O envio fica para depois.
+pub fn guardar_aqui(
     repo: &Path,
     maquina: &str,
     varredura: &dyn Varredura,
@@ -204,6 +205,32 @@ pub fn sincronizar_brain(
             r.erro = Some(ErroBrain::Git(e));
             return r;
         }
+    }
+    r
+}
+
+/// Sem internet: as notas ficam guardadas aqui, e nada bate na rede.
+pub fn sem_internet(
+    repo: &Path,
+    maquina: &str,
+    varredura: &dyn Varredura,
+    agora: &str,
+) -> ResumoBrain {
+    let mut r = guardar_aqui(repo, maquina, varredura, agora);
+    r.erro = r.erro.or(Some(ErroBrain::SemRede));
+    r
+}
+
+/// Guarda aqui e troca com o GitHub.
+pub fn sincronizar_brain(
+    repo: &Path,
+    maquina: &str,
+    varredura: &dyn Varredura,
+    agora: &str,
+) -> ResumoBrain {
+    let mut r = guardar_aqui(repo, maquina, varredura, agora);
+    if r.erro.is_some() {
+        return r;
     }
     let ramo =
         git_ok(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_else(|_| "main".into());
@@ -376,6 +403,27 @@ mod testes {
         assert!(b.join("ok.md").exists());
         assert!(!b.join("senha.md").exists());
         assert!(a.join("senha.md").exists());
+    }
+
+    #[test]
+    fn sem_internet_guarda_aqui_e_a_volta_manda_tudo() {
+        let (_d, remoto, a) = montar();
+        std::fs::write(a.join("um.md"), "um").unwrap();
+        // O endereço não existe: se tentasse a rede, o erro seria do git, e não o nosso.
+        let longe = a.join("nao-existe").to_string_lossy().to_string();
+        g(&a, &["remote", "set-url", "origin", &longe]);
+        let r = sem_internet(&a, "n", &SemAchados, "t1");
+        assert_eq!((r.erro, r.enviou), (Some(ErroBrain::SemRede), false));
+        std::fs::write(a.join("dois.md"), "dois").unwrap();
+        sem_internet(&a, "n", &SemAchados, "t2");
+        g(
+            &a,
+            &["remote", "set-url", "origin", remoto.to_str().unwrap()],
+        );
+        assert!(sincronizar_brain(&a, "n", &SemAchados, "t3").enviou);
+        let b = remoto.parent().unwrap().join("b");
+        clonar(&remoto, &b);
+        assert!(b.join("um.md").exists() && b.join("dois.md").exists());
     }
 
     #[test]

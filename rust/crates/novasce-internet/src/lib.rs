@@ -10,6 +10,8 @@ mod cliente;
 pub mod servico;
 #[cfg(target_os = "linux")]
 pub use cliente::{conferir, ler, ler_em, ouvir, ouvir_em};
+#[cfg(target_os = "linux")]
+pub use servico::ler_do_sistema;
 
 pub const NOME: &str = "com.novasce.Internet";
 pub const CAMINHO: &str = "/com/novasce/Internet";
@@ -105,6 +107,20 @@ pub fn seguinte(
         porque: Some(p),
         desde,
         desde_que_ligou,
+    }
+}
+
+/// O motivo lido agora, com a hora que o serviço guardou. Sem o serviço, o motivo vai sem hora.
+pub fn com_hora(porque: Option<Porque>, do_servico: Option<Estado>) -> Estado {
+    match (porque, do_servico) {
+        (None, _) => Estado::com(),
+        (Some(_), Some(e)) if !e.tem => Estado { porque, ..e },
+        (Some(_), _) => Estado {
+            tem: false,
+            porque,
+            desde: None,
+            desde_que_ligou: false,
+        },
     }
 }
 
@@ -214,6 +230,21 @@ mod testes {
     fn queda_que_ninguem_viu_nao_ganha_hora() {
         let e = seguinte(Some(&Estado::com()), Some(Porque::SemRede), None, 10);
         assert_eq!((e.tem, e.desde, e.desde_que_ligou), (false, None, false));
+    }
+
+    #[test]
+    fn a_tela_usa_a_hora_do_servico_e_sem_ele_fica_sem_hora() {
+        let caiu = seguinte(Some(&Estado::com()), Some(Porque::WifiMudo), Some(100), 10);
+        assert!(com_hora(None, Some(caiu.clone())).tem);
+        let e = com_hora(Some(Porque::WifiDesligado), Some(caiu));
+        assert_eq!(
+            (e.porque, e.desde),
+            (Some(Porque::WifiDesligado), Some(100))
+        );
+        for servico in [None, Some(Estado::com())] {
+            let e = com_hora(Some(Porque::SemRede), servico);
+            assert_eq!((e.tem, e.desde), (false, None));
+        }
     }
 
     #[test]

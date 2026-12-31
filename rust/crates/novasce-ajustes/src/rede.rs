@@ -1,17 +1,7 @@
 //! As redes na forma que a tela mostra. A conversa com o NetworkManager está em `rede_nm.rs`.
 use crate::falha::{Falha, Tipo};
+use novasce_internet::Estado;
 use serde::Serialize;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Internet {
-    Sim,
-    /// A rede pede que a pessoa entre numa página antes.
-    Pagina,
-    /// Há rede, mas ela não chega à internet.
-    SoRede,
-    Nao,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -47,15 +37,16 @@ pub struct Rede {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EstadoRede {
-    pub internet: Internet,
-    /// Desde quando está sem rede nenhuma, em segundos de 1970. `None` quando o sistema não sabe.
-    pub sem_rede_desde: Option<i64>,
+    /// Se há internet, por que não e desde quando: a mesma resposta que a casa inteira recebe.
+    pub internet: Estado,
     pub cabo: bool,
     pub wifi: Wifi,
     pub redes: Vec<Rede>,
     /// A rede em uso ainda é só desta conta: a máquina fica sem ela até a pessoa entrar.
     pub so_da_conta: bool,
     pub pode_trocar: bool,
+    /// A conta da Sala, que não é de ninguém: não tem notas, documentos nem cópia na nuvem.
+    pub da_sala: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -63,19 +54,6 @@ pub struct EstadoRede {
 pub struct Troca {
     pub nome: String,
     pub da_maquina: bool,
-}
-
-/// `Connectivity` do NetworkManager; sem a conferência ligada (0), vale o `State` dele.
-pub fn internet(conferencia: u32, estado: u32) -> Internet {
-    const NO_AR: u32 = 70;
-    match conferencia {
-        4 => Internet::Sim,
-        2 => Internet::Pagina,
-        3 => Internet::SoRede,
-        1 => Internet::Nao,
-        _ if estado >= NO_AR => Internet::Sim,
-        _ => Internet::Nao,
-    }
 }
 
 /// O tipo de chave que o perfil leva, pelas marcas que o roteador anuncia.
@@ -197,16 +175,6 @@ mod testes {
             conectada,
             guardada: conectada,
         }
-    }
-
-    #[test]
-    fn a_internet_sai_da_conferencia_do_sistema() {
-        assert_eq!(internet(4, 70), Internet::Sim);
-        assert_eq!(internet(2, 60), Internet::Pagina);
-        assert_eq!(internet(3, 60), Internet::SoRede);
-        assert_eq!(internet(1, 20), Internet::Nao);
-        assert_eq!(internet(0, 70), Internet::Sim);
-        assert_eq!(internet(0, 20), Internet::Nao);
     }
 
     #[test]

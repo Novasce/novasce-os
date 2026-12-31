@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 novasce-casa = { path = "../novasce-casa" }
+novasce-internet = { path = "../novasce-internet" }
 novasce-chamados = { path = "../novasce-chamados" }
 novasce-sede = { path = "../novasce-sede" }
 serde.workspace = true
