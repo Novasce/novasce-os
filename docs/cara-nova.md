@@ -140,7 +140,7 @@ A tela de ligar não muda para ninguém sem a palavra de quem administra o repos
 - `ligar` para o painel, copia os arquivos que vai mexer para `~/.local/state/novasce/cara/antes`, troca só as chaves listadas em `CHAVES` e `GRUPOS`, roda o `mesa.js` e confere que as três peças abriram. Se uma não abriu, volta na hora.
 - `desligar` devolve essas chaves e os dois arquivos do painel. O que a pessoa mudou no resto enquanto a cara nova estava ligada continua valendo.
 - `desligar` também separa as janelas divididas e desfaz o não perturbe, mas só o que a gaveta ligou: o que a pessoa pôs pelo KDE fica.
-- Quem já tinha a cara nova ligada recebe a mesa da imagem nova na entrada seguinte: a vigia compara o `mesa.js` e as chaves com os de quando ligou, e refaz. A mesa de antes, guardada, não muda.
+- Quem já tinha a cara nova ligada recebe a mesa da imagem nova na entrada seguinte: a vigia compara o `mesa.js` e as chaves com os de quando ligou, refaz a mesa e grava de novo as guardas e o gancho da tranca. A mesa de antes, guardada, não muda.
 - Cada peça grava a hora em que abriu (`vivo`). A cada entrada, `novasce-cara vigiar` confere; se em um minuto falta alguma, a mesa de antes volta e a pessoa recebe um aviso. Duas quedas do painel em 10 minutos fazem o mesmo.
 - Peça nova que a mesa não dispensa entra em `VIVAS` e grava o `vivo` no `Component.onCompleted`.
 
@@ -191,7 +191,7 @@ sudo systemctl reboot -i
 
 ## A tela de trancar
 
-Liga e desliga com o `novasce-cara`, junto com a mesa. **Depois do `ligar`, ela muda na próxima vez que a pessoa entrar; depois do `desligar`, volta na hora.** Quem já estava com a cara nova ligada antes desta versão desliga e liga de novo para ter a tranca.
+Liga e desliga com o `novasce-cara`, junto com a mesa. **Depois do `ligar`, ela muda na próxima vez que a pessoa entrar; depois do `desligar`, volta na hora.** Quem já usava a cara nova antes desta versão não faz nada: na primeira entrada a vigia põe a tranca, e ela aparece da entrada seguinte em diante.
 
 Quem tranca, confere a senha e abre é o KDE (`kscreenlocker`). Só a aparência é nossa, e nada nos nossos arquivos abre a máquina: o KDE só aceita sair depois que a senha passou.
 

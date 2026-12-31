@@ -302,6 +302,7 @@ def renova():
     if le(ESTADO / "antes/versao") == versao():
         return
     veste()
+    liga_guardas()  # a imagem pode trazer guarda nova, como o gancho da tranca
     avisa_programas()
     if monta():
         grava(ESTADO / "antes/versao", versao())

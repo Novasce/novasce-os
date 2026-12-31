@@ -256,6 +256,26 @@ class Cara(unittest.TestCase):
         self.assertEqual((meta["KPlugin"]["Id"], meta["X-Plasma-APIVersion"]), ("com.novasce.tranca", "2"))
         self.assertIn('<entry name="novasce" type="Bool"><default>false</default>', (pacote / "contents/lockscreen/config.xml").read_text())
 
+    def test_quem_ja_tinha_a_cara_nova_recebe_a_tranca_com_a_imagem(self):
+        """Ligou numa imagem sem a tranca, que não guardou o kscreenlockerrc, e recebeu esta."""
+        from unittest import mock
+        c = self.c
+        gancho = self.config / "systemd/user/plasma-kwin_wayland.service.d/novasce-cara.conf"
+        with mock.patch.multiple(c, roda=lambda *_, **__: (0, ""), monta=lambda: True):
+            novas = c.CHAVES
+            with mock.patch.object(c, "CHAVES", {n: g for n, g in novas.items() if n != "kscreenlockerrc"}):
+                c.guarda()
+                c.veste()
+                c.grava(c.ESTADO / "antes/versao", c.versao())
+            self.assertFalse(gancho.exists())
+            c.renova()
+            self.assertTrue(gancho.exists(), "sem o gancho, a tranca segue a do KDE")
+            self.assertEqual(c.pega(c.secoes(self.le("kscreenlockerrc")), "[Greeter][LnF][General]", "novasce"), "novasce=true")
+            self.assertEqual(c.desligar(), 0)
+        self.assertFalse(gancho.exists())
+        for nome, texto in ANTES.items():
+            self.assertEqual(self.le(nome), texto, nome)
+
     def test_a_porta_da_tranca_nao_depende_do_desenho(self):
         """A porta escolhe a tela, e só o que vem no Qt pode fazer falta a ela. Destrancar é do KDE: ninguém aqui toca no logind."""
         pasta = SHARE / "plasma/shells/com.novasce.tranca/contents/lockscreen"
