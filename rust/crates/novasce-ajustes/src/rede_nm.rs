@@ -470,6 +470,7 @@ impl<'a> Redes<'a> {
         prazo: Duration,
     ) -> Result<(), Queda> {
         let comeco = Instant::now();
+        let mut pedindo = 0;
         loop {
             let (estado, motivo): (u32, u32) = self
                 .ler_valor::<OwnedValue>(&placa.caminho, APARELHO, "StateReason")
@@ -483,8 +484,13 @@ impl<'a> Redes<'a> {
             if da_ativa == ATIVA_NO_AR {
                 return Ok(());
             }
-            if estado == APARELHO_PEDE_SENHA && (senha_nova || motivo == SENHA_ERRADA) {
-                return Err(Queda::Senha);
+            if estado == APARELHO_PEDE_SENHA {
+                pedindo += 1;
+                if motivo == SENHA_ERRADA || (senha_nova && pedindo >= 2) {
+                    return Err(Queda::Senha);
+                }
+            } else {
+                pedindo = 0;
             }
             if da_ativa == ATIVA_CAIU {
                 return Err(match motivo {

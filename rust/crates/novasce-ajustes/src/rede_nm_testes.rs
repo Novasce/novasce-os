@@ -637,3 +637,30 @@ fn guardada_com_a_senha_trocada_e_desativada_para_o_kde_nao_perguntar_por_cima()
     assert!(m.perfis[2].bloqueada && m.perfis[2].existe);
     assert_eq!((m.no_ar, m.estado), (1, 100));
 }
+
+#[test]
+fn passar_por_pede_senha_num_instante_nao_e_senha_errada() {
+    let m = mundo();
+    m.lock().unwrap().pisca = 1;
+    let (t, _) = com(&m, Ok(()), |r| {
+        r.trocar(&id("Escritório"), senha(CERTA).as_ref())
+    });
+    assert_eq!(t.unwrap().nome, "Escritório");
+    assert_eq!(m.lock().unwrap().no_ar, 2);
+}
+
+#[test]
+fn pedir_senha_em_duas_leituras_seguidas_e_senha_errada_so_para_a_digitada() {
+    let m = mundo();
+    m.lock().unwrap().pisca = 2;
+    let (f, _) = com(&m, Ok(()), |r| {
+        r.trocar(&id("Escritório"), senha("errada mesmo").as_ref())
+            .unwrap_err()
+    });
+    assert_eq!(f.tipo, Tipo::Senha);
+    // A guardada pode estar só esperando a carteira abrir: ela espera, e entra.
+    let m = com_escritorio_guardada();
+    m.lock().unwrap().pisca = 5;
+    let (t, _) = com(&m, Ok(()), |r| r.trocar(&id("Escritório"), None));
+    assert_eq!(t.unwrap().nome, "Escritório");
+}
