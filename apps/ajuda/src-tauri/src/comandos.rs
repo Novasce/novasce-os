@@ -186,7 +186,7 @@ pub fn apagar_pedido(s: State<Estado>, id: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 pub fn ditar_iniciar(s: State<Estado>) -> Result<(), String> {
-    let g = Gravador::iniciar().map_err(|_| "Nenhum microfone encontrado. Confira o som nas Configurações.".to_string())?;
+    let g = Gravador::iniciar().map_err(|_| "Nenhum microfone, e o seu texto continua aqui. Ligue um, ou veja o Som nos Ajustes.".to_string())?;
     *s.gravador.lock().unwrap() = Some(g);
     Ok(())
 }

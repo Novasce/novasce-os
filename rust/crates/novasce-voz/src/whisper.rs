@@ -21,11 +21,11 @@ impl ErroVoz {
     pub fn texto(&self) -> &str {
         match self {
             ErroVoz::SemMicrofone => {
-                "Nenhum microfone encontrado. Confira o som nas Configurações."
+                "Nenhum microfone, e nada foi escrito. Ligue um, ou veja o Som nos Ajustes."
             }
-            ErroVoz::NadaOuvido => "Não deu para ouvir. Fale mais perto do microfone.",
+            ErroVoz::NadaOuvido => "Não deu para ouvir, e nada foi escrito. Fale mais perto do microfone.",
             ErroVoz::SemRecurso => {
-                "Este computador não tem o recurso que a voz precisa. Peça ajuda."
+                "A voz não funciona neste computador, e nada foi escrito. Digite, ou peça ajuda."
             }
             ErroVoz::Falhou(_) => "A voz não escreveu nada desta vez. Tente de novo.",
         }

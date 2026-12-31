@@ -7,7 +7,7 @@ describe("canto da atualização", () => {
   it("com os agentes parados, mostra Reiniciar", async () => {
     const reiniciar = vi.fn();
     render(<Canto versao="1.0.4" motivo={null} reiniciar={reiniciar} />);
-    expect(screen.getByText("Atualização pronta · 1.0.4")).toBeInTheDocument();
+    expect(screen.getByText("Atualização pronta: 1.0.4")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Reiniciar" }));
     expect(reiniciar).toHaveBeenCalled();
   });

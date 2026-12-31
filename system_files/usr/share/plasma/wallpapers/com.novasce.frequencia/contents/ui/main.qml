@@ -31,4 +31,6 @@ WallpaperItem {
         Text { id: oi; text: (saudacao.hora < 5 || saudacao.hora >= 18 ? "Boa noite" : saudacao.hora < 12 ? "Bom dia" : "Boa tarde") + (saudacao.nome ? ", " : ""); font { family: "Inter Tight"; pixelSize: saudacao.corpo; letterSpacing: -.045 * saudacao.corpo } color: "#060808" }
         Text { text: saudacao.nome; textFormat: Text.PlainText; anchors.baseline: oi.baseline; font { family: "Instrument Serif"; italic: true; pixelSize: saudacao.corpo * 1.06; letterSpacing: -.03 * saudacao.corpo } color: "#060808" }
     }
+    // Falta internet: a linha debaixo da saudação. Erro nela não tira o fundo.
+    Loader { x: saudacao.x + 4; y: saudacao.y + saudacao.height + 6; opacity: saudacao.opacity; source: "SemInternet.qml" }
 }

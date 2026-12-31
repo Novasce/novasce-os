@@ -101,23 +101,23 @@ pub fn servir(con: &Connection, arquivo: &Path, ligou: i64) -> zbus::Result<()> 
         }
         *texto.lock().unwrap() = json.clone();
         antes = Some(novo);
-        if com_nome {
-            return con.emit_signal(
-                None::<&str>,
-                CAMINHO,
-                PROPRIEDADES,
-                "PropertiesChanged",
-                &(
-                    NOME,
-                    HashMap::from([("Estado", Value::from(json))]),
-                    Vec::<String>::new(),
-                ),
-            );
+        if !com_nome {
+            // O nome só entra com o estado pronto: quem perguntar nunca recebe um vazio.
+            con.request_name(NOME)?;
+            com_nome = true;
         }
-        // O nome só entra com o estado pronto: quem perguntar nunca recebe um vazio.
-        con.request_name(NOME)?;
-        com_nome = true;
-        Ok(())
+        // Também na primeira vez: a mesa que abriu antes do serviço só ouve, não pergunta de novo.
+        con.emit_signal(
+            None::<&str>,
+            CAMINHO,
+            PROPRIEDADES,
+            "PropertiesChanged",
+            &(
+                NOME,
+                HashMap::from([("Estado", Value::from(json))]),
+                Vec::<String>::new(),
+            ),
+        )
     };
     let sinais = sinais_de(con, NM, RAIZ_NM)?;
     if let Some(l) = ler_do_sistema(con) {
