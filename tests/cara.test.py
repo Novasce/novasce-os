@@ -418,6 +418,26 @@ class Cara(unittest.TestCase):
         return json.loads(saida.stdout)
 
     @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_a_busca_mostra_aplicativo_que_nao_e_da_casa(self):
+        """O KDE dá o aplicativo com o código exec://, o mesmo do comando de terminal. Copiado do Plasma 6.8.4."""
+        do_kde = [["exec:///usr/bin/konsole", "Konsole", "org.kde.konsole"], ["exec:///usr/bin/systemsettings", "Configurações do sistema", "systemsettings"],
+                  ["exec:///usr/bin/konsole-comando", "Executar konsole", ""], ["exec:///usr/libexec/novasce/abrir-web tenancy", "Tenancy", "novasce-tenancy"],
+                  ["exec:///usr/bin/tenancy", "Tenancy", "com.novasce.Tenancy"], ["krunner_systemsettings_kcm_soundtheme", "Sons do sistema", "kcm_soundtheme"], ["krunner_keys", "Abrir nova janela - Konsole", ""]]
+        f = r"\n    (function %s\(.*?\n    \})\n"
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
+            [f % "arruma", linha % "liso", linha % "peso", linha % "caminho", r"readonly property var fontes: (\[[^\n]*\])"], f"const tudo = {json.dumps(do_kde)}; let doKde = [];" + """
+            let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, fontes = @4, reservas = ["novasce-tenancy"];
+            const Milou = { ResultsModel: { IdRole: 0, UrlsRole: 2, CategoryRole: 3 } }, Qt = { DisplayRole: 1, DecorationRole: 4 }, TaskManager = { AbstractTasksModel: {} };
+            const busca = { rowCount: () => doKde.length, index: i => i, data: (i, papel) => papel === 2 ? (doKde[i][2] ? ["file:///usr/share/applications/" + doKde[i][2] + ".desktop"] : []) : doKde[i][papel] };
+            const casa = ["com.novasce.Tenancy", "Tenancy", "tenancy"], atalhos = { count: 1, makeModelIndex: i => i, data: () => casa[0] }, app = () => casa, figura = n => n, achaArquivos = () => [];
+            @1; @2; @3; @0;
+            for (termo of ["konsole", "sistema", "tenancy"]) { doKde = tudo.filter(m => liso(m[1]).includes(termo)); arruma(); r.push(itens.map(i => i.nome + ", " + i.tipo)) }""")
+        self.assertEqual(r[0], ["Konsole, Aplicativo"], "sem o comando de terminal e sem o atalho de teclado")
+        self.assertEqual(r[1], ["Configurações do sistema, Aplicativo", "Sons do sistema, Ajuste"])
+        self.assertEqual(r[2], ["Tenancy, Aplicativo"], "um Tenancy só")
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
     def test_busca_fechada_nao_guarda_a_lista_e_clique_duplo_abre_uma_vez(self):
         busca = "com.novasce.topo/contents/ui/Busca.qml"
         r = self.no_node(busca, [r"onNewData: (\(c, d\) => \{.*?\n        \})\n"], """

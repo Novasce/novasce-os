@@ -228,6 +228,7 @@ A frequência acorda quando a tela abre, e sem placa isso pesa no começo; depoi
 - O KWin leva um instante para mudar o tamanho de uma janela: ler `frameGeometry` logo depois de mandar devolve o tamanho velho.
 - O filtro de histórico do Plasma traz de fábrica o `@other`, que é todo programa sem nome conhecido, inclusive os da casa. A gaveta o tira da lista.
 - O Plasma tira os botões do aviso quando o programa que o mandou fecha: a ação se anota na chegada.
+- Na busca, o motor do KDE dá ao aplicativo o código `exec://`, igual ao do comando de terminal, e não o nome do motor (`krunner_services`). O que separa um do outro é o arquivo `.desktop` que só o aplicativo traz.
 - O JavaScript do QML não tem tudo o que o do navegador tem: `flatMap` não existe no Qt 6 desta base, e o erro só aparece no registro do `plasmashell`, com a busca vazia.
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).
 - O fundo só guarda configuração com `configuration.writeConfig()`; os aplicativos do painel guardam sozinhos.
