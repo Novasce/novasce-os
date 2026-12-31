@@ -527,7 +527,8 @@ class ConfereImagem(unittest.TestCase):
             with tempfile.TemporaryDirectory() as t:
                 for n in ("bash", *nomes):
                     os.symlink("/bin/bash", Path(t) / n)
-                roda = lambda: subprocess.run(["/bin/bash", "-c", f'{funcoes}\n{linha}\nexit "$falhou"'], env={"PATH": t}, capture_output=True, text=True)
+                # Com a entrada num socket, o bash lê o .bashrc e o PATH de verdade volta.
+                roda = lambda: subprocess.run(["/bin/bash", "--norc", "-c", f'{funcoes}\n{linha}\nexit "$falhou"'], env={"PATH": t}, stdin=subprocess.DEVNULL, capture_output=True, text=True)
                 self.assertEqual(roda().returncode, 0, linha)
                 for n in nomes:
                     os.unlink(Path(t) / n)
