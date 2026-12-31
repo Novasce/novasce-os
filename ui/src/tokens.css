@@ -1,45 +1,34 @@
-/* Tokens da marca Novasce (canvas v0.5, manual de acabamento, spec seção 2).
-   Claro é o padrão. O Grafite é escolha da pessoa. */
+/* Marca Novasce, manual de dezembro de 2026. As cores, as letras e os movimentos das telas saem daqui.
+   Quatro cores (branco, verde, preto e chumbo) e o que deriva delas. Sem versão escura. */
 :root {
   --nv-papel: #FFFFFF;
-  --nv-superficie: #F5F5F7;
-  --nv-tinta: #1D1D1F;
-  --nv-tinta-2: #3B4446;
-  --nv-apagado: #647073;
-  --nv-linha: #E5E9E8;
-  --nv-linha-2: #CBD3D1;
+  --nv-superficie: #F5F7F7;
+  --nv-tinta: #060808;
+  --nv-tinta-2: #3A4245;
+  --nv-apagado: #3A4245;
+  --nv-desligado: #6B7578;
+  --nv-linha: #D8D9DA;   /* separa, não é controle */
+  --nv-linha-2: #757B7D; /* contorno do que se clica ou preenche: 3 para 1 no branco e na escolha */
   --nv-teal: #00666C;
-  --nv-teal-escuro: #004D52;
-  --nv-teal-suave: #E8F2F2;
+  --nv-teal-escuro: #00545A;
+  --nv-teal-suave: #EBF3F4;
+  --nv-teal-escolha: #DAEAEB;
   --nv-sobre-teal: #FFFFFF;
-  --nv-ciano: #00C4CC;
-  --nv-escuro: #0A2528;
-  --nv-branco: #F5F5F7;
-  --nv-ok: #2E7D4F;
-  --nv-alerta: #A85408;
-  --nv-erro: #B42318;
+  --nv-branco: #FFFFFF;
+  --nv-ok: #00666C;
+  --nv-alerta: #825A14;
+  --nv-erro: #962828;
   --nv-curva: cubic-bezier(.2, .7, .2, 1);
   --nv-troca: 160ms;
   --nv-entra: 200ms;
   --nv-passo: 240ms;
-  --nv-raio: 6px;
-  --nv-raio-cartao: 8px;
-  --nv-fonte: Inter, "Noto Sans", system-ui, sans-serif;
-  --nv-mono: "JetBrains Mono", ui-monospace, monospace;
-}
-
-[data-tema="grafite"] {
-  --nv-papel: #1E1E20;
-  --nv-superficie: #26262A;
-  --nv-tinta: #F5F5F7;
-  --nv-tinta-2: #C9CDD0;
-  --nv-apagado: #9AA3A6;
-  --nv-linha: #333338;
-  --nv-linha-2: #45454B;
-  --nv-teal: #00C4CC;
-  --nv-teal-escuro: #7FE3E8;
-  --nv-teal-suave: #12343A;
-  --nv-sobre-teal: #0A2528;
+  --nv-raio: 0px;
+  --nv-raio-cartao: 0px;
+  /* As duas letras são livres (OFL) e vêm na imagem. Um peso só: quem manda é o tamanho e a cor. */
+  --nv-fonte: "Inter Tight", Inter, "Noto Sans", system-ui, sans-serif;
+  --nv-destaque: "Instrument Serif", Georgia, serif;
+  --nv-mono: "JetBrains Mono", ui-monospace, monospace; /* só código e comando */
+  --nv-espaco: 0; /* letra pequena respira; só título aperta (titulo.css) */
 }
 
 @media (prefers-reduced-motion: reduce) {
