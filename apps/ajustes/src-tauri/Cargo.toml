@@ -1,0 +1,31 @@
+[package]
+name = "novasce-ajustes-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "novasce_ajustes_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "novasce-ajustes"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+novasce-casa = { path = "../../../rust/crates/novasce-casa" }
+novasce-ajustes = { path = "../../../rust/crates/novasce-ajustes" }
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Workspace próprio, como o Preparar do M1: o app não entra no workspace de rust/.
+[workspace]

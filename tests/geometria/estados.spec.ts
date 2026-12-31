@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Os quatro apps, tela a tela: passar, focar e apertar cada controle não move nada (0 px). */
+/** Os cinco apps, tela a tela: passar, focar e apertar cada controle não move nada (0 px). */
 type Falso = { rotulo: string; respostas: Record<string, unknown> };
 
 /** Um Tauri de mentira para os apps que não têm ponte falsa (Preparar e Voz). */
@@ -76,6 +76,13 @@ for (const [nome, busca] of [["central", "janela=central&tela=comecar"], ["recom
     await page.goto(`http://localhost:4311/?${busca}`);
     if (nome === "pedir") await expect(page.getByText(/Dados da máquina: \S/)).toBeVisible();
     if (nome === "recomendados") await expect(page.getByText("Já instalado")).toBeVisible();
+    await estadosNaoMovem(page);
+  });
+
+for (const parte of ["rede", "som", "letra&atrasada", "conta", "atualizacao", "completos"])
+  test(`Ajustes, ${parte}: estado não move nada`, async ({ page }) => {
+    await page.goto(`http://localhost:4314/?parte=${parte}`);
+    await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
     await estadosNaoMovem(page);
   });
 

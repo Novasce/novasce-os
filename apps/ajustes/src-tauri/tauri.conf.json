@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "novasce-ajustes",
+  "version": "0.1.0",
+  "identifier": "org.novasce.ajustes",
+  "build": { "frontendDist": "../dist", "devUrl": "http://localhost:1425", "beforeDevCommand": "npm run dev", "beforeBuildCommand": "npm run build" },
+  "app": {
+    "windows": [
+      { "label": "ajustes", "title": "Ajustes", "width": 1000, "height": 576, "minWidth": 860, "minHeight": 480, "center": true }
+    ],
+    "security": { "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'" }
+  },
+  "bundle": { "active": false, "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png"] }
+}

@@ -1,0 +1,61 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const ABRE = "http://localhost:4314/";
+const lugares = (page: Page, seletores: string[]) =>
+  page.evaluate((s) => s.map((x) => { const r = document.querySelector(x)!.getBoundingClientRect(); return [x, r.x, r.y, r.width, r.height]; }), seletores);
+
+test("Ajustes: título, conteúdo e linha de baixo ficam no mesmo lugar em toda parte e todo estado", async ({ page }) => {
+  const FIXOS = [".partes", ".onda", ".topo", ".conteudo", ".pe", ".pe .status"];
+  const visto: Record<string, unknown> = {};
+  for (const parte of ["rede", "som", "letra", "conta", "atualizacao"])
+    for (const cena of ["normal", "carregando", "erro", "vazio", "sem-permissao", "sem-rede", "desatualizado"]) {
+      await page.goto(`${ABRE}?parte=${parte}&cena=${cena}`);
+      if (cena === "carregando") await expect(page.locator(".esqueleto").first()).toBeVisible();
+      else if (cena === "desatualizado") await expect(page.getByText(/o que valia às/)).toBeVisible();
+      else await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
+      const agora = await lugares(page, FIXOS);
+      // Sem o link do painel completo, a linha de baixo da Atualização é mais larga: compara com ela mesma.
+      const grupo = parte === "atualizacao" ? "sem-link" : "com-link";
+      visto[grupo] ??= agora;
+      expect(agora, `${parte}, ${cena}`).toEqual(visto[grupo]);
+      expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]), `${parte}, ${cena}`).toEqual([0, 0]);
+    }
+});
+
+test("Ajustes: a senha abre na linha da rede e nada em volta se mexe, nem conectando, nem com erro", async ({ page }) => {
+  await page.goto(`${ABRE}?parte=rede`);
+  const vizinho = page.getByRole("button", { name: /Vizinho/ });
+  await expect(vizinho).toBeVisible();
+  const linhas = () => page.evaluate(() => [...document.querySelectorAll(".linha, .topo, .pe")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+  const antes = await linhas();
+  await vizinho.click();
+  expect(await linhas()).toEqual(antes);
+  await page.getByLabel("Senha de Vizinho Exemplo").fill("errada123");
+  const botao = page.locator(".entrar");
+  const lugar = await botao.boundingBox();
+  await botao.click();
+  await expect(botao).toHaveText("Conectando");
+  expect(await botao.boundingBox()).toEqual(lugar);
+  expect(await linhas()).toEqual(antes);
+  await expect(page.getByText(/não serviu/)).toBeVisible();
+  expect(await linhas()).toEqual(antes);
+});
+
+test("Ajustes: cabe na janela menor e nada passa da largura", async ({ page }) => {
+  await page.setViewportSize({ width: 860, height: 480 });
+  for (const parte of ["rede", "som", "letra", "conta", "atualizacao", "completos"]) {
+    await page.goto(`${ABRE}?parte=${parte}`);
+    await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
+    expect(await page.evaluate(() => { const c = document.querySelector(".conteudo")!; return [document.documentElement.scrollHeight - innerHeight, c.scrollWidth - c.clientWidth]; }), parte).toEqual([0, 0]);
+  }
+});
+
+test("Ajustes: reiniciar em dois toques não mexe nas versões", async ({ page }) => {
+  await page.goto(`${ABRE}?parte=atualizacao`);
+  const primeiro = page.getByRole("button", { name: "Reiniciar agora" });
+  const lugar = await primeiro.boundingBox();
+  const versoes = await lugares(page, [".versoes"]);
+  await primeiro.click();
+  expect(await page.getByRole("button", { name: "Agora não" }).boundingBox()).toEqual(lugar);
+  expect(await lugares(page, [".versoes"])).toEqual(versoes);
+});

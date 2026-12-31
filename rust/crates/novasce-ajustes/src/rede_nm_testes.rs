@@ -1,6 +1,5 @@
 //! Um NetworkManager de mentira do outro lado de um socket, com os nomes e os tipos do de verdade.
 use super::*;
-use crate::rede::Internet;
 use std::cell::RefCell;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};

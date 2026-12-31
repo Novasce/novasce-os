@@ -6,7 +6,7 @@
 //! o mesmo caminho do Wi-Fi conectado pelo ícone do KDE.
 use crate::falha::{Falha, Tipo};
 use crate::rede::{
-    arrumar, id_de, internet, nome_de, Chave, EstadoRede, Rede, Seguranca, Troca, Wifi,
+    arrumar, id_de, internet, nome_de, Chave, EstadoRede, Internet, Rede, Seguranca, Troca, Wifi,
 };
 use novasce_casa::sinal_local::{PedidoLocal, RespostaLocal, Senha, SinalLocal};
 use std::collections::HashMap;
@@ -361,7 +361,7 @@ impl<'a> Redes<'a> {
         };
         // O NetworkManager carimba o perfil quando ele sai do ar: a última carimbada diz desde
         // quando não há rede. Com alguma no ar, ele não sabe desde quando a internet falta.
-        let sem_rede_desde = (!cabo && no_ar.is_none())
+        let sem_rede_desde = (internet == Internet::Nao && !cabo && no_ar.is_none())
             .then(|| {
                 guardadas
                     .iter()

@@ -18,7 +18,7 @@
 | `marca/` | Cata-vento oficial, papel de parede teal aprovado e as peças do boot |
 | `rust/` | Workspace dos serviços: `novasce-core` (contrato com o Tenancy), `novasce-sinal`, `novasce-helper` (root pelo pkexec), `novasce-barra`, `novasce-sede` e os outros (lista no [AGENTS.md](AGENTS.md)) |
 | `ui/` | Tokens da marca e componentes React dos apps da casa |
-| `apps/` | Os apps da casa em Tauri 2: Preparar esta máquina, Começar, Ajuda, Voz e Sede |
+| `apps/` | Os apps da casa em Tauri 2: Preparar esta máquina, Começar, Ajuda, Voz, Sede e Ajustes |
 | `ajuda/` | Fonte única da ajuda e do guia |
 | `instalador/` | O ISO gerado na própria máquina, a partir das imagens publicadas |
 | `notas/` | Notas de versão públicas, lidas pelo aviso de atualização |
