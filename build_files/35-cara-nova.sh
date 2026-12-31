@@ -13,6 +13,10 @@ for s in vert frag; do
   test -s "/usr/share/plasma/wallpapers/com.novasce.frequencia/contents/ui/fita.$s.qsb"
 done
 
+# Ícones da casa: os outros nomes de cada desenho e os que continuam do Breeze desta base.
+python3 -I /ctx/cara-nova/icones/nomes.py /usr/share/icons/novasce-cara-nova
+python3 -I /ctx/cara-nova/icones/nomes.py --conferir /usr/share/icons/novasce-cara-nova
+
 fc-cache -f /usr/share/fonts/novasce-cara-nova
 fc-list : family | grep '^Inter Tight' >/dev/null
 fc-list : family | grep '^Instrument Serif' >/dev/null

@@ -35,7 +35,8 @@ CHAVES = {  # arquivo > grupo > chave > valor. None: o valor sai na hora, em ves
     "kdeglobals": {"[General]": {
         "ColorScheme": "NovasceCaraNova", "ColorSchemeHash": None, "AccentColor": "0,102,108", "accentColorFromWallpaper": "false",
         "font": LETRA.format(11), "menuFont": LETRA.format(11), "toolBarFont": LETRA.format(10), "smallestReadableFont": LETRA.format(9)},
-        "[KDE]": {"contrast": "2", "frameContrast": "0.14"}},
+        "[KDE]": {"contrast": "2", "frameContrast": "0.14"},
+        "[Icons]": {"Theme": "novasce-cara-nova"}},
     "plasmarc": {"[Theme]": {"name": "novasce-cara-nova"}},
     "kwinrc": {"[org.kde.kdecoration2]": {"library": "org.kde.kwin.aurorae", "theme": "kwin4_decoration_qml_novasce"}},
     "ksplashrc": {"[KSplash]": {"Engine": "KSplashQML", "Theme": "com.novasce.caranova"}},  # a tela de carregar a mesa
@@ -46,7 +47,8 @@ INTEIROS = ["plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc"]
 SHARE = [  # tudo o que a cópia de uma conta instala em ~/.local/share
     "plasma/wallpapers/com.novasce.frequencia", "plasma/plasmoids/com.novasce.topo", "plasma/plasmoids/com.novasce.linha",
     "plasma/desktoptheme/novasce-cara-nova", "kwin/decorations/kwin4_decoration_qml_novasce",
-    "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova", "plasma/look-and-feel/com.novasce.caranova"]
+    "color-schemes/NovasceCaraNova.colors", "fonts/novasce-cara-nova", "novasce/cara-nova", "plasma/look-and-feel/com.novasce.caranova",
+    "icons/novasce-cara-nova"]
 FUNDO = "plasma/wallpapers/com.novasce.frequencia/contents/ui/"
 PRECISA = [FUNDO + "main.qml", FUNDO + "fita.vert.qsb", FUNDO + "fita.frag.qsb", "novasce/cara-nova/mesa.js", *SHARE]
 VIVAS = ("com.novasce.topo", "com.novasce.linha", "com.novasce.frequencia")
@@ -229,6 +231,8 @@ def avisa_programas():
     bus("call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure")
     for o_que in ("0", "1"):  # cores e letras: os programas abertos releem
         bus("emit", "/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange", "ii", o_que, "0")
+    for grupo in "012345":  # ícones: um aviso por grupo do KDE, como faz a tela de Ícones das Configurações
+        bus("emit", "/KIconLoader", "org.kde.KIconLoader", "iconChanged", "i", grupo)
 
 
 CONFERE = """const r = [];
@@ -410,7 +414,7 @@ def remover():
             shutil.rmtree(alvo)
         else:
             alvo.unlink(missing_ok=True)
-    for pasta in ("kwin/decorations", "kwin", "novasce", "plasma/look-and-feel"):  # só as que ficaram vazias
+    for pasta in ("kwin/decorations", "kwin", "novasce", "plasma/look-and-feel", "icons"):  # só as que ficaram vazias
         try:
             (DADOS / pasta).rmdir()
         except OSError:
@@ -545,7 +549,8 @@ def na_entrada(funcao):
     global CONFIG, ESTADO, CHAVES, INTEIROS
     antes = CONFIG, ESTADO, CHAVES, INTEIROS
     try:
-        CONFIG, ESTADO, CHAVES, INTEIROS = ENTRADA_CONFIG, ENTRADA_ESTADO, {"kdeglobals": antes[2]["kdeglobals"]}, []
+        cores = {g: v for g, v in antes[2]["kdeglobals"].items() if g != "[Icons]"}  # os ícones ficam só na mesa
+        CONFIG, ESTADO, CHAVES, INTEIROS = ENTRADA_CONFIG, ENTRADA_ESTADO, {"kdeglobals": cores}, []
         r = funcao()
         CONFIG, ESTADO, CHAVES = ENTRADA_ETC, ENTRADA_ESTADO / "fundo", ENTRADA_FUNDO
         if funcao is guarda or funcao is veste or (funcao is devolve and (ESTADO / "antes").exists()):

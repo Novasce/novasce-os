@@ -7,3 +7,4 @@ color-schemes/NovasceCaraNova.colors
 fonts/novasce-cara-nova
 novasce/cara-nova
 plasma/look-and-feel/com.novasce.caranova
+icons/novasce-cara-nova

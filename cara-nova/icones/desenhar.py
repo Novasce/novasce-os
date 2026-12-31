@@ -300,7 +300,7 @@ def svg(desenho, tamanho):
 
 
 CONTEXTOS = {"places": "Places", "devices": "Devices", "mimetypes": "MimeTypes", "status": "Status", "apps": "Applications"}
-DO_KDE = (16, 22, 24, 32, 48, 64)  # onde o ligar-nomes.py põe os nomes que têm de continuar sendo os do KDE
+DO_KDE = (16, 22, 24, 32, 48, 64)  # onde o nomes.py põe os nomes que têm de continuar sendo os do KDE
 
 
 def indice():
@@ -312,6 +312,8 @@ def indice():
         soltas.append((f"{c}/scalable", f"Size=48\nMinSize=23\nMaxSize=512\nContext={contexto}\nType=Scalable"))
     for t in DO_KDE:
         soltas.append((f"kde/{t}", f"Size={t}\nContext=Actions\nType=Fixed"))
+        if t < 24:
+            escaladas += [(f"kde/{t}@{e}x", f"Size={t}\nScale={e}\nContext=Actions\nType=Fixed") for e in (2, 3)]
     lista = lambda x: ",".join(nome for nome, _ in x)
     cabeca = f"""[Icon Theme]
 Name=Novasce, cara nova

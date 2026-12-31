@@ -18,8 +18,10 @@ versao=$(plasmashell --version | grep -oE '[0-9]+\.[0-9]+' | head -n1)
 [ ! -x "$cara" ] || "$cara" desligar
 
 install -d "$dados" "$HOME/.local/bin"
+rm -rf "$dados/icons/novasce-cara-nova" # os atalhos de antes podem não valer mais
 cp -R "$aqui/share/." "$dados/"
 install -m0755 "$aqui/bin/novasce-cara" "$cara"
+python3 -I "$aqui/bin/nomes-dos-icones.py" "$dados/icons/novasce-cara-nova"
 fc-cache -f "$dados/fonts/novasce-cara-nova"
 "$cara" ligar
 echo "Para apagar tudo desta conta: $cara remover"

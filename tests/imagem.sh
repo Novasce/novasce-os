@@ -76,6 +76,15 @@ done <"$REPO/cara-nova/pecas.txt"
 for s in vert frag; do
   conferir "shader compilado: fita.$s.qsb" test -s "/usr/share/plasma/wallpapers/com.novasce.frequencia/contents/ui/fita.$s.qsb"
 done
+conferir "ícones da casa: todos os nomes ligados, e os do KDE continuam do KDE" python3 -I "$REPO/cara-nova/icones/nomes.py" --conferir /usr/share/icons/novasce-cara-nova
+# O localizador do próprio KDE, com a conta usando o tema: o nosso, o que continua do Breeze e o que é de outra empresa.
+casa_icones=$(mktemp -d)
+printf '[Icons]\nTheme=novasce-cara-nova\n' >"$casa_icones/kdeglobals"
+for par in folder-downloads:novasce-cara-nova/places user-trash-full:novasce-cara-nova/places application-pdf:novasce-cara-nova/mimetypes \
+  network-wireless-connected-80-limited-symbolic:novasce-cara-nova/status battery-050-charging-symbolic:novasce-cara-nova/status \
+  org.kde.dolphin:novasce-cara-nova/apps preferences-system-network:novasce-cara-nova/kde edit-copy:breeze/actions novasce-whatsapp:hicolor/; do
+  conferir "o KDE acha ${par%%:*} em ${par#*:}" sh -c "XDG_CONFIG_HOME=$casa_icones QT_QPA_PLATFORM=offscreen kiconfinder6 ${par%%:*} | grep '/${par#*:}'"
+done
 for letra in 'Inter Tight' 'Instrument Serif'; do
   conferir "letra instalada: $letra" sh -c "fc-list : family | grep -q '^$letra'"
 done
@@ -83,7 +92,7 @@ for licenca in InterTight-OFL.txt InstrumentSerif-OFL.txt; do
   conferir "licença da letra: $licenca" grep -q 'SIL Open Font License' "/usr/share/fonts/novasce-cara-nova/$licenca"
 done
 conferir "nenhuma letra sem licença na imagem" sh -c "! fc-list : family | grep -qi helonik"
-conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova -e com.novasce.caranova $LNF $PERFIL /etc/xdg"
+conferir "conta nova segue na mesa de hoje" sh -c "! grep -rqs -e com.novasce.frequencia -e NovasceCaraNova -e com.novasce.caranova -e Theme=novasce-cara-nova $LNF $PERFIL /etc/xdg"
 for peca in catavento trilho linha ponto nome pedido; do
   conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
 done

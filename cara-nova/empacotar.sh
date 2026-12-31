@@ -17,6 +17,7 @@ while read -r peca; do
 done <"$raiz/cara-nova/pecas.txt"
 bash "$raiz/cara-nova/compilar.sh" "$p/share/plasma/wallpapers/com.novasce.frequencia/contents/ui"
 install -m0755 "$raiz/system_files/usr/bin/novasce-cara" "$p/bin/novasce-cara"
+install -m0755 "$raiz/cara-nova/icones/nomes.py" "$p/bin/nomes-dos-icones.py"
 install -m0755 "$raiz/cara-nova/instalar.sh" "$p/instalar.sh"
 tar -C "$tmp" --owner=0 --group=0 -czf "$saida/novasce-cara-nova.tar.gz" novasce-cara-nova
 echo "$saida/novasce-cara-nova.tar.gz"
