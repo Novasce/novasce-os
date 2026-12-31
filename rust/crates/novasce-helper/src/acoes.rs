@@ -3,10 +3,10 @@
 //! gravados em `raiz` (em produção, `/`).
 use crate::troca;
 use novasce_core::contrato::Papel;
+use novasce_core::gravar;
 use novasce_core::sistema::{ler_papel, CAMINHO_PAPEL};
 use std::fs;
 use std::io::{BufRead, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -198,8 +198,7 @@ impl Ambiente<'_> {
         if let Some(pasta) = caminho.parent() {
             fs::create_dir_all(pasta).map_err(erro)?;
         }
-        fs::write(&caminho, conteudo).map_err(erro)?;
-        fs::set_permissions(&caminho, fs::Permissions::from_mode(modo)).map_err(erro)
+        gravar::de_uma_vez(&caminho, conteudo, modo).map_err(erro)
     }
 
     pub fn copiar(&self, origem: &str, destino: &str, modo: u32) -> Result<(), ErroHelper> {
