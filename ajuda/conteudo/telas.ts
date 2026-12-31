@@ -18,7 +18,7 @@ export const TELAS: AjudaDeTela[] = [
     perguntas: [
       { titulo: "A nuvem ficou laranja", resposta: "Algo não subiu. Clique na nuvem para ver o quê. Nada se perde: o arquivo continua neste computador." },
       { titulo: "Como acho uma nota", resposta: "Abra a busca e escreva uma palavra da nota. Ela abre no Obsidian." },
-      { titulo: "Como instalo um app", resposta: "Abra Recomendados da casa, aqui na Ajuda. Instalar não pede senha de administrador." },
+      { titulo: "Como instalo um app", resposta: "Abra a Loja, pela busca ou aqui na Ajuda, e toque em Instalar. Não pede senha de administrador." },
     ],
   },
   {
@@ -43,12 +43,12 @@ export const TELAS: AjudaDeTela[] = [
     tela: "navegador", nome: "Navegador",
     titulo: "O Chrome já vem com o Tenancy, as IAs e a extensão do Bitwarden.",
     resumo: "Para as senhas da casa, use o Cofre do Tenancy. Para as suas, o Bitwarden.",
-    perguntas: [{ titulo: "Esqueci a senha de um site", resposta: "Clique no sinal de senhas da barra e procure no Bitwarden." }],
+    perguntas: [{ titulo: "Esqueci a senha de um site", resposta: "Abra Senhas, pela busca ou aqui na Ajuda, e procure no Bitwarden." }],
   },
   {
     tela: "loja", nome: "Loja",
     titulo: "Instalar um app não pede senha de administrador.",
-    resumo: "O app entra só para você. Os Recomendados da casa também estão aqui na Ajuda.",
+    resumo: "O app entra só na sua conta. Os escolhidos pela casa estão na Loja, pela busca ou aqui na Ajuda.",
     perguntas: [{ titulo: "Não achei o app", resposta: "Peça ajuda dizendo o nome do app." }],
   },
   {

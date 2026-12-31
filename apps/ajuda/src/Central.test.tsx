@@ -9,7 +9,7 @@ vi.mock("./ponte");
 describe("Central de ajuda", () => {
   beforeEach(() => {
     vi.mocked(ponte.novidades).mockResolvedValue([{ versao: "1.0.4", linha: "O Começar ficou mais curto e a impressora da sede aparece sozinha." }]);
-    vi.mocked(ponte.recomendadosInstalados).mockResolvedValue([]);
+    vi.mocked(ponte.loja).mockResolvedValue({ rede: true, aplicativos: [] });
     vi.mocked(ponte.prepararPedido).mockResolvedValue({ maquina: "Notebook de teste", versao: "1", conta: null, retrato: null });
     vi.mocked(ponte.meusPedidos).mockResolvedValue({ pedidos: [], emDia: true });
   });
@@ -71,5 +71,18 @@ describe("Central de ajuda", () => {
   it("abre direto num detalhe pedido pela linha de comando", () => {
     render(<Central inicial={{ modo: "detalhe", tela: "geral", detalhe: "ficha:drive" }} />);
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Arquivos na nuvem");
+  });
+
+  it.each([["loja", "Loja", "Escolhidos pela casa"], ["senhas", "Senhas", "As suas e as do time"]] as const)("%s abre direto, com o nome dela na janela, e pela coluna", async (modo, nome, titulo) => {
+    const { unmount } = render(<Central inicial={{ modo, tela: "geral", detalhe: null }} />);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(titulo);
+    expect(ponte.nomeDaJanela).toHaveBeenLastCalledWith(nome);
+    expect(screen.getByRole("button", { current: "page" })).toHaveTextContent(nome);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(ponte.nomeDaJanela).toHaveBeenLastCalledWith("Ajuda");
+    unmount();
+    render(<Central inicial={{ modo: "central", tela: "geral", detalhe: null }} />);
+    await userEvent.click(screen.getByRole("button", { name: nome }));
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(titulo);
   });
 });

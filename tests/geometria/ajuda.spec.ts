@@ -85,3 +85,22 @@ test("Central: trocar de parte ou abrir um guia não mexe na coluna da esquerda 
   }
   await expect(page.getByRole("button", { name: "Voltar" })).toBeVisible();
 });
+
+for (const [caso, busca, frase] of [
+  ["instala", "demora=400", "Instalado, só na sua conta."],
+  ["sem espaço", "demora=400&falha=espaco", /^Falta espaço para o Thunderbird/],
+  ["a internet cai", "demora=400&falha=rede", /^A internet caiu antes de o Thunderbird/],
+] as const)
+  test(`Loja, ${caso}: a palavra e a frase trocam sem mexer em linha nenhuma, também na janela menor`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 560 });
+    await page.goto(`http://localhost:4311/?modo=loja&${busca}`);
+    const medidas = () => page.locator(".aplicativo, .aplicativo .nv-botao, .pe-da-loja .nv-botao").evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+    const instalar = page.getByRole("button", { name: "Instalar: Thunderbird" });
+    await expect(instalar).toBeVisible();
+    const antes = await medidas();
+    await instalar.click();
+    await expect(page.getByRole("button", { name: "Instalando: Thunderbird" })).toBeVisible();
+    expect(await medidas()).toEqual(antes);
+    await expect(page.getByText(frase)).toBeVisible();
+    expect(await medidas()).toEqual(antes);
+  });

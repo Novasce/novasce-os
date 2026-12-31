@@ -1,4 +1,5 @@
-import type { Esqueci, MeuPedido, MeusPedidos, Novidade, PreparoPedido, ResultadoPedido, TelaInicial } from "./tipos";
+import { RECOMENDADOS } from "@novasce/ajuda";
+import type { Esqueci, Loja, MeuPedido, MeusPedidos, MotivoDaLoja, Novidade, PreparoPedido, ResultadoPedido, TelaInicial } from "./tipos";
 
 const q = new URLSearchParams(globalThis.location?.search ?? "");
 export const nada = async () => undefined;
@@ -41,6 +42,24 @@ export const responderPedido = async (id: string, resolveu: boolean) => {
 };
 
 export const ditado = async () => "texto ditado de exemplo";
-export const instalados = async () => ["org.libreoffice.LibreOffice"];
+/** `?rede=fora`, `?falha=rede|espaco|outro`, `?bitwarden=sem` e `?demora=` (em ms) mostram cada estado da Loja. */
+const presentes = new Set(["org.libreoffice.LibreOffice", ...(q.get("bitwarden") === "sem" ? [] : ["com.bitwarden.desktop"])]);
+const emCurso = new Map<string, MotivoDaLoja | null>();
+export const loja = async (): Promise<Loja> => ({
+  rede: q.get("rede") !== "fora",
+  aplicativos: RECOMENDADOS.map(({ flatpak: id }) => ({ id, estado: presentes.has(id) ? "instalado" : emCurso.get(id) === null ? "instalando" : "disponivel", motivo: emCurso.get(id) ?? null })),
+});
+export const lojaInstalar = async (id: string) => {
+  emCurso.set(id, null);
+  setTimeout(() => {
+    const falha = q.get("falha") as MotivoDaLoja | null;
+    if (falha) return void emCurso.set(id, falha);
+    emCurso.delete(id);
+    presentes.add(id);
+  }, Number(q.get("demora") ?? 1500));
+};
+export const lojaCompleta = async () => {
+  if (q.get("completa") === "sem") throw "nenhuma loja instalada";
+};
 export const esqueci = async (): Promise<Esqueci> => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156"></svg>', titulo: "Esqueceu a senha?", linha: "Exemplo, dados fictícios." });
 export const novidades = async (): Promise<Novidade[]> => [{ versao: "1.0.4", linha: "Exemplo de novidade." }];

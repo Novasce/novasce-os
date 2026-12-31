@@ -86,7 +86,9 @@ for (const [nome, busca, pronto] of [
   ["Guias", "", "Fichas"],
   ["Pedir ajuda", "modo=pedir", /^Vai junto: \S/],
   ["Meus pedidos", "pedidos=todos", "Isso resolveu?"],
-  ["recomendados", "modo=recomendados", "Já instalado"],
+  ["Loja", "modo=loja", "Abrir"],
+  ["Loja sem internet", "modo=loja&rede=fora", "Sem internet"],
+  ["Senhas", "modo=senhas", "Abrir"],
   ["esqueci", "modo=esqueci", "Esqueceu a senha?"],
 ] as const)
   test(`Ajuda, ${nome}: estado não move nada`, async ({ page }) => {

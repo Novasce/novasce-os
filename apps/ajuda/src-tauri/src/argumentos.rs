@@ -13,8 +13,10 @@ pub fn ler(args: &[String]) -> TelaInicial {
     let tela = valor("--tela").unwrap_or_else(|| "geral".into());
     let (modo, detalhe) = if args.iter().any(|a| a == "--pedir") {
         ("pedir", None)
-    } else if args.iter().any(|a| a == "--recomendados") {
-        ("recomendados", None)
+    } else if args.iter().any(|a| a == "--loja" || a == "--recomendados") {
+        ("loja", None)
+    } else if args.iter().any(|a| a == "--senhas") {
+        ("senhas", None)
     } else if args.iter().any(|a| a == "--esqueci") {
         ("esqueci", None)
     } else if let Some(f) = valor("--ficha") {
@@ -45,6 +47,11 @@ mod testes {
         assert_eq!(ler(&a(&["x", "--ficha", "drive"])).detalhe.as_deref(), Some("ficha:drive"));
         assert_eq!(ler(&a(&["x", "--artigo", "guia:primeiro-dia"])).detalhe.as_deref(), Some("guia:primeiro-dia"));
         assert_eq!(ler(&a(&["x"])).modo, "central");
+        for (chave, modo) in [("--loja", "loja"), ("--recomendados", "loja"), ("--senhas", "senhas")] {
+            let t = ler(&a(&["x", chave]));
+            assert_eq!(t.modo, modo);
+            assert!(!precisa_print(&t), "a Loja e as Senhas não tiram retrato da tela");
+        }
         assert!(!precisa_print(&ler(&a(&["x", "--esqueci"]))));
     }
 }

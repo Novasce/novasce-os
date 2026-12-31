@@ -2,7 +2,7 @@ use crate::Estado;
 use base64::Engine;
 use novasce_casa::chaveiro::{Chaveiro, CONTA_TENANCY};
 use novasce_casa::sistema::{self, conta_atual};
-use novasce_casa::{abrir, descobertas, flatpak, movimento as mov, versoes};
+use novasce_casa::{abrir, descobertas, loja::Visao, movimento as mov, versoes};
 use novasce_chamados::dados_maquina::montar;
 use novasce_chamados::esqueci;
 use novasce_chamados::fila::Fila;
@@ -13,6 +13,7 @@ use novasce_voz::gravacao::Gravador;
 use novasce_voz::vocabulario::{aplicar, carregar};
 use novasce_voz::whisper::{threads_padrao, transcrever, Whisper};
 use serde::Serialize;
+use std::sync::atomic::Ordering;
 use tauri::{Manager, State};
 
 pub fn reduzir_png(png: &[u8], largura_max: u32) -> Result<Vec<u8>, String> {
@@ -190,13 +191,42 @@ pub fn ditar_parar(s: State<Estado>) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
-pub fn recomendados_instalados(ids: Vec<String>) -> Vec<String> {
-    flatpak::instalados(&flatpak::listar(), &ids)
+pub fn loja(s: State<Estado>) -> Visao {
+    s.loja.visao()
+}
+
+/// Volta logo: a instalação segue por conta própria, e a tela pergunta por ela em `loja`.
+#[tauri::command(async)]
+pub fn loja_instalar(app: tauri::AppHandle, s: State<Estado>, id: String) -> Result<(), String> {
+    if s.loja.comecar(&id)? {
+        let loja = s.loja.clone();
+        std::thread::spawn(move || {
+            loja.terminar(&id);
+            // A pessoa fechou a janela no meio: acabou a última instalação, a Ajuda sai de vez.
+            if !loja.instalando() && app.state::<Estado>().fechada.load(Ordering::SeqCst) {
+                app.exit(0);
+            }
+        });
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
-pub fn instalar_recomendado(id: String) -> Result<(), String> {
-    flatpak::instalar(&id)
+pub fn loja_abrir(s: State<Estado>, id: String) -> Result<(), String> {
+    s.loja.abrir(&id)
+}
+
+#[tauri::command(async)]
+pub fn loja_completa(s: State<Estado>) -> Result<(), String> {
+    s.loja.abrir_completa()
+}
+
+/// O nome da janela é o que a pessoa abriu: "Loja" e "Senhas" não aparecem como "Ajuda" na lista de janelas.
+#[tauri::command]
+pub fn nome_da_janela(app: tauri::AppHandle, nome: String) {
+    if let Some(w) = app.get_webview_window("central") {
+        let _ = w.set_title(&nome);
+    }
 }
 
 #[derive(Serialize)]
@@ -248,7 +278,7 @@ pub fn fechar_janela(app: tauri::AppHandle, rotulo: String) {
     if let Some(w) = app.get_webview_window(&rotulo) {
         let _ = w.hide();
     }
-    if app.webview_windows().values().all(|w| !w.is_visible().unwrap_or(false)) {
+    if app.webview_windows().values().all(|w| !w.is_visible().unwrap_or(false)) && !crate::fica_por_tras(&app) {
         app.exit(0);
     }
 }

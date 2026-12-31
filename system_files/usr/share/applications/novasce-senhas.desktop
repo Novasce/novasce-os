@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Senhas
+Comment=As suas, no Bitwarden, e as do time, no Cofre do Tenancy
+Exec=/usr/bin/novasce-ajuda --senhas
+Icon=novasce-senhas
+Categories=System;
+Keywords=senha;bitwarden;cofre;tenancy;

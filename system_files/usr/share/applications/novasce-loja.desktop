@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Loja
+Comment=Os aplicativos escolhidos pela casa, sem senha de administrador
+Exec=/usr/bin/novasce-ajuda --loja
+Icon=novasce-loja
+Categories=System;
+Keywords=aplicativo;aplicativos;app;instalar;programa;programas;recomendados;
