@@ -236,7 +236,8 @@ class Cara(unittest.TestCase):
         porta = (pasta / "LockScreen.qml").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"^import .*", porta, re.M), ["import QtQuick"])
         self.assertIn("org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml", porta)
-        self.assertIn("qrc:/fallbacktheme/LockScreen.qml", porta)
+        self.assertIn('"Reserva.qml"', porta)
+        self.assertEqual(re.findall(r"^import .*", (pasta / "Reserva.qml").read_text(encoding="utf-8"), re.M), ["import QtQuick"])
         for f in pasta.glob("*.qml"):
             self.assertIsNone(re.search(r"loginctl|login1|DBus|XMLHttpRequest", f.read_text(encoding="utf-8")), f.name)
 
