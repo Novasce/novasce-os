@@ -1,35 +1,67 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DeVolta } from "./DeVolta";
 import * as ponte from "./ponte";
 import { estadoDeTeste } from "./teste-dados";
+import type { EstadoTela } from "./tipos";
 
 vi.mock("./ponte");
 
-const estado = {
-  ...estadoDeTeste, tela: "de-volta" as const, passosFeitos: 1, pessoa: { firstName: "Luan", name: "Luan", email: "l@n.com" },
-  brainRepo: "luan-brain", githubLogin: "luan", ias: ["claude"], googleConectado: true,
-  espacos: [{ slug: "studio", nome: "Studio", descricao: "", estado: "trazido" as const }],
-  sincronizar: { brain: { estado: "salvo" as const, quando: null, progresso: null, mensagem: null }, documentos: { estado: "subindo" as const, quando: null, progresso: 62, mensagem: null } },
+const salvo = { estado: "salvo" as const, quando: null, progresso: null, mensagem: null };
+const estado: EstadoTela = {
+  ...estadoDeTeste, tela: "de-volta", passosFeitos: 1, pessoa: { firstName: "Luan", name: "Luan", email: "luan@exemplo.com" },
+  brainRepo: "luan-brain", githubLogin: "luan", googleConectado: true,
+  espacos: [{ slug: "studio", nome: "Studio", descricao: "", estado: "trazido" }],
+  sincronizar: { brain: salvo, documentos: { estado: "subindo", quando: null, progresso: 62, mensagem: null } },
 };
+const grupo = (nome: string) => within(screen.getByRole("region", { name: nome }));
+const mostrar = (e: EstadoTela, escolherIa = () => {}) => render(<DeVolta estado={e} atualizar={async () => e} escolherIa={escolherIa} />);
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(ponte.deVoltaConcluir).mockResolvedValue();
+});
 
 describe("de volta", () => {
-  it("o que mora na nuvem volta; o que é login, a pessoa refaz", async () => {
-    render(<DeVolta estado={estado} recarregar={async () => {}} />);
-    expect(screen.getByRole("heading")).toHaveTextContent("Que bom ter você de volta, Luan.");
-    expect(screen.getAllByText("de volta")).toHaveLength(2);
-    expect(screen.getByText("62%")).toBeInTheDocument();
-    expect(screen.getAllByText("entre de novo")).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "Entrar no Claude" }));
-    expect(ponte.iaAbrirWeb).toHaveBeenCalledWith("claude");
-    await userEvent.click(screen.getByRole("button", { name: "Depois" }));
+  it("separa o que já voltou, o que está voltando e o que pede login", async () => {
+    const escolher = vi.fn();
+    mostrar(estado, escolher);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Que bom ter você de volta, Luan.");
+    for (const t of ["Tenancy", "O seu brain", "Studio"]) expect(grupo("Já voltou").getByText(t)).toBeInTheDocument();
+    expect(grupo("Está voltando").getByText("62%")).toBeInTheDocument();
+    expect(grupo("Pede login de novo").getByText("Senhas")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Escolher: A sua IA" }));
+    expect(escolher).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir a mesa" }));
     expect(ponte.deVoltaConcluir).toHaveBeenCalled();
+    expect(ponte.fechar).toHaveBeenCalled();
   });
 
-  it("sem GitHub ainda, o brain pede a conexão na própria linha", () => {
-    vi.mocked(ponte.githubIniciar).mockReturnValue(new Promise(() => {}));
-    render(<DeVolta estado={{ ...estado, brainRepo: null, githubLogin: null }} recarregar={async () => {}} />);
-    expect(screen.getByRole("button", { name: "Conectar o GitHub" })).toBeInTheDocument();
+  it("sem número, diz o que está fazendo e não inventa barra", () => {
+    mostrar({ ...estado, sincronizar: null });
+    expect(grupo("Está voltando").getByText("trazendo do Google Drive")).toBeInTheDocument();
+    expect(document.querySelector(".barra")).toBeNull();
+  });
+
+  it("entrar no GitHub traz o brain e os espaços; falha diz e deixa tentar", async () => {
+    vi.mocked(ponte.githubIniciar).mockResolvedValue({ codigo: "4C2D-9KQX", url: "https://github.com/login/device", intervalo: 0.01 });
+    vi.mocked(ponte.githubEsperar).mockRejectedValueOnce({ tipo: "recusado", mensagem: "O código venceu. Nada foi conectado." }).mockResolvedValue("pronto");
+    vi.mocked(ponte.brainCriar).mockResolvedValue("ja-existia");
+    mostrar({ ...estado, brainRepo: null, githubLogin: null, espacos: [{ ...estado.espacos[0], estado: "trazer" }] });
+    await userEvent.click(screen.getByRole("button", { name: "Entrar: GitHub" }));
+    expect(await screen.findByText("O código venceu. Nada foi conectado.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo: GitHub" }));
+    await vi.waitFor(() => expect(ponte.espacosTrazer).toHaveBeenCalledWith(["studio"], false));
+    expect(ponte.brainCriar).toHaveBeenCalledTimes(1);
+  });
+
+  it("reabrir com o brain faltando deixa trazer sem entrar de novo", async () => {
+    vi.mocked(ponte.brainCriar).mockRejectedValue({ tipo: "sem-internet", mensagem: "A internet caiu." });
+    mostrar({ ...estado, brainRepo: null });
+    await userEvent.click(screen.getByRole("button", { name: "Trazer: O seu brain" }));
+    expect(await grupo("Está voltando").findByText("A internet caiu.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar de novo: O seu brain" })).toBeInTheDocument();
+    expect(ponte.githubIniciar).not.toHaveBeenCalled();
   });
 });

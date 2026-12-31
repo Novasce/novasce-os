@@ -8,6 +8,7 @@ use novasce_casa::{movimento, preferencias};
 use novasce_comecar::brain::{self, GitReal, OrigemBrain};
 use novasce_comecar::espacos::{self, EspacoVisao};
 use novasce_comecar::estado::{self, BoasVindas, EstadoComecar, Extras, Modo, Pessoa, Tela};
+use novasce_comecar::falhas::{self, Falha};
 use novasce_comecar::github::{ErroGithub, Espera, GithubApi, GithubDevice};
 use novasce_comecar::{google, ias::{self, Ia}};
 use serde::Serialize;
@@ -26,28 +27,21 @@ impl ErroVisao {
     }
 }
 
+impl From<Falha> for ErroVisao {
+    fn from(f: Falha) -> Self {
+        ErroVisao { tipo: f.tipo, mensagem: f.frase }
+    }
+}
+
 impl From<ErroLocal> for ErroVisao {
     fn from(e: ErroLocal) -> Self {
-        match e {
-            ErroLocal::SemRede(_) => ErroVisao::novo("sem-internet", "Sem internet. Nada do que você já fez se perdeu."),
-            ErroLocal::SemServico(_) => ErroVisao::novo("sem-servico", "O serviço da máquina não respondeu. Reinicie e tente de novo."),
-            ErroLocal::Recusado { codigo: 412, mensagem } => ErroVisao::novo("sem-permissao", mensagem),
-            ErroLocal::Recusado { codigo: 403, .. } => ErroVisao::novo("recusado", "A entrada foi recusada no Tenancy. Nada foi conectado."),
-            ErroLocal::Recusado { codigo: 410, .. } => ErroVisao::novo("recusado", "O código venceu ou já foi usado. Peça outro."),
-            ErroLocal::Recusado { mensagem, .. } => ErroVisao::novo("recusado", mensagem),
-            ErroLocal::Formato(m) => ErroVisao::novo("recusado", m),
-        }
+        falhas::da_entrada(&e).into()
     }
 }
 
 impl From<ErroGithub> for ErroVisao {
     fn from(e: ErroGithub) -> Self {
-        match e {
-            ErroGithub::SemClientId => ErroVisao::novo("sem-configuracao", "O GitHub ainda não foi ligado ao Novasce OS pela Novasce. Dá para pular este passo e voltar depois."),
-            ErroGithub::SemRede(_) => ErroVisao::novo("sem-internet", "Sem internet. Nada do que você já fez se perdeu."),
-            ErroGithub::Recusado { codigo: 403 | 404, .. } => ErroVisao::novo("sem-permissao", "A sua conta do GitHub não tem acesso a isso. Peça ajuda e a Novasce libera."),
-            ErroGithub::Recusado { mensagem, .. } => ErroVisao::novo("recusado", mensagem),
-        }
+        falhas::do_github(&e).into()
     }
 }
 
@@ -73,6 +67,9 @@ pub struct EstadoTela {
     manha: bool,
     descobertas: Descobertas,
     ias: Vec<String>,
+    /// Já instaladas na conta: ao reabrir no meio do passo 2, não se instalam de novo.
+    ias_instaladas: Vec<String>,
+    claude_ligado: bool,
     github_configurado: bool,
     github_login: Option<String>,
     brain_repo: Option<String>,
@@ -104,8 +101,8 @@ fn carregar_comecar(s: &Estado) -> Result<(), ErroVisao> {
     let token = s.chaveiro.ler(CONTA_TENANCY).ok_or_else(|| ErroVisao::novo("sem-permissao", "Entre no Tenancy primeiro."))?;
     let t = Tenancy::new(&s.config.tenancy_api, Some(token));
     let bruto: serde_json::Value = t.get("/os/me/comecar").map_err(|e| match e {
-        ErroTenancy::SemRede(_) => ErroVisao::novo("sem-internet", "Sem internet. Nada do que você já fez se perdeu."),
-        outro => ErroVisao::novo("recusado", format!("{outro:?}")),
+        ErroTenancy::SemRede(_) => Falha::sem_internet().into(),
+        _ => ErroVisao::novo("sem-servico", "O Tenancy não respondeu como devia. Tente de novo em instantes."),
     })?;
     let c: Comecar = serde_json::from_value(bruto.clone()).map_err(|e| ErroVisao::novo("recusado", e.to_string()))?;
     *s.espacos.lock().unwrap() = c.spaces.clone();
@@ -150,6 +147,8 @@ pub fn estado_tela(s: State<Estado>) -> EstadoTela {
         kit_disponivel: s.kit_url.lock().unwrap().is_some(),
         manha: preferencias::ler(&s.caminhos).manha,
         descobertas: descobertas::ler(&s.caminhos),
+        ias_instaladas: ias::instaladas(&s.caminhos.casa),
+        claude_ligado: ias::claude_ligado(&s.caminhos.casa),
         github_configurado: !s.casa.github.client_id.trim().is_empty(),
         movimento: movimento::fator_atual(&s.caminhos),
         sincronizar,
@@ -197,11 +196,16 @@ fn ia(id: &str) -> Result<Ia, ErroVisao> {
     Ia::de_id(id).ok_or_else(|| ErroVisao::novo("recusado", "IA desconhecida."))
 }
 
+/// Guarda a escolha antes de instalar: fechar no meio e reabrir traz as mesmas marcadas.
+#[tauri::command(async)]
+pub fn ia_escolher(s: State<Estado>, ias_marcadas: Vec<String>) {
+    mudar(&s, |e| e.ias = ias_marcadas);
+}
+
 #[tauri::command(async)]
 pub fn ia_instalar(s: State<Estado>, ia_id: String) -> Result<(), ErroVisao> {
     let i = ia(&ia_id)?;
-    ias::instalar(i, &s.caminhos.casa)
-        .map_err(|m| ErroVisao::novo("recusado", format!("O {} não foi instalado. Nada mudou no computador. {m}", i.nome_cli())))
+    ias::instalar(i, &s.caminhos.casa).map_err(|m| falhas::da_instalacao(i, &m).into())
 }
 
 #[tauri::command(async)]
@@ -239,7 +243,11 @@ pub fn github_iniciar(s: State<Estado>) -> Result<CodigoVisao, ErroVisao> {
 
 #[tauri::command(async)]
 pub fn github_esperar(s: State<Estado>) -> Result<&'static str, ErroVisao> {
-    let dc = s.fluxo_github.lock().unwrap().clone().ok_or_else(|| ErroVisao::novo("recusado", "Peça um código novo."))?;
+    let Some(dc) = s.fluxo_github.lock().unwrap().clone() else {
+        // Aprovado antes, mas a rede caiu na leitura do nome da conta: o código já foi gasto, o token não.
+        let token = s.chaveiro.ler(CONTA_GITHUB).ok_or_else(|| ErroVisao::novo("recusado", "Peça um código novo."))?;
+        return terminar_github(&s, token);
+    };
     match GithubDevice::do_github(&s.casa.github.client_id).esperar(&dc)? {
         Espera::Pendente => Ok("pendente"),
         Espera::Devagar => Ok("devagar"),
@@ -247,13 +255,18 @@ pub fn github_esperar(s: State<Estado>) -> Result<&'static str, ErroVisao> {
         Espera::Negado => Err(ErroVisao::novo("recusado", "A conexão foi recusada no GitHub. Nada foi conectado.")),
         Espera::Pronto(token) => {
             s.chaveiro.salvar(CONTA_GITHUB, &token).map_err(|m| ErroVisao::novo("recusado", m))?;
-            let login = GithubApi::do_github(token).login()?;
-            let pessoa = s.comecar.lock().unwrap().pessoa.clone().unwrap_or_default();
-            let _ = brain::configurar_git(&pessoa.name, &pessoa.email);
-            mudar(&s, |e| e.github_login = Some(login));
-            Ok("pronto")
+            *s.fluxo_github.lock().unwrap() = None;
+            terminar_github(&s, token)
         }
     }
+}
+
+fn terminar_github(s: &Estado, token: String) -> Result<&'static str, ErroVisao> {
+    let login = GithubApi::do_github(token).login()?;
+    let pessoa = s.comecar.lock().unwrap().pessoa.clone().unwrap_or_default();
+    let _ = brain::configurar_git(&pessoa.name, &pessoa.email);
+    mudar(s, |e| e.github_login = Some(login));
+    Ok("pronto")
 }
 
 #[tauri::command(async)]
@@ -262,13 +275,15 @@ pub fn brain_criar(s: State<Estado>) -> Result<OrigemBrain, ErroVisao> {
     let login = s.comecar.lock().unwrap().github_login.clone().ok_or_else(|| ErroVisao::novo("sem-permissao", "Conecte o GitHub primeiro."))?;
     let destino = s.caminhos.brain();
     let origem = brain::preparar_brain(&GithubApi::do_github(token), &s.casa.brain.modelo, &login, &destino, &GitReal, 1000)
-        .map_err(|e| ErroVisao::novo("recusado", format!("O brain não foi criado. Nada mudou no seu GitHub. {e}")))?;
+        .map_err(|e| {
+            if matches!(e, ErroGithub::Recusado { codigo: 401, .. }) {
+                // A conexão guardada não vale mais: a próxima tentativa pede outra.
+                s.chaveiro.apagar(CONTA_GITHUB);
+                mudar(&s, |x| x.github_login = None);
+            }
+            falhas::do_brain(&e)
+        })?;
     let _ = brain::registrar_no_obsidian(&brain::caminho_config_obsidian(&s.caminhos.casa), &destino, chrono::Utc::now().timestamp_millis());
-    let espacos_lista = s.espacos.lock().unwrap().clone();
-    if origem == OrigemBrain::JaExistia {
-        let membros: Vec<String> = espacos_lista.iter().filter(|e| e.member).map(|e| e.slug.clone()).collect();
-        espacos::trazer(&espacos_lista, &membros, &s.caminhos.espacos(), &GitReal);
-    }
     mudar(&s, |e| {
         e.github = true;
         e.brain_repo = Some(brain::nome_do_brain(&login));
@@ -280,18 +295,15 @@ pub fn brain_criar(s: State<Estado>) -> Result<OrigemBrain, ErroVisao> {
 #[tauri::command(async)]
 pub fn espacos_trazer(s: State<Estado>, slugs: Vec<String>, kit: bool) -> Result<(), ErroVisao> {
     let lista = s.espacos.lock().unwrap().clone();
-    for (slug, r) in espacos::trazer(&lista, &slugs, &s.caminhos.espacos(), &GitReal) {
-        if r.is_err() {
-            let nome = lista.iter().find(|e| e.slug == slug).map(|e| e.name.clone()).unwrap_or(slug);
-            return Err(ErroVisao::novo("sem-permissao", format!("O {nome} não veio. A sua conta do GitHub ainda não tem acesso a ele. Peça ajuda e a Novasce libera.")));
-        }
+    if let Some(f) = falhas::dos_espacos(&lista, &espacos::trazer(&lista, &slugs, &s.caminhos.espacos(), &GitReal)) {
+        return Err(f.into());
     }
     if kit {
         let url = s.kit_url.lock().unwrap().clone();
         let token = s.chaveiro.ler(CONTA_TENANCY);
         if let (Some(u), Some(t)) = (url, token) {
             espacos::baixar_kit(&u, &t, &s.caminhos.brain().join("kit-da-frente"))
-                .map_err(|m| ErroVisao::novo("recusado", format!("O kit não veio. Os espaços já estão aqui. {m}")))?;
+                .map_err(|m| falhas::do_kit(&m))?;
         }
     }
     mudar(&s, |e| e.espacos_vistos = true);
@@ -362,11 +374,6 @@ pub fn abrir_tenancy(s: State<Estado>, caminho: String) -> Result<(), ErroVisao>
 #[tauri::command(async)]
 pub fn abrir_ajuda() -> Result<(), ErroVisao> {
     rodar_solto(&["novasce-ajuda", "--central", "--tela", "comecar"]).map_err(|m| ErroVisao::novo("recusado", m))
-}
-
-#[tauri::command(async)]
-pub fn abrir_ficha(id: String) -> Result<(), ErroVisao> {
-    rodar_solto(&["novasce-ajuda", "--ficha", &id]).map_err(|m| ErroVisao::novo("recusado", m))
 }
 
 #[tauri::command(async)]

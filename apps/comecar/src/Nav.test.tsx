@@ -1,20 +1,26 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Nav, resumoDosPassos } from "./Nav";
+import { Nav } from "./Nav";
 import { estadoDeTeste } from "./teste-dados";
 
-describe("coluna dos passos", () => {
-  it("diz quantos passos faltam como no canvas", () => {
-    expect(resumoDosPassos(2, "passo3")).toEqual(["2 de 3 passos", "falta GitHub e brain"]);
-    expect(resumoDosPassos(2, "espacos")).toEqual(["Quase 3 de 3", "faltam os espaços"]);
-    expect(resumoDosPassos(0, "passo1")).toEqual(["0 de 3 passos", "leva uns 10 minutos"]);
+const classe = (nome: string) => screen.getByText(nome).closest("li")!;
+
+describe("as três marcas do alto", () => {
+  it("a feita cheia, a de agora acesa, a que falta vazia", () => {
+    render(<Nav estado={{ ...estadoDeTeste, passosFeitos: 1 }} tela="passo2" />);
+    expect(screen.getAllByRole("listitem").map((l) => l.className)).toEqual(["feito", "agora", "falta"]);
+    expect(classe("IA")).toHaveAttribute("aria-current", "step");
   });
 
-  it("marca feito, agora e falta, e mostra quem entrou", () => {
-    render(<Nav estado={{ ...estadoDeTeste, tela: "passo3", passosFeitos: 2, pessoa: { firstName: "Luan", name: "Luan", email: "luan@novasce.com" } }} />);
-    expect(screen.getByText("Tenancy").closest("span")).toHaveClass("feito");
-    expect(screen.getByText("GitHub e brain").closest("span")).toHaveClass("agora");
-    expect(screen.getByText("Luan")).toBeInTheDocument();
-    expect(screen.getByText("Dá para pular e voltar. O Começar fica no dock.")).toBeInTheDocument();
+  it("os espaços são parte do Brain", () => {
+    render(<Nav estado={{ ...estadoDeTeste, passosFeitos: 2, ias: ["claude"] }} tela="espacos" />);
+    expect(classe("Brain")).toHaveClass("agora");
+  });
+
+  it("quem ainda não tem IA segue, e a marca não diz que está feita", () => {
+    render(<Nav estado={{ ...estadoDeTeste, passosFeitos: 3 }} tela="fim" />);
+    expect(classe("IA")).toHaveClass("falta");
+    expect(classe("IA")).toHaveTextContent("ficou para depois");
+    expect(classe("Brain")).toHaveClass("feito");
   });
 });

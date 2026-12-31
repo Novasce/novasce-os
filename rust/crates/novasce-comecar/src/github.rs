@@ -40,7 +40,7 @@ fn agente() -> ureq::Agent {
         .build()
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq)]
 pub struct CodigoGithub {
     pub device_code: String,
     pub user_code: String,
@@ -49,13 +49,32 @@ pub struct CodigoGithub {
     pub interval: u64,
 }
 
-#[derive(Debug, PartialEq)]
+// `Debug` à mão: o código do aparelho e o token não vão para log.
+impl std::fmt::Debug for CodigoGithub {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CodigoGithub(***)")
+    }
+}
+
+#[derive(PartialEq)]
 pub enum Espera {
     Pendente,
     Devagar,
     Pronto(String),
     Expirou,
     Negado,
+}
+
+impl std::fmt::Debug for Espera {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Espera::Pendente => "Pendente",
+            Espera::Devagar => "Devagar",
+            Espera::Pronto(_) => "Pronto(***)",
+            Espera::Expirou => "Expirou",
+            Espera::Negado => "Negado",
+        })
+    }
 }
 
 pub struct GithubDevice {
@@ -239,6 +258,7 @@ mod testes {
             .unwrap();
         m.assert();
         assert_eq!(c.user_code, "4C2D-9KQX");
+        assert_eq!(format!("{c:?}"), "CodigoGithub(***)");
     }
 
     #[test]
@@ -263,6 +283,12 @@ mod testes {
             .create();
         assert_eq!(g.esperar("dc").unwrap(), Espera::Negado);
         m.remove();
+        let m = s
+            .mock("POST", "/login/oauth/access_token")
+            .with_body(r#"{"error":"expired_token"}"#)
+            .create();
+        assert_eq!(g.esperar("dc").unwrap(), Espera::Expirou);
+        m.remove();
         s.mock("POST", "/login/oauth/access_token")
             .match_body(Matcher::UrlEncoded(
                 "grant_type".into(),
@@ -271,6 +297,7 @@ mod testes {
             .with_body(r#"{"access_token":"gho_x","token_type":"bearer","scope":"repo"}"#)
             .create();
         assert_eq!(g.esperar("dc").unwrap(), Espera::Pronto("gho_x".into()));
+        assert!(!format!("{:?}", Espera::Pronto("gho_x".into())).contains("gho_x"));
     }
 
     #[test]

@@ -4,19 +4,19 @@ export const GUIAS: Guia[] = [
   {
     id: "primeiro-dia", titulo: "Primeiro dia", resumo: "Em três passos, a máquina fica sua.",
     passos: [
-      { titulo: "1. Entrar no Tenancy", oQueFazer: "Use o Começar, que já está aberto na tela.", ondeClicar: "Em Entrar no Tenancy, e depois no seu e-mail da Novasce.", oQueDeveAparecer: "O seu nome no alto e o primeiro terço do contorno fechado.", exemplo: "Tela do Começar" },
-      { titulo: "2. Escolher a sua IA", oQueFazer: "Marque a IA que você já assina.", ondeClicar: "Em Instalar e entrar.", oQueDeveAparecer: "O login da IA aberto e o segundo terço do contorno fechado.", exemplo: "Passo 2 do Começar" },
-      { titulo: "3. Conectar o GitHub e criar o brain", oQueFazer: "Confira o código e aprove no navegador que abriu.", ondeClicar: "Em Authorize no GitHub, e depois em Criar meu brain.", oQueDeveAparecer: "Meu brain pronto e a lista dos seus espaços.", exemplo: "Passo 3 do Começar" },
-      { titulo: "4. Trazer os espaços", oQueFazer: "Deixe marcados os espaços de que você participa.", ondeClicar: "Em Trazer o Studio.", oQueDeveAparecer: "O contorno inteiro fechado e a frase Pronto. Os três passos estão feitos." },
+      { titulo: "1. Entrar no Tenancy", oQueFazer: "Use o Começar, que já está aberto na tela.", ondeClicar: "Em Entrar no Tenancy, e depois no seu e-mail da Novasce. Confira o código e aprove.", oQueDeveAparecer: "Feito, com o seu nome, e o botão Continuar.", exemplo: "Tela do Começar" },
+      { titulo: "2. Escolher a sua IA", oQueFazer: "Marque a IA que você já assina, uma ou mais.", ondeClicar: "Em Instalar e entrar. Se ainda não assina nenhuma, em Ainda não tenho IA.", oQueDeveAparecer: "O login da IA aberto no navegador e o botão Continuar.", exemplo: "Passo 2 do Começar" },
+      { titulo: "3. Criar o seu brain", oQueFazer: "Deixe marcados os espaços do time, confira o código e aprove no navegador que abriu.", ondeClicar: "Em Conectar o GitHub e criar, e depois em Authorize no GitHub.", oQueDeveAparecer: "O andamento, um item por vez, e a frase Feito. As suas notas estão na pasta Brain.", exemplo: "Passo 3 do Começar" },
+      { titulo: "4. Ligar o que quiser", oQueFazer: "Ligue os opcionais agora ou outro dia: documentos na nuvem, senhas, falar em vez de digitar e a IA dentro do Tenancy.", ondeClicar: "Em Ligar, ao lado de cada um. Para terminar, em Abrir a mesa.", oQueDeveAparecer: "A frase Pronto. É sua." },
     ],
   },
   {
     id: "pessoa-nova", titulo: "Pessoa nova na Novasce", resumo: "No primeiro dia, o Começar mostra a casa, a sua área e a primeira tarefa.",
     passos: [
-      { titulo: "A casa", oQueFazer: "Leia o Manual da Novasce primeiro.", ondeClicar: "Em Ler agora.", oQueDeveAparecer: "O Manual aberto no Material do time." },
-      { titulo: "Sua área", oQueFazer: "Conheça o documento da sua área.", ondeClicar: "Em Abrir.", oQueDeveAparecer: "O documento da área, com quem cuida dela." },
-      { titulo: "Sua primeira tarefa", oQueFazer: "Abra a tarefa que já está no seu quadro.", ondeClicar: "Em Abrir no Tenancy.", oQueDeveAparecer: "A tarefa aberta no Tenancy, com o prazo." },
-      { titulo: "Os passos", oQueFazer: "Siga para os passos do Começar.", ondeClicar: "Em Vamos para os passos.", oQueDeveAparecer: "O passo que falta, à esquerda." },
+      { titulo: "A casa", oQueFazer: "Leia o Manual da Novasce primeiro.", ondeClicar: "Em Ler o manual.", oQueDeveAparecer: "O Manual aberto no Material do time." },
+      { titulo: "Sua área", oQueFazer: "Conheça o documento da sua área.", ondeClicar: "Em Abrir a área.", oQueDeveAparecer: "O documento da área, com quem cuida dela." },
+      { titulo: "Sua primeira tarefa", oQueFazer: "Abra a tarefa que já está no seu quadro.", ondeClicar: "Em Abrir a tarefa.", oQueDeveAparecer: "A tarefa aberta no Tenancy, com o prazo." },
+      { titulo: "Os passos", oQueFazer: "Siga para os passos do Começar.", ondeClicar: "Em Vamos para os passos.", oQueDeveAparecer: "O passo de agora aceso, entre as três marcas do alto." },
     ],
   },
   {
@@ -39,7 +39,7 @@ export const GUIAS: Guia[] = [
     id: "com-o-tenancy", titulo: "Com o Tenancy", resumo: "O Tenancy segura a casa. O computador só abre e conversa.",
     passos: [
       { titulo: "Abrir o Tenancy", oQueFazer: "Abra o Tenancy em janela própria.", ondeClicar: "No T, no dock.", oQueDeveAparecer: "O seu quadro, com o seu nome no alto." },
-      { titulo: "Ligar a IA ao Tenancy", oQueFazer: "Depois de instalar a IA, crie a sua chave no Tenancy, em IA, Novasce AI Tools, aba Chaves, e cole no Começar. A IA passa a ver o seu quadro.", ondeClicar: "No passo 2 do Começar, em Ligar.", oQueDeveAparecer: "Ligada. O Claude já enxerga o seu Tenancy." },
+      { titulo: "Ligar a IA ao Tenancy", oQueFazer: "Por enquanto, só com o Claude. Crie a sua chave no Tenancy, em IA, Novasce AI Tools, aba Chaves, e cole no Começar. A IA passa a ver o seu quadro.", ondeClicar: "No fim do Começar, em Ligar, ao lado de A IA dentro do Tenancy.", oQueDeveAparecer: "Ligado. O Claude já enxerga o seu Tenancy." },
     ],
   },
   {
@@ -82,7 +82,7 @@ export const GUIAS: Guia[] = [
       { oQueAparece: "A nuvem da barra ficou laranja.", oQueFazer: "Clique nela para ver o que não subiu. O arquivo continua neste computador." },
       { oQueAparece: "Um arquivo do brain ficou só neste computador.", oQueFazer: "Ele parece ter uma senha. Tire a senha e ele sobe sozinho." },
       { oQueAparece: "Apareceu uma cópia com o nome do computador.", oQueFazer: "O arquivo mudou em dois lugares. Abra as duas e fique com a certa." },
-      { oQueAparece: "O passo 1 precisa de internet.", oQueFazer: "Conecte o Wi-Fi. O Começar continua de onde parou." },
+      { oQueAparece: "O Começar diz que está sem internet.", oQueFazer: "Conecte o Wi-Fi e clique em Tentar de novo. O que já foi feito está guardado." },
       { oQueAparece: "O ditado não escreveu no campo.", oQueFazer: "O texto ficou copiado. Cole com Ctrl+V." },
       { oQueAparece: "O pedido de ajuda ficou guardado.", oQueFazer: "Nada: ele sai sozinho quando a internet voltar." },
     ],
@@ -90,7 +90,7 @@ export const GUIAS: Guia[] = [
   {
     id: "por-onde-comecar", titulo: "Por onde começar", resumo: "Três caminhos, do mais rápido ao mais completo.",
     passos: [
-      { titulo: "Fazer o Começar", oQueFazer: "Siga os três passos.", ondeClicar: "No Começar, no dock.", oQueDeveAparecer: "Pronto. Os três passos estão feitos." },
+      { titulo: "Fazer o Começar", oQueFazer: "Siga os três passos.", ondeClicar: "No Começar, no dock.", oQueDeveAparecer: "Pronto. É sua." },
       { titulo: "Ler este guia", oQueFazer: "Leia Primeiro dia e A rotina.", ondeClicar: "Na lista Neste guia, à esquerda.", oQueDeveAparecer: "Os passos com o que fazer, onde clicar e o que deve aparecer." },
       { titulo: "Pedir ajuda", oQueFazer: "Se algo não bateu, peça ajuda dizendo a seção.", ondeClicar: "No ponto de interrogação da barra do alto.", oQueDeveAparecer: "Chegou na Novasce." },
     ],
