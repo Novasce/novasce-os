@@ -54,7 +54,7 @@ ul { list-style: none; }
 .versao .muda { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 16px 0; }
 /* A linha da nota aparece como foi escrita; a comprida quebra e para na quarta linha. */
 .versao blockquote { font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.versao .nv-botao { align-self: flex-start; min-width: 116px; }
+.versao .nv-botao { align-self: flex-start; width: 136px; padding-inline: 0; }
 @media (max-height: 540px) {
   .pergunta .conteudo { gap: 12px; }
   .versao { min-height: 226px; padding: 12px 16px 14px; }
@@ -63,5 +63,5 @@ ul { list-style: none; }
   .versao blockquote { font-size: 15px; -webkit-line-clamp: 2; }
 }
 .as-duas { flex: none; display: flex; align-items: center; gap: 16px; padding: 0 0 12px; color: var(--ink2); }
-.as-duas .nv-botao { min-width: 116px; }
+.as-duas .nv-botao { flex: none; width: 136px; padding-inline: 0; }
 .as-duas p { flex: 1; }

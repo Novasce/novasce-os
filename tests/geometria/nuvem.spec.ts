@@ -43,15 +43,15 @@ test("Nuvem: na janela menor, as três versões e o As três cabem sem rolar", a
 
 test("Nuvem: mil notas aparecem e rolam sem travar", async ({ page }) => {
   await page.goto(`${ABRE}?cena=salvo`);
-  await expect(page.locator(".linha").first()).toBeVisible();
+  await expect(page.locator("li.linha").first()).toBeVisible();
   // O maior tempo em que a janela ficou sem responder, do começo da leitura até depois de rolar tudo.
   await page.addInitScript(() => {
     Object.assign(window, { pior: 0 });
     new PerformanceObserver((l) => { for (const e of l.getEntries()) Object.assign(window, { pior: Math.max((window as never as { pior: number }).pior, e.duration) }); }).observe({ type: "longtask", buffered: true });
   });
   await page.goto(`${ABRE}?cena=mil`);
-  await expect(page.locator(".linha").first()).toBeVisible();
-  expect(await page.locator(".linha").count()).toBe(1000);
+  await expect(page.locator("li.linha").first()).toBeVisible();
+  expect(await page.locator("li.linha").count()).toBe(1000);
   for (let n = 0; n < 10; n += 1) {
     await page.evaluate((k) => { const c = document.querySelector(".conteudo")!; c.scrollTop = (c.scrollHeight * k) / 10; }, n + 1);
     await page.waitForTimeout(60);
