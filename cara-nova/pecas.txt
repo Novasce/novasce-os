@@ -7,3 +7,5 @@ color-schemes/NovasceCaraNova.colors
 fonts/novasce-cara-nova
 novasce/cara-nova
 plasma/look-and-feel/com.novasce.caranova
+plasma/shells/com.novasce.tranca
+plasma/wallpapers/com.novasce.entrada

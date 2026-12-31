@@ -27,6 +27,7 @@ ANTES = {
     "plasma-org.kde.plasma.desktop-appletsrc": "[Containments][1]\nplugin=org.kde.plasma.folder\n",
     "plasmashellrc": "[Updates]\nperformed=a.js\n",
     "ksplashrc": "[KSplash]\nEngine=KSplashQML\nTheme=com.novasce.desktop\n",
+    "kscreenlockerrc": "[Daemon]\nTimeout=3\n\n[Greeter][LnF][General]\nalwaysShowClock=false\n",
 }
 
 
@@ -118,8 +119,8 @@ class Cara(unittest.TestCase):
             self.assertIn("Theme=breeze", g)
             self.assertTrue(c.ENTRADA_CHAVE.exists())
             conf = (c.ENTRADA_ETC / "plasmalogin.conf").read_text()
-            self.assertIn("WallpaperPluginId=com.novasce.frequencia", conf)
-            self.assertIn("saudacao=false", conf)
+            self.assertIn("WallpaperPluginId=com.novasce.entrada", conf)
+            self.assertIn("ShowClock=false", conf)
             self.assertIn("[Autologin]", conf)
             self.assertEqual(c.entrada("ligar"), 0, "ligar de novo não guarda a cara nova como se fosse a de antes")
             self.assertFalse(self.le("kwinrc") and "kwin4_decoration_qml_novasce" in self.le("kwinrc"), "a entrada não mexe na conta de quem roda")
@@ -187,6 +188,69 @@ class Cara(unittest.TestCase):
         self.assertFalse(c.ligada())
         for nome, texto in ANTES.items():
             self.assertEqual(self.le(nome), texto, nome)
+
+    def test_fechar_o_terminal_no_meio_nao_para_a_volta(self):
+        from unittest import mock
+        c, feito = self.c, []
+        self.addCleanup(signal.signal, signal.SIGHUP, signal.getsignal(signal.SIGHUP))
+        c.guarda()
+        c.veste()
+
+        def roda(*cmd, **_):
+            feito.append(cmd[2])
+            if cmd[2] == "stop":
+                os.kill(os.getpid(), signal.SIGHUP)  # sem a proteção, o teste morre aqui
+            return 0, "active"
+
+        with mock.patch.multiple(c, roda=roda, avisa_programas=lambda: None, solta_atalho=lambda: None):
+            self.assertEqual(c.desligar(), 0)
+        self.assertEqual([x for x in feito if x in ("stop", "start")], ["stop", "start"])
+        self.assertFalse(c.ligada())
+        for nome, texto in ANTES.items():
+            self.assertEqual(self.le(nome), texto, nome)
+
+    def test_a_tranca_entra_e_sai_com_a_cara_nova(self):
+        from unittest import mock
+        c = self.c
+        gancho = self.config / "systemd/user/plasma-kwin_wayland.service.d/novasce-cara.conf"
+        with mock.patch.object(c, "roda", lambda *_, **__: (0, "")):
+            c.guarda()
+            c.veste()
+            c.liga_guardas()
+            self.assertEqual(gancho.read_text(), "[Service]\nEnvironment=PLASMA_DEFAULT_SHELL=com.novasce.tranca\n")
+            s = c.secoes(self.le("kscreenlockerrc"))
+            self.assertEqual(c.pega(s, "[Greeter][LnF][General]", "novasce"), "novasce=true")
+            self.assertEqual(c.pega(s, "[Daemon]", "Timeout"), "Timeout=3", "o tempo que a pessoa escolheu para trancar fica")
+            self.assertEqual(c.desligar(), 0)
+        self.assertEqual(self.le("kscreenlockerrc"), ANTES["kscreenlockerrc"])
+        self.assertFalse(gancho.parent.exists())
+        # O nome do pacote, o arquivo que o kscreenlocker procura e a chave têm de bater com o que o comando grava.
+        pacote = SHARE / "plasma/shells/com.novasce.tranca"
+        meta = json.loads((pacote / "metadata.json").read_text())
+        self.assertEqual((meta["KPlugin"]["Id"], meta["X-Plasma-APIVersion"]), ("com.novasce.tranca", "2"))
+        self.assertIn('<entry name="novasce" type="Bool"><default>false</default>', (pacote / "contents/lockscreen/config.xml").read_text())
+
+    def test_a_porta_da_tranca_nao_depende_do_desenho(self):
+        """A porta escolhe a tela, e só o que vem no Qt pode fazer falta a ela. Destrancar é do KDE: ninguém aqui toca no logind."""
+        pasta = SHARE / "plasma/shells/com.novasce.tranca/contents/lockscreen"
+        porta = (pasta / "LockScreen.qml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^import .*", porta, re.M), ["import QtQuick"])
+        self.assertIn("org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml", porta)
+        self.assertIn("qrc:/fallbacktheme/LockScreen.qml", porta)
+        for f in pasta.glob("*.qml"):
+            self.assertIsNone(re.search(r"loginctl|login1|DBus|XMLHttpRequest", f.read_text(encoding="utf-8")), f.name)
+
+    def test_o_fundo_da_entrada_so_importa_o_que_nao_falha(self):
+        ui = SHARE / "plasma/wallpapers/com.novasce.entrada/contents/ui"
+        main = (ui / "main.qml").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^import .*", main, re.M), ["import QtQuick", "import org.kde.plasma.plasmoid"])
+        # A linha da tela de ligar e a da tela de entrar moram no mesmo lugar.
+        script = (SHARE / "plymouth/themes/novasce-cara-nova/novasce-cara-nova.script").read_text(encoding="utf-8")
+        entrada = (ui / "Entrada.qml").read_text(encoding="utf-8")
+        self.assertIn("A * 0.583", script)
+        self.assertIn("alturaDaLinha: .583", entrada)
+        self.assertIn("L * 0.125", script)
+        self.assertIn("entrada.width * .125", entrada)
 
     def programa(self, nome):
         arq = SHARE / "plasma/plasmoids/com.novasce.topo/contents/code" / nome
