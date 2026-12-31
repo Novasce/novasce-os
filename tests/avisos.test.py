@@ -192,7 +192,11 @@ class Volta(unittest.TestCase):
         with mock.patch.multiple(c, veste=lambda: feito.append("veste"), avisa_programas=lambda: feito.append("avisa"), monta=lambda: feito.append("monta") or True):
             c.renova()
             c.renova()
-        self.assertEqual(feito, ["veste", "avisa", "monta"], "uma vez só por versão")
+            self.assertEqual(feito, ["veste", "avisa", "monta"], "uma vez só por versão")
+            os.replace(c.ESTADO / "antes", c.ESTADO / "ultima")
+            c.guarda()  # desligou, voltou de imagem, ligou lá e recebeu a nova outra vez
+            c.renova()
+        self.assertEqual(len(feito), 6, "a marca não passa de uma ligada para a outra")
 
 
 if __name__ == "__main__":

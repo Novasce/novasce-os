@@ -24,8 +24,10 @@ QtObject {
     function recolhe() { for (let i = 0; i < vigias.count; i++) { const a = vigias.objectAt(i); if (a && !a.model.expired) a.model.expired = true } }
     // Ao fechar a gaveta, o que era só para saber e já apareceu sai da lista.
     function arruma() { for (const a of saber) if (vistos[a.chave]) guardados[a.chave] = true; refaz() }
-    function novidade(chave) { delete vistos[chave]; delete guardados[chave]; volta.restart() }
+    function novidade(chave) { delete vistos[chave]; delete guardados[chave]; conta() }
 
+    // Uma enxurrada de avisos vira poucas contas: uma a cada 40 ms, e não uma por aviso.
+    function conta() { if (!volta.running) volta.start() }
     onAbertaChanged: if (aberta) recolhe(); else arruma()
     function refaz() {
         if (aberta) recolhe()
@@ -34,7 +36,6 @@ QtObject {
             const a = vigias.objectAt(i)
             if (!a) continue
             vivas[a.chave] = true
-            if (a.temAcao) teveAcao[a.chave] = true
             if (Regra.grupo({ acao: teveAcao[a.chave] === true, urgente: a.urgente, semPrazo: a.semPrazo, programa: a.programa, entrada: a.entrada }) === "espera") e.push(a)
             else if (!guardados[a.chave]) s.push(a)
         }
@@ -86,13 +87,14 @@ QtObject {
             readonly property bool semPrazo: model.timeout === 0
             readonly property date mudou: model.updated && !isNaN(model.updated) ? model.updated : model.created
             onMudouChanged: raiz.novidade(chave)
-            onTemAcaoChanged: raiz.volta.restart()
-            onUrgenteChanged: raiz.volta.restart()
+            // Anotado na chegada: se o programa fecha em seguida, o Plasma tira os botões na hora.
+            Component.onCompleted: if (temAcao) raiz.teveAcao[chave] = true
+            onTemAcaoChanged: { if (temAcao) raiz.teveAcao[chave] = true; raiz.conta() }
+            onUrgenteChanged: raiz.conta()
         }
-        onObjectAdded: raiz.volta.restart()
-        onObjectRemoved: raiz.volta.restart()
+        onObjectAdded: raiz.conta()
+        onObjectRemoved: raiz.conta()
     }
-    // Uma enxurrada de avisos vira uma conta só.
     property Timer volta: Timer { interval: 40; onTriggered: raiz.refaz() }
     property TaskManager.TasksModel tarefas: TaskManager.TasksModel { groupMode: TaskManager.TasksModel.GroupApplications; filterByVirtualDesktop: false }
 }

@@ -290,12 +290,12 @@ def versao():
 
 def renova():
     """A cara nova já estava ligada e a imagem trouxe peça nova: refaz a mesa. A de antes, guardada, não muda."""
-    if le(ESTADO / "versao") == versao():
+    if le(ESTADO / "antes/versao") == versao():
         return
     veste()
     avisa_programas()
     if monta():
-        grava(ESTADO / "versao", versao())
+        grava(ESTADO / "antes/versao", versao())
 
 
 def solta_atalho():
@@ -384,7 +384,7 @@ def ligar():
         avisa_programas()
         abriu = monta() and espera(lambda: not faltando(), 25)
         falta = [] if abriu else faltando() or ["a mesa"]
-        grava(ESTADO / "versao", versao())
+        grava(ESTADO / "antes/versao", versao())
     except BaseException as e:  # inclusive Ctrl+C: nunca parar no meio
         diga(f"Parou no meio ({type(e).__name__}: {e}).")
         falta = ["a mesa"]
