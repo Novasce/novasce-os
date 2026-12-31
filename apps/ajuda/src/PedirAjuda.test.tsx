@@ -36,7 +36,7 @@ describe("Pedir ajuda", () => {
     await screen.findByText(/Dados da máquina/);
     await userEvent.type(screen.getByLabelText("O que aconteceu?"), "Travou.");
     await userEvent.click(screen.getByRole("button", { name: "Enviar para a Novasce" }));
-    expect(await screen.findByText("O chamado não foi enviado")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "O chamado não foi enviado" })).toBeInTheDocument();
     expect(screen.getByText("A internet caiu antes de chegar à Novasce. O pedido ficou guardado neste computador e sai sozinho quando a conexão voltar.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tentar agora" })).toBeInTheDocument();
   });
@@ -47,7 +47,7 @@ describe("Pedir ajuda", () => {
     await screen.findByText(/Dados da máquina/);
     await userEvent.type(screen.getByLabelText("O que aconteceu?"), "Travou.");
     await userEvent.click(screen.getByRole("button", { name: "Enviar para a Novasce" }));
-    await screen.findByText("O chamado não foi enviado");
+    await screen.findByRole("heading", { name: "O chamado não foi enviado" });
   }
 
   const SEM_CONEXAO = "Ainda sem conexão. O pedido continua guardado e sai sozinho quando a internet voltar.";

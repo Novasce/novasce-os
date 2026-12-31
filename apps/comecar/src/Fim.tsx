@@ -1,4 +1,4 @@
-import { AnelProgresso, Botao } from "@novasce/ui";
+import { AnelProgresso, Botao, Frequencia, Titulo } from "@novasce/ui";
 import { useEffect, useRef, useState } from "react";
 import * as ponte from "./ponte";
 import type { ErroVisao, EstadoTela } from "./tipos";
@@ -35,12 +35,13 @@ export function Fim({ estado, recarregar }: { estado: EstadoTela; recarregar: ()
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 18, flex: 1 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+      <div className="alto">
         <AnelProgresso passos={3} tamanho={92} />
         <div>
-          <div style={{ font: "700 30px/1.15 Inter, sans-serif" }}>Pronto. Os três passos estão feitos.</div>
-          <div style={{ fontSize: 16, color: "var(--ink2)", marginTop: 6 }}>Tenancy, IA e brain funcionando. O resto é opcional e leva um minuto cada.</div>
+          <Titulo>Pronto. Os três passos estão feitos.</Titulo>
+          <p>Tenancy, IA e brain funcionando. O resto é opcional e leva um minuto cada.</p>
         </div>
+        <Frequencia className="alto-onda" />
       </div>
       <span className="etq">Deixe o dia ainda mais fácil</span>
       <div className="grid-3">
@@ -87,7 +88,7 @@ export function Fim({ estado, recarregar }: { estado: EstadoTela; recarregar: ()
         {descoberta(d.trocouAtalho, "Trocou o atalho de falar")}
         <span style={{ color: "var(--muted)" }}>sem pontos e sem sequência de dias</span>
       </div>
-      <div style={{ marginTop: "auto", fontSize: 13, color: "var(--muted)" }}>Cada um tem a ficha de cinco campos. O Começar some quando tudo está feito e volta pela Ajuda.</div>
+      <div style={{ marginTop: "auto", fontSize: 14, color: "var(--muted)" }}>Cada um tem a ficha de cinco campos. O Começar some quando tudo está feito e volta pela Ajuda.</div>
     </section>
   );
 }

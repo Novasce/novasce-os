@@ -1,4 +1,4 @@
-import { Botao } from "@novasce/ui";
+import { Botao, Titulo, semPontoDoMeio } from "@novasce/ui";
 import { useState } from "react";
 import * as ponte from "./ponte";
 import type { ErroVisao, EstadoTela } from "./tipos";
@@ -13,7 +13,7 @@ export function rotuloTrazer(nomes: string[], kit: boolean): string {
 }
 
 const Marca = ({ ligada }: { ligada: boolean }) => (
-  <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 4, flex: "none", display: "grid", placeItems: "center", fontSize: 11, color: "#fff", background: ligada ? "var(--teal)" : "transparent", border: ligada ? "0" : "1.5px solid var(--line2)", boxSizing: "border-box" }}>{ligada ? "✓" : ""}</span>
+  <span aria-hidden="true" style={{ width: 20, height: 20, flex: "none", display: "grid", placeItems: "center", fontSize: 11, color: "var(--nv-sobre-teal)", background: ligada ? "var(--teal)" : "transparent", border: ligada ? "0" : "1px solid var(--line2)", boxSizing: "border-box" }}>{ligada ? "✓" : ""}</span>
 );
 
 export function Espacos({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar: () => void }) {
@@ -39,16 +39,16 @@ export function Espacos({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar
 
   return (
     <>
-      <span className="etq teal">Passo 3 · GitHub e brain</span>
-      <h1 className="titulo-passo">Seu brain está pronto. Agora, os espaços de que você participa.</h1>
+      <span className="etq teal">Passo 3: GitHub e brain</span>
+      <Titulo className="titulo-passo" palavra="espaços">Seu brain está pronto. Agora, os espaços de que você participa.</Titulo>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div className="linha-espaco">
-          <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: "50%", background: "var(--ok)", color: "#fff", fontSize: 11, display: "grid", placeItems: "center" }}>{"✓"}</span>
-          <div><b>Meu brain</b> <span className="mono" style={{ color: "var(--muted)" }}>{estado.brainRepo}</span><br /><span style={{ color: "var(--muted)" }}>privado, só seu · começa com a Novasce Base</span></div>
+          <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: "50%", background: "var(--ok)", color: "var(--nv-sobre-teal)", fontSize: 11, display: "grid", placeItems: "center" }}>{"✓"}</span>
+          <div><b>Meu brain</b> <span className="mono" style={{ color: "var(--muted)" }}>{estado.brainRepo}</span><br /><span style={{ color: "var(--muted)" }}>privado, só seu, e começa com a Novasce Base</span></div>
         </div>
         {estado.espacos.map((e) =>
           e.estado === "fora" ? (
-            <div key={e.slug} className="linha-espaco fora" aria-disabled="true"><Marca ligada={false} /><div><b>{e.nome}</b><br />{e.descricao}</div></div>
+            <div key={e.slug} className="linha-espaco fora" aria-disabled="true"><Marca ligada={false} /><div><b>{e.nome}</b><br />{semPontoDoMeio(e.descricao)}</div></div>
           ) : (
             <button
               key={e.slug}
@@ -59,7 +59,7 @@ export function Espacos({ estado, aoTerminar }: { estado: EstadoTela; aoTerminar
               onClick={() => setMarcados((m) => (m.includes(e.slug) ? m.filter((x) => x !== e.slug) : [...m, e.slug]))}
             >
               <Marca ligada={marcados.includes(e.slug) || e.estado === "trazido"} />
-              <div style={{ textAlign: "left" }}><b>{e.nome}</b><br /><span style={{ color: "var(--ink2)" }}>{e.estado === "trazido" ? "já está neste computador" : e.descricao}</span></div>
+              <div style={{ textAlign: "left" }}><b>{e.nome}</b><br /><span style={{ color: "var(--ink2)" }}>{e.estado === "trazido" ? "já está neste computador" : semPontoDoMeio(e.descricao)}</span></div>
             </button>
           ),
         )}

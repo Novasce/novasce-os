@@ -1,4 +1,4 @@
-import { Botao } from "@novasce/ui";
+import { Botao, Frequencia, Titulo, semPontoDoMeio } from "@novasce/ui";
 import { useEffect, useState } from "react";
 import * as ponte from "./ponte";
 import type { PreparoPedido } from "./tipos";
@@ -67,12 +67,13 @@ export function PedirAjuda() {
   if (fase === "guardado")
     return (
       <section className="pedir">
-        <h1>O chamado não foi enviado</h1>
+        <Titulo>O chamado não foi enviado</Titulo>
         <p className="resumo">A internet caiu antes de chegar à Novasce. O pedido ficou guardado neste computador e sai sozinho quando a conexão voltar.</p>
         {/* A linha existe sempre, vazia, com a altura reservada: a resposta aparece sem mexer em nada. */}
         <span className={`status ${semConexao ? "alerta" : ""}`} aria-live="polite">
           {tentando ? "Tentando enviar de novo" : semConexao ? "Ainda sem conexão. O pedido continua guardado e sai sozinho quando a internet voltar." : ""}
         </span>
+        <Frequencia className="onda-pedir" />
         <div className="acoes-pedir">
           <Botao desligado={tentando ? "Tentando." : undefined} onClick={() => void tentarAgora()}>Tentar agora</Botao>
           <Botao onClick={() => void ponte.fecharJanela("pedir")}>Fechar</Botao>
@@ -82,7 +83,7 @@ export function PedirAjuda() {
 
   return (
     <section className="pedir">
-      <label htmlFor="o-que" className="titulo-pedir">O que aconteceu?</label>
+      <Titulo como="label" htmlFor="o-que">O que aconteceu?</Titulo>
       <div className="caixa-texto">
         <textarea id="o-que" value={texto} onChange={(e) => setTexto(e.target.value)} rows={4} />
         <span className="falar">
@@ -94,11 +95,12 @@ export function PedirAjuda() {
         <div className="miniatura">{preparo?.miniatura ? <img src={preparo.miniatura} alt="Print desta tela" /> : null}</div>
         <div className="marcas">
           <label><input type="checkbox" checked={comPrint} disabled={!preparo?.miniatura} onChange={(e) => setComPrint(e.target.checked)} />Print desta tela</label>
-          <label><input type="checkbox" checked disabled />Dados da máquina: {preparo?.linhaMaquina ?? ""}</label>
+          <label><input type="checkbox" checked disabled />Dados da máquina: {semPontoDoMeio(preparo?.linhaMaquina ?? "")}</label>
           <span style={{ color: "var(--muted)" }}>Nada além disso sai do computador.</span>
         </div>
       </div>
-      <span className={`status ${aviso ? "erro" : ""}`} aria-live="polite">{fase === "enviando" ? "Enviando para a Novasce" : fase === "ouvindo" ? "Ouvindo · clique em Parar e escrever" : aviso}</span>
+      <span className={`status ${aviso ? "erro" : ""}`} aria-live="polite">{fase === "enviando" ? "Enviando para a Novasce" : fase === "ouvindo" ? "Ouvindo: clique em Parar e escrever" : aviso}</span>
+      <Frequencia className="onda-pedir" />
       <div className="acoes-pedir">
         <Botao variante="primario" desligado={!texto.trim() ? "Conte o que aconteceu primeiro." : fase === "enviando" ? "Enviando." : undefined} onClick={() => void enviar()}>Enviar para a Novasce</Botao>
         <Botao onClick={() => void ponte.fecharJanela("pedir")}>Cancelar</Botao>

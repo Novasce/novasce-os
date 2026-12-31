@@ -5,13 +5,13 @@ import { Painel } from "./Painel";
 describe("painel da voz", () => {
   it("segurando: solte para escrever, com a barra de nível", () => {
     const { container } = render(<Painel estado={{ fase: "segurando", nivel: 0.6, mensagem: null }} reduzido={false} />);
-    expect(screen.getByText("Ouvindo · solte para escrever")).toBeInTheDocument();
+    expect(screen.getByText("Ouvindo: solte para escrever")).toBeInTheDocument();
     expect(container.querySelectorAll(".barras i")).toHaveLength(5);
   });
 
   it("mãos livres e escrevendo dizem o que está acontecendo", () => {
     const { rerender } = render(<Painel estado={{ fase: "maos-livres", nivel: 0.2, mensagem: null }} reduzido={false} />);
-    expect(screen.getByText("Ouvindo · toque de novo para escrever")).toBeInTheDocument();
+    expect(screen.getByText("Ouvindo: toque de novo para escrever")).toBeInTheDocument();
     rerender(<Painel estado={{ fase: "escrevendo", nivel: 0, mensagem: null }} reduzido={false} />);
     expect(screen.getByText("Escrevendo o que você falou")).toBeInTheDocument();
   });

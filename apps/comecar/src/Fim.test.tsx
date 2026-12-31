@@ -12,7 +12,7 @@ const estado = { ...estadoDeTeste, tela: "fim" as const, passosFeitos: 3, descob
 describe("fim do Começar", () => {
   it("textos do canvas e fim visto", () => {
     render(<Fim estado={estado} recarregar={async () => {}} />);
-    expect(screen.getByText("Pronto. Os três passos estão feitos.")).toBeInTheDocument();
+    expect(screen.getByRole("heading")).toHaveTextContent("Pronto. Os três passos estão feitos.");
     expect(screen.getByText("Deixe o dia ainda mais fácil")).toBeInTheDocument();
     expect(screen.getByText("sem pontos e sem sequência de dias")).toBeInTheDocument();
     expect(screen.getByText(/Falou pela primeira vez/)).toBeInTheDocument();
