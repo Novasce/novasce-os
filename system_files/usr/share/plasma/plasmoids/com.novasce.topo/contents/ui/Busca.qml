@@ -35,7 +35,7 @@ Window {
     readonly property var reservas: daCasa.reduce((r, a) => r.concat(a[3].filter(id => id !== a[0])), [])
 
     function abre() { campo.text = ""; sel = 0; espera = false; visible = true; campo.forceActiveFocus(); executa("arquivos.py"); executa("tarefas.py") }
-    function fecha() { visible = false; arquivos = ""; itens = []; tarefas = [] }
+    function fecha() { visible = false; for (const t of [relogio, demora, vezDasTarefas, saida]) t.stop(); arquivos = ""; itens = []; tarefas = [] }
     function troca() { visible ? fecha() : abre() }
     // Roda um dos dois programas da busca. O termo vai codificado: só letra, número e %.
     function executa(nome, termo) {
@@ -46,12 +46,14 @@ Window {
     function codifica(s) { return encodeURIComponent(s).replace(/[^A-Za-z0-9%]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()) }
     function roda(i) {
         if (i < 0 || i >= total) return
-        if (termo && i >= itens.length) { Qt.openUrlExternally(tarefas[i - itens.length].url); return fecha() }
+        if (termo && i >= itens.length) return abreEndereco(tarefas[i - itens.length].url)
         const casa = termo ? itens[i].casa : i
         if (casa >= 0) { atalhos.requestActivate(atalhos.makeModelIndex(casa)); fecha() }
-        else if (itens[i].url) { Qt.openUrlExternally(itens[i].url); fecha() }
+        else if (itens[i].url) abreEndereco(itens[i].url)
         else if (busca.run(busca.index(itens[i].linha, 0))) fecha()
     }
+    // Fechar no mesmo instante cancela a abertura: o KDE pede o passe da janela nova a esta, que já sumiu.
+    function abreEndereco(url) { Qt.openUrlExternally(url); saida.start() }
     function entra() { if (termo && (relogio.running || busca.querying)) espera = true; else roda(sel) }
     function liso(s) { return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
     function peso(nome, q) { const n = liso(nome); return n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : n.includes(q) ? 2 : 3 }
@@ -112,7 +114,7 @@ Window {
         grupos.forEach((l, g) => {
             const certo = l.some(x => x.peso < 2) // achou pelo nome: a palavra-chave só atrapalha
             l.forEach((x, n) => { x.grupo = g; x.vez = n })
-            l.filter(x => !certo || x.peso < 2).sort(ordem).slice(0, [3, 2, 4, 3][g]).forEach((x, n) => (n ? resto : primeiros).push(x))
+            l.filter(x => !certo || x.peso < 2).sort(ordem).slice(0, [3, 4, 4, 3][g]).forEach((x, n) => (n ? resto : primeiros).push(x))
         })
         itens = primeiros.concat(resto.sort(ordem)).slice(0, cabem - dasTarefas).sort(ordem)
         if (espera && itens.length && !busca.querying) { espera = false; roda(0) }
@@ -137,6 +139,7 @@ Window {
 
     TaskManager.TasksModel { id: atalhos; launcherList: tela.daCasa.map(a => "applications:" + a[0] + ".desktop"); launchInPlace: true; sortMode: TaskManager.TasksModel.SortManual; groupMode: TaskManager.TasksModel.GroupApplications; filterByVirtualDesktop: false }
     Timer { id: relogio; interval: 90; onTriggered: { busca.queryString = tela.termo; demora.restart() } }
+    Timer { id: saida; interval: 200; onTriggered: tela.fecha() }
     Timer { id: demora; interval: 250; onTriggered: tela.arruma() } // o motor do KDE não respondeu: mostra o que já há
     Timer { id: vezDasTarefas; interval: 350; property string pergunta: ""; onTriggered: pergunta = tela.executa("tarefas.py", tela.termo) }
     P5Support.DataSource {
@@ -158,7 +161,7 @@ Window {
         // Enquanto o motor ainda responde, a tela não treme a cada linha que chega: espera o fim ou o prazo.
         function mudou() { if (!querying && !relogio.running) tela.arruma() }
         onRowsInserted: mudou(); onRowsRemoved: mudou(); onRowsMoved: mudou(); onModelReset: mudou(); onDataChanged: mudou()
-        onQueryingChanged: if (!querying) { tela.arruma(); tela.espera = false }
+        onQueryingChanged: if (!querying) { demora.stop(); tela.arruma(); tela.espera = false }
     }
 
     component Letra: Text { font { family: "Inter Tight"; pixelSize: 16; letterSpacing: -.2 } color: "#060808"; textFormat: Text.PlainText }
