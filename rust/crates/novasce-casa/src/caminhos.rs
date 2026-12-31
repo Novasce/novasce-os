@@ -61,11 +61,19 @@ impl Caminhos {
         let dirs = std::fs::read_to_string(self.config.join("user-dirs.dirs")).unwrap_or_default();
         pasta_de_documentos(&dirs, &self.casa)
     }
+    pub fn downloads(&self) -> PathBuf {
+        let dirs = std::fs::read_to_string(self.config.join("user-dirs.dirs")).unwrap_or_default();
+        pasta_da_pessoa(&dirs, "XDG_DOWNLOAD_DIR=", &self.casa, "Downloads")
+    }
 }
 
 pub fn pasta_de_documentos(user_dirs: &str, casa: &Path) -> PathBuf {
+    pasta_da_pessoa(user_dirs, "XDG_DOCUMENTS_DIR=", casa, "Documentos")
+}
+
+fn pasta_da_pessoa(user_dirs: &str, chave: &str, casa: &Path, padrao: &str) -> PathBuf {
     for linha in user_dirs.lines() {
-        if let Some(valor) = linha.trim().strip_prefix("XDG_DOCUMENTS_DIR=") {
+        if let Some(valor) = linha.trim().strip_prefix(chave) {
             let v = valor.trim().trim_matches('"');
             if let Some(resto) = v.strip_prefix("$HOME/") {
                 return casa.join(resto);
@@ -75,7 +83,7 @@ pub fn pasta_de_documentos(user_dirs: &str, casa: &Path) -> PathBuf {
             }
         }
     }
-    casa.join("Documentos")
+    casa.join(padrao)
 }
 
 #[cfg(test)]
@@ -97,6 +105,17 @@ mod testes {
         assert_eq!(
             pasta_de_documentos("XDG_DOCUMENTS_DIR=\"/dados/docs\"", casa),
             PathBuf::from("/dados/docs")
+        );
+        let c = Caminhos::em(casa);
+        assert_eq!(c.downloads(), casa.join("casa/Downloads"));
+        assert_eq!(
+            pasta_da_pessoa(
+                "XDG_DOWNLOAD_DIR=\"$HOME/Baixados\"",
+                "XDG_DOWNLOAD_DIR=",
+                casa,
+                "Downloads"
+            ),
+            casa.join("Baixados")
         );
     }
 

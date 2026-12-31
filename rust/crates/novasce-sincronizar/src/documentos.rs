@@ -1,4 +1,5 @@
 //! Documentos ↔ Google Drive com rclone bisync. Conflito nunca sobrescreve.
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -101,6 +102,71 @@ pub fn classificar(saida: &str) -> ErroDocs {
                 .collect(),
         )
     }
+}
+
+/// O nome entre aspas como o Go o escreve na listagem do rclone.
+fn sem_aspas(t: &str) -> Option<String> {
+    let mut letras = t.trim().strip_prefix('"')?.strip_suffix('"')?.chars();
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(c) = letras.next() {
+        let digitos = match (c, if c == '\\' { letras.next()? } else { c }) {
+            ('\\', 'x') => 2,
+            ('\\', 'u') => 4,
+            ('\\', 'U') => 8,
+            ('\\', outra) => {
+                bytes.push(match outra {
+                    'n' => b'\n',
+                    't' => b'\t',
+                    'r' => b'\r',
+                    'a' => 7,
+                    'b' => 8,
+                    'v' => 11,
+                    'f' => 12,
+                    o => u8::try_from(o).ok()?,
+                });
+                continue;
+            }
+            _ => {
+                bytes.extend(c.to_string().into_bytes());
+                continue;
+            }
+        };
+        let n = u32::from_str_radix(&letras.by_ref().take(digitos).collect::<String>(), 16).ok()?;
+        if digitos == 2 {
+            bytes.push(u8::try_from(n).ok()?);
+        } else {
+            bytes.extend(char::from_u32(n)?.to_string().into_bytes());
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// O que estava igual aqui e no Drive quando a última cópia terminou: tamanho e hora (ms) de cada
+/// arquivo. É a anotação do próprio rclone; sem ela, não há cópia terminada.
+pub fn listagem(cache_bisync: &Path) -> Option<HashMap<String, (u64, i64)>> {
+    let mais_nova = std::fs::read_dir(cache_bisync)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".path1.lst"))
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
+    let texto = std::fs::read_to_string(mais_nova.path()).ok()?;
+    Some(texto.lines().filter_map(linha_da_listagem).collect())
+}
+
+/// `-        2 - - 2026-12-31T14:59:30.415675391+0000 "sub/b.txt"`
+fn linha_da_listagem(l: &str) -> Option<(String, (u64, i64))> {
+    let i = l.find('"')?;
+    let nome = sem_aspas(&l[i..])?;
+    let mut campos = l[..i].split_whitespace();
+    if campos.next()? != "-" {
+        return None;
+    }
+    let tamanho = campos.next()?.parse().ok()?;
+    let hora = campos.nth(2)?;
+    let ms = chrono::DateTime::parse_from_str(hora, "%Y-%m-%dT%H:%M:%S%.f%z")
+        .ok()?
+        .timestamp_millis();
+    Some((nome, (tamanho, ms)))
 }
 
 /// Roda um bisync. `ao_progresso` recebe o percentual enquanto sobe e desce.
@@ -213,6 +279,24 @@ mod testes {
             ErroDocs::SemRede
         );
         assert!(matches!(classificar("outra coisa"), ErroDocs::Falhou(_)));
+    }
+
+    #[test]
+    fn le_a_anotacao_que_o_rclone_deixa() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(listagem(d.path()), None);
+        // Copiado de uma rodada de verdade do rclone 1.71, com nomes de exemplo.
+        let texto = concat!(
+            "# bisync listing v1 from 2026-12-31T14:59:30.462780773+0000\n",
+            "-        3 - - 2026-12-31T14:59:30.415675391+0000 \"nota \\\"x\\\" ção.md\"\n",
+            "d       -1 - - 2026-12-31T14:59:30.415675391+0000 \"sub\"\n",
+            "-       20 md5:abc - 2026-12-31T14:59:31.000000000+0000 \"sub/a\\u00a0b\\\\.txt\"\n",
+        );
+        std::fs::write(d.path().join("x..y.path1.lst"), texto).unwrap();
+        let l = listagem(d.path()).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l["nota \"x\" ção.md"], (3, 1_798_729_170_415));
+        assert_eq!(l["sub/a\u{a0}b\\.txt"], (20, 1_798_729_171_000));
     }
 
     #[test]

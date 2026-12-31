@@ -2,13 +2,15 @@
 mod servico {
     use novasce_casa::caminhos::Caminhos;
     use novasce_casa::config_casa::ConfigCasa;
-    use novasce_casa::sistema::{conta_atual, nome_para_arquivo};
-    use novasce_casa::{json_atomico, sinal_local::SinalLocal};
+    use novasce_casa::json_atomico;
+    use novasce_casa::sistema::conta_atual;
     use novasce_sincronizar::brain::{sincronizar_brain, Gitleaks};
     use novasce_sincronizar::documentos::{self, cache_bisync_padrao, ConfigDocs, ErroDocs};
     use novasce_sincronizar::estado::{
-        self, cor, dica, do_resumo_brain, Cor, EstadoSync, Item, Situacao,
+        self, com_memoria, cor, dica, do_resumo_brain, problema, Cor, EstadoSync, Item, Motivo,
+        Situacao,
     };
+    use novasce_sincronizar::versoes;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -35,6 +37,10 @@ mod servico {
             }
             .into()
         }
+        /// Um toque no sinal mostra o que está salvo; com duas versões, já abre na pergunta.
+        fn activate(&mut self, _x: i32, _y: i32) {
+            abrir_janela(self.estado.duas_versoes > 0);
+        }
         fn tool_tip(&self) -> ksni::ToolTip {
             ksni::ToolTip {
                 title: dica(&self.estado, chrono::Utc::now()),
@@ -43,7 +49,18 @@ mod servico {
         }
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
             use ksni::menu::StandardItem;
-            vec![
+            let mut itens: Vec<ksni::MenuItem<Self>> = Vec::new();
+            if self.estado.duas_versoes > 0 {
+                itens.push(
+                    StandardItem {
+                        label: "Escolher qual fica".into(),
+                        activate: Box::new(|_| abrir_janela(true)),
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+            }
+            itens.extend([
                 StandardItem {
                     label: "Salvar agora".into(),
                     activate: Box::new(|t: &mut Self| {
@@ -75,8 +92,18 @@ mod servico {
                     ..Default::default()
                 }
                 .into(),
-            ]
+            ]);
+            itens
         }
+    }
+
+    fn abrir_janela(na_pergunta: bool) {
+        let args: &[&str] = if na_pergunta {
+            &["/usr/bin/novasce-nuvem", "duas-versoes"]
+        } else {
+            &["/usr/bin/novasce-nuvem"]
+        };
+        let _ = novasce_casa::abrir::rodar_solto(args);
     }
 
     pub fn rodar() {
@@ -85,15 +112,9 @@ mod servico {
         if conta_atual() == casa.sede.conta {
             return;
         }
-        let maquina = SinalLocal::padrao()
-            .maquina()
-            .map(|m| nome_para_arquivo(&m.name))
-            .unwrap_or_else(|_| {
-                nome_para_arquivo(
-                    &std::fs::read_to_string("/etc/hostname")
-                        .unwrap_or_else(|_| "computador".into()),
-                )
-            });
+        // Fica seguro até o programa fechar: é como a janela sabe que há alguém cuidando.
+        let _vivo = estado::segurar_vivo(&c);
+        let maquina = estado::nome_desta_maquina();
         let (tx, rx) = mpsc::channel::<()>();
         let inicial: EstadoSync = json_atomico::ler(&estado::caminho(&c));
         let servico = ksni::TrayService::new(Nuvem {
@@ -137,36 +158,39 @@ mod servico {
             }
             let agora = chrono::Utc::now().to_rfc3339();
             let mut e: EstadoSync = json_atomico::ler(&estado::caminho(&c));
-            e.brain = do_resumo_brain(
-                &sincronizar_brain(&c.brain(), &maquina, &Gitleaks, &agora),
-                &agora,
-            );
+            let resumo = sincronizar_brain(&c.brain(), &maquina, &Gitleaks, &agora);
+            e.brain = com_memoria(&e.brain, do_resumo_brain(&resumo, &agora), &agora);
+            e.duas_versoes = versoes::em_duvida(&c.brain()).map_or(0, |d| d.len());
+            e.visto = Some(chrono::Utc::now().to_rfc3339());
+            // O brain já tem resposta: ela não espera os Documentos, que podem demorar.
+            let _ = json_atomico::gravar(&estado::caminho(&c), &e);
             if google_conectado() {
                 let caminho = estado::caminho(&c);
                 let mut parcial = e.clone();
                 let r = documentos::rodar(&docs, |p| {
-                    parcial.documentos = Item {
+                    let subindo = Item {
                         estado: Situacao::Subindo,
-                        quando: None,
                         progresso: Some(p),
-                        mensagem: None,
+                        ..Item::default()
                     };
+                    let agora = chrono::Utc::now().to_rfc3339();
+                    parcial.documentos = com_memoria(&parcial.documentos, subindo, &agora);
+                    parcial.visto = Some(agora);
                     let _ = json_atomico::gravar(&caminho, &parcial);
                     let copia = parcial.clone();
                     alca.update(|t: &mut Nuvem| t.estado = copia);
                 });
-                e.documentos = match r {
+                let agora = chrono::Utc::now().to_rfc3339();
+                let novo = match r {
                     Ok(()) => Item {
                         estado: Situacao::Salvo,
                         quando: Some(agora.clone()),
-                        progresso: None,
-                        mensagem: None,
-                    },
-                    Err(ErroDocs::SemRede) => Item {
-                        estado: Situacao::Problema,
-                        mensagem: Some("Sem internet. Os Documentos estão neste computador e sobem quando a conexão voltar.".into()),
                         ..Item::default()
                     },
+                    Err(ErroDocs::SemRede) => problema(
+                        Motivo::SemRede,
+                        "Sem internet. Os Documentos estão neste computador e sobem quando a conexão voltar.",
+                    ),
                     Err(ErroDocs::PrecisaResync) => {
                         let _ = std::fs::remove_dir_all(&docs.cache_bisync);
                         Item {
@@ -176,15 +200,16 @@ mod servico {
                         }
                     }
                     Err(ErroDocs::SemRemoto) => Item::default(),
-                    Err(ErroDocs::Falhou(m)) => Item {
-                        estado: Situacao::Problema,
-                        mensagem: Some(format!("Os Documentos não subiram. Nada foi apagado. {m}")),
-                        ..Item::default()
-                    },
+                    Err(ErroDocs::Falhou(m)) => problema(
+                        Motivo::Outro,
+                        format!("Os Documentos não subiram. Nada foi apagado. {m}"),
+                    ),
                 };
+                e.documentos = com_memoria(&e.documentos, novo, &agora);
             } else {
                 e.documentos = Item::default();
             }
+            e.visto = Some(chrono::Utc::now().to_rfc3339());
             let _ = json_atomico::gravar(&estado::caminho(&c), &e);
             alca.update(|t: &mut Nuvem| t.estado = e.clone());
         }

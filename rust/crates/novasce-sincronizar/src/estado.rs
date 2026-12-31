@@ -12,6 +12,15 @@ pub enum Situacao {
     Desligado,
 }
 
+/// Por que não está salvo. A frase fica em `mensagem`; isto é para a janela decidir sem ler a frase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Motivo {
+    SemRede,
+    Senha,
+    Outro,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
@@ -19,12 +28,30 @@ pub struct Item {
     pub quando: Option<String>,
     pub progresso: Option<u8>,
     pub mensagem: Option<String>,
+    #[serde(default)]
+    pub motivo: Option<Motivo>,
+    /// A última vez que deu certo, mesmo que agora não dê.
+    #[serde(default)]
+    pub ultima: Option<String>,
+    /// Desde quando o problema de agora dura.
+    #[serde(default)]
+    pub desde: Option<String>,
+    /// O que ficou só neste computador por parecer ter senha.
+    #[serde(default)]
+    pub retidos: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct EstadoSync {
     pub brain: Item,
     pub documentos: Item,
+    /// Notas do brain com mais de uma versão, esperando a pessoa.
+    #[serde(default)]
+    pub duas_versoes: usize,
+    /// Quando o serviço gravou isto.
+    #[serde(default)]
+    pub visto: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,13 +61,38 @@ pub enum Cor {
     Neutra,
 }
 
-fn problema(m: impl Into<String>) -> Item {
+pub fn problema(motivo: Motivo, m: impl Into<String>) -> Item {
     Item {
         estado: Situacao::Problema,
-        quando: None,
-        progresso: None,
         mensagem: Some(m.into()),
+        motivo: Some(motivo),
+        ..Item::default()
     }
+}
+
+/// O item novo lembra do anterior: a última vez que deu certo e desde quando não dá.
+pub fn com_memoria(antes: &Item, mut novo: Item, agora: &str) -> Item {
+    match novo.estado {
+        Situacao::Salvo => novo.ultima = Some(agora.into()),
+        Situacao::Desligado => {}
+        _ => {
+            novo.ultima = antes.ultima.clone().or_else(|| {
+                antes
+                    .quando
+                    .clone()
+                    .filter(|_| antes.estado == Situacao::Salvo)
+            })
+        }
+    }
+    if novo.estado == Situacao::Problema {
+        let continua = antes.estado == Situacao::Problema && antes.motivo == novo.motivo;
+        novo.desde = antes
+            .desde
+            .clone()
+            .filter(|_| continua)
+            .or_else(|| Some(agora.into()));
+    }
+    novo
 }
 
 pub fn do_resumo_brain(r: &ResumoBrain, agora: &str) -> Item {
@@ -52,34 +104,55 @@ pub fn do_resumo_brain(r: &ResumoBrain, agora: &str) -> Item {
             }
         }
         Some(ErroBrain::SemRede) => return problema(
+            Motivo::SemRede,
             "Sem internet. As notas estão salvas neste computador e sobem quando a conexão voltar.",
         ),
         Some(ErroBrain::Varredura(_)) => {
-            return problema("A varredura de segredo não rodou. Nada foi enviado.")
+            return problema(
+                Motivo::Outro,
+                "A varredura de segredo não rodou. Nada foi enviado.",
+            )
+        }
+        Some(ErroBrain::Recusado) => {
+            return problema(
+                Motivo::Outro,
+                "O GitHub não aceitou a conta deste computador. As notas estão salvas aqui. Conecte de novo no Começar.",
+            )
+        }
+        Some(ErroBrain::Ocupado) => {
+            return problema(
+                Motivo::Outro,
+                "Outro programa está mexendo no brain. As notas estão salvas aqui e sobem quando ele terminar.",
+            )
         }
         Some(ErroBrain::Git(m)) => {
-            return problema(format!(
-                "O brain não subiu. Nada foi apagado. {}",
-                m.lines().next().unwrap_or("")
-            ))
+            return problema(
+                Motivo::Outro,
+                format!(
+                    "O brain não subiu. Nada foi apagado. {}",
+                    m.lines().next().unwrap_or("")
+                ),
+            )
         }
         None => {}
     }
-    match r.retidos.as_slice() {
-        [] => {}
-        [a] => {
-            return problema(format!(
+    if let [a, resto @ ..] = r.retidos.as_slice() {
+        let frase = if resto.is_empty() {
+            format!(
                 "{} parece ter uma senha e ficou só neste computador.",
                 a.arquivo
-            ))
-        }
-        [a, resto @ ..] => {
-            return problema(format!(
+            )
+        } else {
+            format!(
                 "{} e mais {} arquivos parecem ter senha e ficaram só neste computador.",
                 a.arquivo,
                 resto.len()
-            ))
-        }
+            )
+        };
+        return Item {
+            retidos: r.retidos.iter().map(|a| a.arquivo.clone()).collect(),
+            ..problema(Motivo::Senha, frase)
+        };
     }
     let mensagem = r.copias.first().map(|c| {
         format!("Uma nota mudou em dois lugares. Nada foi apagado: a sua versão ficou em {c}.")
@@ -87,14 +160,14 @@ pub fn do_resumo_brain(r: &ResumoBrain, agora: &str) -> Item {
     Item {
         estado: Situacao::Salvo,
         quando: Some(agora.into()),
-        progresso: None,
         mensagem,
+        ..Item::default()
     }
 }
 
 pub fn cor(e: &EstadoSync) -> Cor {
     let itens = [&e.brain, &e.documentos];
-    if itens.iter().any(|i| i.estado == Situacao::Problema) {
+    if e.duas_versoes > 0 || itens.iter().any(|i| i.estado == Situacao::Problema) {
         Cor::Laranja
     } else if itens.iter().all(|i| i.estado == Situacao::Desligado) {
         Cor::Neutra
@@ -115,18 +188,29 @@ pub fn ha_quanto(quando: &str, agora: chrono::DateTime<chrono::Utc>) -> String {
     }
 }
 
+pub fn frase_duas_versoes(n: usize) -> String {
+    if n == 1 {
+        "Uma nota do Brain tem duas versões. Ela espera você, sem pressa.".into()
+    } else {
+        format!("{n} notas do Brain têm duas versões. Elas esperam você, sem pressa.")
+    }
+}
+
 pub fn dica(e: &EstadoSync, agora: chrono::DateTime<chrono::Utc>) -> String {
     if let Some(m) = [&e.brain, &e.documentos]
         .iter()
         .find(|i| i.estado == Situacao::Problema)
         .and_then(|i| i.mensagem.clone())
     {
-        return format!("Nuvem · {m}");
+        return format!("Nuvem: {m}");
+    }
+    if e.duas_versoes > 0 {
+        return format!("Nuvem: {}", frase_duas_versoes(e.duas_versoes));
     }
     if e.documentos.estado == Situacao::Subindo {
         return match e.documentos.progresso {
-            Some(p) => format!("Nuvem · subindo os Documentos ({p}%)"),
-            None => "Nuvem · subindo os Documentos".into(),
+            Some(p) => format!("Nuvem: subindo os Documentos ({p}%)"),
+            None => "Nuvem: subindo os Documentos".into(),
         };
     }
     let salvo = |i: &Item| {
@@ -136,17 +220,53 @@ pub fn dica(e: &EstadoSync, agora: chrono::DateTime<chrono::Utc>) -> String {
     };
     match (salvo(&e.documentos), salvo(&e.brain)) {
         (Some(d), Some(b)) => format!(
-            "Nuvem · Documentos e brain salvos {}",
+            "Nuvem: Documentos e brain salvos {}",
             ha_quanto(d.max(b).as_str(), agora)
         ),
-        (Some(d), None) => format!("Nuvem · Documentos salvos {}", ha_quanto(&d, agora)),
-        (None, Some(b)) => format!("Nuvem · brain salvo {}", ha_quanto(&b, agora)),
-        (None, None) => "Nuvem · ainda não conectada. Abra o Começar para ligar.".into(),
+        (Some(d), None) => format!("Nuvem: Documentos salvos {}", ha_quanto(&d, agora)),
+        (None, Some(b)) => format!("Nuvem: brain salvo {}", ha_quanto(&b, agora)),
+        (None, None) => "Nuvem: ainda não conectada. Abra o Começar para ligar.".into(),
     }
 }
 
 pub fn caminho(c: &novasce_casa::caminhos::Caminhos) -> std::path::PathBuf {
     c.estado_novasce().join("sincronizar.json")
+}
+
+fn vivo(c: &novasce_casa::caminhos::Caminhos) -> std::path::PathBuf {
+    c.estado_novasce().join("sincronizar.vivo")
+}
+
+/// O serviço segura este arquivo enquanto está de pé. Se ele cair, até por falta de luz, o arquivo
+/// se solta sozinho: a janela sabe que ninguém está cuidando, sem adivinhar pela hora.
+pub fn segurar_vivo(c: &novasce_casa::caminhos::Caminhos) -> std::io::Result<std::fs::File> {
+    std::fs::create_dir_all(c.estado_novasce())?;
+    let f = std::fs::File::create(vivo(c))?;
+    f.lock()?;
+    // A hora do arquivo é a hora em que este serviço abriu.
+    f.set_modified(std::time::SystemTime::now())?;
+    Ok(f)
+}
+
+/// Desde quando o serviço está de pé; nada se ele não está.
+pub fn vivo_desde(c: &novasce_casa::caminhos::Caminhos) -> Option<chrono::DateTime<chrono::Utc>> {
+    let f = std::fs::File::open(vivo(c)).ok()?;
+    matches!(f.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock))
+        .then(|| f.metadata().and_then(|m| m.modified()).ok())?
+        .map(Into::into)
+}
+
+/// O nome deste computador como vai no commit e na cópia: "notebook-da-ana".
+pub fn nome_desta_maquina() -> String {
+    use novasce_casa::sistema::nome_para_arquivo;
+    novasce_casa::sinal_local::SinalLocal::padrao()
+        .maquina()
+        .map(|m| nome_para_arquivo(&m.name))
+        .unwrap_or_else(|_| {
+            nome_para_arquivo(
+                &std::fs::read_to_string("/etc/hostname").unwrap_or_else(|_| "computador".into()),
+            )
+        })
 }
 
 #[cfg(test)]
@@ -198,46 +318,104 @@ mod testes {
         let salvo = Item {
             estado: Situacao::Salvo,
             quando: Some("2026-10-23T14:20:00Z".into()),
-            progresso: None,
-            mensagem: None,
+            ..Item::default()
         };
         let e = EstadoSync {
             brain: salvo.clone(),
             documentos: salvo.clone(),
+            ..Default::default()
         };
         assert_eq!(cor(&e), Cor::Verde);
         assert_eq!(
             dica(&e, agora()),
-            "Nuvem · Documentos e brain salvos há 1 min"
+            "Nuvem: Documentos e brain salvos há 1 min"
         );
         let p = EstadoSync {
             brain: salvo.clone(),
-            documentos: Item {
-                estado: Situacao::Problema,
-                quando: None,
-                progresso: None,
-                mensagem: Some("Sem internet.".into()),
-            },
+            documentos: problema(Motivo::SemRede, "Sem internet."),
+            ..Default::default()
         };
         assert_eq!(cor(&p), Cor::Laranja);
-        assert_eq!(dica(&p, agora()), "Nuvem · Sem internet.");
+        assert_eq!(dica(&p, agora()), "Nuvem: Sem internet.");
         assert_eq!(cor(&EstadoSync::default()), Cor::Neutra);
         assert_eq!(
             dica(&EstadoSync::default(), agora()),
-            "Nuvem · ainda não conectada. Abra o Começar para ligar."
+            "Nuvem: ainda não conectada. Abra o Começar para ligar."
         );
         let subindo = EstadoSync {
             brain: salvo,
             documentos: Item {
                 estado: Situacao::Subindo,
-                quando: None,
                 progresso: Some(62),
-                mensagem: None,
+                ..Item::default()
             },
+            ..Default::default()
         };
         assert_eq!(
             dica(&subindo, agora()),
-            "Nuvem · subindo os Documentos (62%)"
+            "Nuvem: subindo os Documentos (62%)"
         );
+    }
+
+    #[test]
+    fn duas_versoes_acendem_o_sinal_e_dizem_que_nao_ha_pressa() {
+        let salvo = Item {
+            estado: Situacao::Salvo,
+            quando: Some("2026-10-23T14:20:00Z".into()),
+            ..Item::default()
+        };
+        let e = EstadoSync {
+            brain: salvo.clone(),
+            documentos: salvo,
+            duas_versoes: 1,
+            visto: None,
+        };
+        assert_eq!(cor(&e), Cor::Laranja);
+        assert_eq!(
+            dica(&e, agora()),
+            "Nuvem: Uma nota do Brain tem duas versões. Ela espera você, sem pressa."
+        );
+    }
+
+    #[test]
+    fn a_queda_tem_hora_de_comeco_e_a_ultima_copia_nao_se_perde() {
+        let salvo = com_memoria(
+            &Item::default(),
+            do_resumo_brain(&ResumoBrain::default(), "t1"),
+            "t1",
+        );
+        assert_eq!(salvo.ultima.as_deref(), Some("t1"));
+        let sem = |antes: &Item, agora: &str| {
+            let r = ResumoBrain {
+                erro: Some(ErroBrain::SemRede),
+                ..Default::default()
+            };
+            com_memoria(antes, do_resumo_brain(&r, agora), agora)
+        };
+        let caiu = sem(&salvo, "t2");
+        let segue = sem(&caiu, "t3");
+        assert_eq!(segue.desde.as_deref(), Some("t2"));
+        assert_eq!(segue.ultima.as_deref(), Some("t1"));
+        let voltou = com_memoria(&segue, do_resumo_brain(&ResumoBrain::default(), "t4"), "t4");
+        assert_eq!((voltou.desde, voltou.ultima), (None, Some("t4".into())));
+    }
+
+    #[test]
+    fn estado_gravado_pela_versao_anterior_ainda_se_le() {
+        let velho = r#"{"brain":{"estado":"salvo","quando":"t","progresso":null,"mensagem":null},"documentos":{"estado":"desligado","quando":null,"progresso":null,"mensagem":null}}"#;
+        let e: EstadoSync = serde_json::from_str(velho).unwrap();
+        assert_eq!(e.brain.estado, Situacao::Salvo);
+        assert_eq!((e.duas_versoes, e.visto), (0, None));
+    }
+
+    #[test]
+    fn so_esta_vivo_enquanto_o_servico_segura() {
+        let d = tempfile::tempdir().unwrap();
+        let c = novasce_casa::caminhos::Caminhos::em(d.path());
+        assert_eq!(vivo_desde(&c), None);
+        let f = segurar_vivo(&c).unwrap();
+        assert!(vivo_desde(&c).is_some());
+        drop(f);
+        assert_eq!(vivo_desde(&c), None);
     }
 }

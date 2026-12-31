@@ -15,7 +15,7 @@ comandos() {
   confere "$1${falta:+ (falta:$falta)}" "test -z '$falta'"
 }
 
-for b in novasce-comecar novasce-ajuda novasce-voz novasce-sede novasce-ajustes novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede novasce-navegador-sede novasce-voz-medir claude codex gemini; do
+for b in novasce-comecar novasce-ajuda novasce-voz novasce-sede novasce-ajustes novasce-nuvem novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede novasce-navegador-sede novasce-voz-medir claude codex gemini; do
   confere "bin $b" "test -x /usr/bin/$b"
 done
 for b in novasce-sinal-local novasce-login-qr git-credencial whisper-cli cli-primeiro-uso novasce-sede-guarda; do
@@ -45,6 +45,10 @@ done
 comandos "o que a Loja usa do sistema" flatpak nmcli kioclient
 # "Ver todos os aplicativos" abre a primeira de [loja].completa; o Aurora instala o Bazaar no primeiro boot.
 confere "a loja completa do sistema" "test -e /usr/share/applications/org.kde.discover.desktop || grep -rqs io.github.kolunmi.Bazaar /usr/share/flatpak /usr/share/ublue-os /etc/ublue-os /etc/flatpak"
+confere "Nuvem no menu" "grep -qx 'Exec=/usr/bin/novasce-nuvem' /usr/share/applications/novasce-nuvem.desktop && desktop-file-validate /usr/share/applications/novasce-nuvem.desktop"
+comandos "o que a Nuvem usa do sistema" git dolphin
+# A junção se monta fora da pasta (git 2.38 ou mais novo), e a listagem é a do bisync do rclone.
+confere "git junta sem mexer na pasta" "git merge-tree -h 2>&1 | grep -e --write-tree"
 comandos "o que os Ajustes usam do sistema" pactl kscreen-doctor systemsettings busctl rpm-ostree getent
 # A página do KDE que mudar de nome abriria o painel vazio.
 for k in kcm_networkmanagement kcm_pulseaudio kcm_kscreen kcm_users kcm_keys; do
@@ -63,7 +67,7 @@ confere "gitleaks segura token preparado" "gitleaks git --pre-commit --staged --
 
 python3 -c "import wave; w=wave.open('/tmp/silencio.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b'\0\0'*16000); w.close()"
 confere "whisper-cli carrega o modelo" "/usr/libexec/novasce/whisper-cli -m /usr/share/novasce/voz/ggml-base-q5_1.bin -f /tmp/silencio.wav -l pt -nt -np"
-confere "sem travessão nos textos da casa" "! grep -rl \$'\\xe2\\x80\\x94' /usr/share/novasce/apps.toml /usr/share/novasce/ajuda /usr/share/applications/novasce-ajuda.desktop /usr/share/applications/novasce-ajustes.desktop /usr/share/applications/novasce-comecar.desktop /usr/share/applications/novasce-loja.desktop /usr/share/applications/novasce-senhas.desktop"
+confere "sem travessão nos textos da casa" "! grep -rl \$'\\xe2\\x80\\x94' /usr/share/novasce/apps.toml /usr/share/novasce/ajuda /usr/share/applications/novasce-ajuda.desktop /usr/share/applications/novasce-ajustes.desktop /usr/share/applications/novasce-nuvem.desktop /usr/share/applications/novasce-comecar.desktop /usr/share/applications/novasce-loja.desktop /usr/share/applications/novasce-senhas.desktop"
 confere "letras da marca nos apps da casa" "fc-list : family | grep '^Inter Tight' >/dev/null && fc-list : family | grep '^Instrument Serif' >/dev/null"
 confere "licença ao lado das letras" "grep 'SIL Open Font License' /usr/share/fonts/novasce-cara-nova/InterTight-OFL.txt /usr/share/fonts/novasce-cara-nova/InstrumentSerif-OFL.txt >/dev/null"
 exit "$falhou"

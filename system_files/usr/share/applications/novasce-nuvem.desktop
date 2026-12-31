@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nuvem
+Comment=O que está salvo, o que está subindo e a nota com duas versões
+Exec=/usr/bin/novasce-nuvem
+Icon=novasce-nuvem
+Categories=Utility;
+Keywords=nuvem;salvo;cópia;brain;espaços;documentos;downloads;versão;conflito;
+StartupWMClass=org.novasce.nuvem

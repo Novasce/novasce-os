@@ -81,7 +81,7 @@ export const GUIAS: Guia[] = [
     problemas: [
       { oQueAparece: "A nuvem da barra ficou laranja.", oQueFazer: "Clique nela para ver o que não subiu. O arquivo continua neste computador." },
       { oQueAparece: "Um arquivo do brain ficou só neste computador.", oQueFazer: "Ele parece ter uma senha. Tire a senha e ele sobe sozinho." },
-      { oQueAparece: "Apareceu uma cópia com o nome do computador.", oQueFazer: "O arquivo mudou em dois lugares. Abra as duas e fique com a certa." },
+      { oQueAparece: "Apareceu uma cópia com o nome do computador.", oQueFazer: "O arquivo mudou em dois lugares. Se for nota, toque na nuvem da barra e escolha qual fica. Se for documento, abra os dois e fique com o certo." },
       { oQueAparece: "O Começar diz que está sem internet.", oQueFazer: "Conecte o Wi-Fi e clique em Tentar de novo. O que já foi feito está guardado." },
       { oQueAparece: "O ditado não escreveu no campo.", oQueFazer: "O texto ficou copiado. Cole com Ctrl+V." },
       { oQueAparece: "O pedido de ajuda ficou guardado.", oQueFazer: "Nada: ele sai sozinho quando a internet voltar." },

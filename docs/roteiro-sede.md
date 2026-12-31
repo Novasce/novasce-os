@@ -505,6 +505,7 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | 11 | Responder o chamado no Tenancy com tipo Solução | Aviso "A Novasce respondeu" com Resolveu e Ainda não, e o mesmo em Meus pedidos, na Ajuda |
 | 12 | Desligar o Wi-Fi e pedir ajuda | "Ficou guardado", "Espera a rede" em Meus pedidos, e um chamado só ao religar, com o aviso "Chegou na Novasce" |
 | 13 | Escrever uma nota no Obsidian | Em até 3 min, a nuvem verde com "salvos há N min" |
+| 13b | Mudar a mesma nota em dois computadores, os dois com a nuvem em dia, e tocar no sinal **[só na máquina]** | A janela Nuvem abre em "Qual fica?"; a escolhida fica com o nome da nota e o sinal volta ao normal em até 3 min |
 | 14 | Pôr um token falso numa nota | Nuvem laranja dizendo que a nota ficou só neste computador |
 | 15 | Voz: Tarefa 35 inteira | Números em `docs/medicoes/voz.md` e decisão aplicada |
 | 16 | Conta Sede: abrir o Navegador da Sede, logar num site e não mexer 10 min | Aviso com 30 s, Sala em tela cheia; o navegador abre de novo sem o login |
