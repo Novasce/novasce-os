@@ -200,8 +200,9 @@ class Icones(unittest.TestCase):
                 self.assertEqual((g[1].get("class"), g[1].get("stroke"), g[1].get("stroke-linecap")), ("ColorScheme-Text", "currentColor", "round"), f)
                 # Só as pastas, de 23 pixels para cima, têm o fundo claro; o resto é só o traço.
                 claro = pasta in ("scalable", "48") and (f.stem == "folder" or f.stem.startswith("folder-"))
-                self.assertEqual(re.findall(r"#[0-9A-Fa-f]{3,8}", f.read_text()), ["#060808", "#DAEAEB"] if claro else ["#060808"], f)
-                self.assertEqual(sum(c.get("class") == "ColorScheme-Highlight" for c in g[1]), int(claro), f)
+                self.assertEqual(re.findall(r"#[0-9A-Fa-f]{3,8}", f.read_text()), ["#060808", "#00666C"] if claro else ["#060808"], f)
+                self.assertEqual(sum(c.get("fill") == "#00666C" and float(c.get("fill-opacity")) < .2 for c in g[1]), int(claro), f)
+                self.assertEqual(f.read_text().count("ColorScheme-"), 2, f"{f}: só a cor do traço segue o esquema")
 
     def test_niveis_diferentes_tem_desenhos_diferentes(self):
         vistos = {}

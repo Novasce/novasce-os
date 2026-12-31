@@ -9,8 +9,10 @@ Cada ícone tem dois desenhos: o de 24, que serve de 22 para cima, e um à parte
 de 1, porque a 16 o de 24 embola. De 40 para cima, onde a pessoa olha as pastas, o de 24 sai com o traço mais fino:
 o de 1,35 ficaria com quase 4 pixels e pesaria na tela.
 
-As pastas têm um fundo verde bem claro de 23 para cima, para achar uma pasta de relance. Ele é a cor de destaque do
-esquema do KDE (ColorScheme-Highlight), e só ele: o estado continua na forma.
+As pastas têm um fundo verde bem claro de 23 para cima, para achar uma pasta de relance. É o verde da marca quase
+transparente, e só ele: o estado continua na forma. Ele não usa as cores do esquema do KDE de propósito: no item
+selecionado o KDE dá ao ColorScheme-Highlight a cor do traço, e no KDE 5 o ColorScheme-Accent não existe; nos dois
+casos a pasta viraria um bloco cheio.
 
 A 16 o traço é 1,01 e não 1: com 1 exato, o Qt usa um atalho que deixa a diagonal cinza de um lado só.
 
@@ -57,7 +59,7 @@ def apaga(desenho):
 
 PASTA = ("M3.5 19.5v-14h6l2 2h9v12z", "M1.5 13.5v-11h4l1.5 2h7.5v9z")
 ABERTA = "M3.5 19.5l3-8h15l-3 8z"  # a frente da pasta aberta
-CLARO = "#DAEAEB"
+FUNDO = 'fill="#00666C" fill-opacity=".145"'  # sobre o branco dá o #DAEAEB da cara nova
 FOLHA = ("M5.5 3.5h9l4 4v13h-13zM14.5 3.5v4h4", "M3.5 14.5v-13h7l3 3v10zM10.5 1.5v3h3")
 FOLHA_CURTA = ("M5.5 11.5v-8h9l4 4v4M14.5 3.5v4h4", "M3.5 7.5v-6h7l3 3v3M10.5 1.5v3h3")
 NOTAS_16 = "M7.5 {0}.5v-4h3v4|*M6 {0}h2v2h-2zM9 {0}h2v2h-2z"  # música: duas notas em pixels inteiros
@@ -302,15 +304,14 @@ def svg(desenho, tamanho):
         cheio = p.startswith("*")
         grupos.setdefault((apagado, cheio), []).append(p.lstrip("*"))
     fundo = "".join(p[1:] for p in desenho.split("|") if p.startswith("+")) if tamanho > 22 else ""
-    corpo = f'<path class="ColorScheme-Highlight" fill="currentColor" stroke="none" d="{fundo}"/>' if fundo else ""
-    destaque = f".ColorScheme-Highlight{{color:{CLARO}}}" if fundo else ""
+    corpo = f'<path {FUNDO} stroke="none" d="{fundo}"/>' if fundo else ""
     for (apagado, cheio), ds in grupos.items():
         tipo = "fill" if cheio else "stroke"
         a = ' fill="currentColor" stroke="none"' if cheio else ""
         a += f' {tipo}-opacity="{APAGADO}"' if apagado else ""
         corpo += f'<path{a} d="{"".join(ds)}"/>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{lado}" height="{lado}" viewBox="{quadro}">'
-            f'<style type="text/css" id="current-color-scheme">.ColorScheme-Text{{color:#060808}}{destaque}</style>'
+            '<style type="text/css" id="current-color-scheme">.ColorScheme-Text{color:#060808}</style>'
             f'<g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-width="{traco}" stroke-linecap="round" stroke-linejoin="round">{corpo}</g></svg>\n')
 
 
