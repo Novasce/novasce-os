@@ -42,6 +42,15 @@ pub fn listar() -> String {
         .unwrap_or_default()
 }
 
+/// Só as mensagens em inglês. O `LC_ALL=C` tiraria também o idioma da pessoa, e o Flatpak baixaria o
+/// aplicativo em todos.
+fn com_mensagens_em_ingles(c: &mut Command) {
+    if let Some(todos) = std::env::var_os("LC_ALL").filter(|v| !v.is_empty()) {
+        c.env("LANG", todos);
+    }
+    c.env_remove("LC_ALL").env("LC_MESSAGES", "C");
+}
+
 /// O que o Flatpak disse quando não deu. Em inglês de propósito: é o texto que o `motivo` lê.
 pub fn instalar(id: &str) -> Result<(), String> {
     if !id_valido(id) {
@@ -49,9 +58,10 @@ pub fn instalar(id: &str) -> Result<(), String> {
     }
     let mut dito = String::new();
     for args in [args_remoto(), args_instalar(id)] {
-        let s = Command::new(args[0])
+        let mut comando = Command::new(args[0]);
+        com_mensagens_em_ingles(&mut comando);
+        let s = comando
             .args(&args[1..])
-            .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .output()
             .map_err(|e| e.to_string())?;

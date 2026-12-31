@@ -15,7 +15,7 @@ Estados no navegador: `rede=fora`, `falha=rede`, `falha=espaco`, `falha=outro`, 
 - **O que pode ser instalado** é a lista `[loja].aplicativos` do `apps.toml` da imagem. O reforço em `/etc/novasce` não vale para ela. O nome e o para que serve de cada um ficam em `ajuda/conteudo/recomendados.ts`; o teste de `ajuda/` confere que as duas listas são a mesma.
 - **Quem instala** é `novasce-casa/src/loja.rs`: Flatpak da conta (`--user`), do Flathub, uma instalação por vez. O nome que vai ao comando sai da lista, nunca do que a tela mandou.
 - **Fechar a janela no meio** só a esconde. A instalação segue, e a Ajuda sai quando ela acaba. Aberta de novo antes do fim, a Loja mostra "Instalando". Sair da conta ou desligar interrompe, e a linha volta a "Instalar".
-- **O motivo da falha** sai do que o Flatpak escreve, em inglês (`LC_ALL=C`): `flatpak::motivo`. Frase nova do Flatpak cai em "não foi instalado", com a mesma saída.
+- **O motivo da falha** sai do que o Flatpak escreve, em inglês (`LC_MESSAGES=C`; com `LC_ALL=C` ele baixaria todos os idiomas): `flatpak::motivo`. Frase nova do Flatpak cai em "não foi instalado", com a mesma saída.
 - **"Sem internet"** só com o Wi-Fi desligado ou sem rede nenhuma, pelo `novasce-internet` (`docs/sem-internet.md`). Com rede ligada e sem resposta, o botão instala e a falha explica.
 - **"Ver todos os aplicativos"** abre a primeira loja de `[loja].completa` que estiver instalada. Ela é do sistema: pode pedir senha de administrador.
 
