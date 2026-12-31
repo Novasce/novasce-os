@@ -157,6 +157,41 @@ class Cara(unittest.TestCase):
         self.assertEqual(len(refeito), 2)
         self.assertEqual(c.CONFIG, self.config, "a casa de quem roda volta a ser a de antes")
 
+    def test_entrada_ligada_pela_imagem_anterior_se_refaz_com_o_cartao(self):
+        from unittest import mock
+        c, casa = self.c, Path(self.tmp.name)
+        c.ENTRADA_CONFIG, c.ENTRADA_ESTADO, c.ENTRADA_CHAVE, c.ENTRADA_ETC = casa / "greeter/.config", casa / "login/cara", casa / "etc/entrada-cara-nova", casa / "etc"
+        c.ENTRADA_ETC.mkdir()
+        conf, principal = c.ENTRADA_ETC / "plasmalogin.conf", "[Autologin]\n\n[General]\n\n[Users]\n"
+        conf.write_text(principal)
+        do_antigo = {"plasmalogin.conf": {  # o que a 2026.12.31.2 grava
+            "[Greeter]": {"WallpaperPluginId": "com.novasce.frequencia"},
+            "[Greeter][Wallpaper][com.novasce.frequencia][General]": {"saudacao": "false", "cartao": "file:///var/lib/novasce-login/cartao.png"}}}
+        with mock.patch.object(c.os, "getuid", return_value=0), mock.patch.object(c, "refaz_o_fundo", lambda: None), mock.patch.object(c, "da_conta_do_greeter", lambda: None):
+            self.assertEqual(c.entrada("renovar"), 0)
+            self.assertEqual(conf.read_text(), principal, "desligada, nada muda")
+            for renova in (True, False):
+                with mock.patch.object(c, "ENTRADA_FUNDO", do_antigo):
+                    c.entrada("ligar")
+                antigo = conf.read_text()
+                self.assertIn("WallpaperPluginId=com.novasce.frequencia", antigo)
+                if renova:
+                    with mock.patch.object(c, "PECAS", casa / "sem-as-pecas"):
+                        c.entrada("renovar")
+                    self.assertEqual(conf.read_text(), antigo, "sem a peça nova, fica como está")
+                    c.entrada("renovar")
+                    s = c.secoes(conf.read_text())
+                    self.assertEqual(c.pega(s, "[Greeter]", "WallpaperPluginId"), "WallpaperPluginId=com.novasce.entrada")
+                    self.assertEqual(c.pega(s, "[Greeter][Wallpaper][com.novasce.entrada][General]", "cartao"), "cartao=file:///var/lib/novasce-login/cartao.png")
+                    self.assertNotIn("frequencia", conf.read_text())
+                    novo = conf.read_text()
+                    c.entrada("renovar")
+                    self.assertEqual(conf.read_text(), novo)
+                c.entrada("desligar")
+                self.assertEqual(conf.read_text(), principal, "a volta é byte a byte, com ou sem o passo")
+        servico = (RAIZ / "system_files/usr/lib/systemd/system/novasce-login-qr.service").read_text()
+        self.assertIn("ExecStartPre=-/usr/bin/novasce-cara entrada renovar\nExecStart=", servico)
+
     def test_entrada_recusa_atalho_na_pasta_da_conta_do_greeter(self):
         from unittest import mock
         c, casa = self.c, Path(self.tmp.name)

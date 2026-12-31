@@ -675,6 +675,20 @@ def refaz_o_fundo():
     roda("systemctl", "start", "novasce-login-qr.service", tempo=90)
 
 
+def renova_entrada():
+    """Ligada por uma imagem anterior, a tela de entrar usa o fundo da mesa, que não desenha mais o cartão "Esqueceu a senha?"."""
+    arquivo = ENTRADA_ETC / "plasmalogin.conf"
+    s = secoes(le(arquivo))
+    if pega(s, "[Greeter]", "WallpaperPluginId") != "WallpaperPluginId=com.novasce.frequencia":
+        return
+    for chave in ("saudacao", "cartao"):
+        poe(s, "[Greeter][Wallpaper][com.novasce.frequencia][General]", chave, None)
+    for grupo, chaves in ENTRADA_FUNDO[arquivo.name].items():
+        for chave, valor in chaves.items():
+            poe(s, grupo, chave, f"{chave}={valor}")
+    grava(arquivo, texto_de(s))
+
+
 def entrada(acao):
     if os.getuid() != 0:
         diga("A tela de entrar é da máquina inteira: rode com sudo, e só com a palavra de quem decide pela máquina.")
@@ -682,6 +696,10 @@ def entrada(acao):
     ligada_ja = na_entrada(ligada)
     if acao == "estado":
         diga("Tela de entrar da cara nova:", "ligada" if ligada_ja else "desligada")
+        return 0
+    if acao == "renovar":  # o novasce-login-qr.service chama cada vez que a máquina liga
+        if ligada_ja and (PECAS / "plasma/wallpapers/com.novasce.entrada").exists():
+            renova_entrada()
         return 0
     if acao in ("ligar", "desligar") and (atalho := atalho_na_entrada()):
         diga(f"Nada mudou: {atalho} é um atalho para outro lugar, e não deveria ser. Apague o atalho e rode de novo.")
@@ -706,6 +724,7 @@ def entrada(acao):
     if acao == "desligar":
         ENTRADA_CHAVE.unlink(missing_ok=True)
         if ligada_ja:
+            renova_entrada()
             na_entrada(devolve)
             for pasta in (ENTRADA_ESTADO, ENTRADA_ESTADO / "fundo"):
                 shutil.rmtree(pasta / "ultima", ignore_errors=True)
