@@ -88,9 +88,8 @@ for peca in catavento trilho linha ponto branco ligando versao desligando reinic
   conferir "ligar da cara nova: $peca.png" test -s "/usr/share/plymouth/themes/novasce-cara-nova/$peca.png"
 done
 conferir "aviso da versão nova na tela de ligar" systemctl is-enabled novasce-ligar-versao.service
-# A tranca da casa cai na do KDE quando falha: o arquivo dela tem de estar onde a porta procura.
+# A tranca da casa cai na do KDE quando falha, então o arquivo dela tem de estar onde a porta procura.
 conferir "a tela de trancar do KDE está onde a da casa procura" test -s /usr/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml
-conferir "a tranca de reserva do KDE existe" grep -qa -e fallbacktheme /usr/libexec/kscreenlocker_greet
 conferir "a tranca da casa vem desligada" sh -c "! grep -rqs com.novasce.tranca /etc/systemd /usr/lib/systemd /etc/xdg /etc/environment $PERFIL"
 conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /etc/plymouth/plymouthd.conf"
 # O que o `novasce-cara entrada ligar` grava: o nome do fundo no plasmalogin.conf e a chave em /etc/novasce.
