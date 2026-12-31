@@ -1,14 +1,15 @@
 # Mesma unidade que o executor gera (src/schedule.mjs), mas de sistema e com
-# usuário próprio: roda sem ninguém logado. Só na sede (ExecCondition).
+# usuário próprio: roda sem ninguém logado. Só na sede e na máquina que trabalha sozinha
+# (ExecCondition).
 [Unit]
-Description=Novasce · rodada dos agentes da sede
+Description=Novasce OS: rodada dos agentes
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/var/lib/novasce-agentes/assistentes/src/index.mjs
 
 [Service]
 Type=oneshot
-ExecCondition=/usr/bin/grep -qx sede /etc/novasce/papel
+ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel
 User=agentes
 Group=agentes
 WorkingDirectory=/var/lib/novasce-agentes/assistentes
