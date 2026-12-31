@@ -136,7 +136,7 @@ mod testes {
 
     #[test]
     fn o_motivo_sai_do_que_o_flatpak_diz() {
-        // As duas primeiras são cópia do Flatpak 1.14.6 sem rede.
+        // A primeira e a terceira são cópia do Flatpak 1.14.6, sem rede e com o disco cheio.
         for (dito, m) in [
             ("error: Can't load uri https://dl.flathub.org/repo/flathub.flatpakrepo: While fetching https://dl.flathub.org/repo/flathub.flatpakrepo: [56] Failure when receiving data from the peer\nerror: No remote refs found for 'flathub'", Motivo::Rede),
             ("error: Unable to load summary from remote flathub: While fetching https://dl.flathub.org/repo/summary.idx: [6] Couldn't resolve host name", Motivo::Rede),

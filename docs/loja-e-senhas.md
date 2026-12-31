@@ -22,3 +22,12 @@ Estados no navegador: `rede=fora`, `falha=rede`, `falha=espaco`, `falha=outro`, 
 ## As Senhas
 
 As da pessoa ficam no Bitwarden e as do time no Cofre do Tenancy. A tela só abre um e outro: não tem campo, não lê, não guarda, não copia e não anota nada. Sem o Bitwarden, o botão instala pelo mesmo caminho da Loja.
+
+## Só na máquina
+
+Conferir uma vez, com a imagem publicada e uma conta sem `wheel`:
+
+- Instalar e abrir um dos escolhidos, do Flathub de verdade, sem nenhuma pergunta de senha.
+- "Ver todos os aplicativos" abrir a loja do sistema.
+- "Loja" e "Senhas" na busca, no "Tudo" e, com a cara nova desligada, no menu do KDE.
+- Abrir o Bitwarden e o Cofre pelas Senhas.
