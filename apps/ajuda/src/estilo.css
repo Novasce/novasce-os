@@ -72,7 +72,19 @@ body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--
 .pedido .nota { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .pedido-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
 .pergunta { margin-right: 6px; font-size: 16px; color: var(--ink); }
-.grade-recomendados { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+/* Uma linha por aplicativo. A altura cabe duas linhas de frase e o botão tem largura fixa: a palavra troca sem empurrar nada. */
+.aplicativos { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.aplicativo { box-sizing: border-box; min-height: 56px; padding: 7px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 132px minmax(0, 1fr) 124px; align-items: center; gap: 20px; }
+.aplicativo b { font-size: 18px; line-height: 1.2; letter-spacing: -.025em; }
+.aplicativo .nome { font: inherit; letter-spacing: inherit; color: var(--ink); text-decoration: none; }
+.aplicativo .nome:hover { color: var(--teal); }
+.aplicativo small { display: block; margin-top: 4px; font-size: 14px; letter-spacing: var(--nv-espaco); color: var(--ink2); }
+.senhas .aplicativo { min-height: 104px; grid-template-columns: 160px minmax(0, 1fr) 124px; }
+.frase { font-size: 14px; line-height: 20px; color: var(--ink2); }
+.frase.ok { color: var(--ok); }
+.frase.erro { color: var(--erro); }
+.pe-da-loja { display: flex; align-items: center; gap: 20px; min-height: 40px; }
+.pe-da-loja .nv-botao { flex: none; }
 .esqueci { display: flex; gap: 28px; margin: auto; width: 620px; max-width: 100%; box-sizing: border-box; }
 .qr { width: 156px; height: 156px; flex: none; outline: 1px solid var(--line); background: var(--nv-papel); }
 .esqueci-texto { display: flex; flex-direction: column; gap: 12px; }

@@ -16,7 +16,7 @@ pub fn tela_da_classe(classe: &str, conta_sede: bool) -> &'static str {
         "brain"
     } else if c.contains("chrome") || c.contains("chromium") || c.contains("firefox") {
         "navegador"
-    } else if c.contains("discover") {
+    } else if c.contains("discover") || c.contains("bazaar") {
         "loja"
     } else {
         "geral"
@@ -34,6 +34,7 @@ mod testes {
         assert_eq!(tela_da_classe("md.obsidian.Obsidian", false), "brain");
         assert_eq!(tela_da_classe("google-chrome", false), "navegador");
         assert_eq!(tela_da_classe("org.kde.discover", false), "loja");
+        assert_eq!(tela_da_classe("io.github.kolunmi.Bazaar", false), "loja");
         assert_eq!(tela_da_classe("", false), "geral");
         assert_eq!(tela_da_classe("google-chrome", true), "sala");
     }

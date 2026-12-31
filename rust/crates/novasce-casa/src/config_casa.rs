@@ -10,6 +10,15 @@ pub struct ConfigCasa {
     pub voz: SecaoVoz,
     pub sede: SecaoSede,
     pub atualizacao: SecaoAtualizacao,
+    pub loja: SecaoLoja,
+}
+
+/// Vale só a da imagem: quem usa lê por `ConfigCasa::da_imagem`, nunca por `carregar`.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct SecaoLoja {
+    pub aplicativos: Vec<String>,
+    pub completa: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -138,6 +147,14 @@ impl ConfigCasa {
         };
         let refs: Vec<&str> = textos.iter().map(String::as_str).collect();
         ConfigCasa::de_textos(&refs).unwrap_or_default()
+    }
+
+    /// Só o apps.toml que veio na imagem, sem o reforço de /etc.
+    pub fn da_imagem() -> ConfigCasa {
+        std::fs::read_to_string(ARQUIVOS[0])
+            .ok()
+            .and_then(|t| ConfigCasa::de_textos(&[&t]).ok())
+            .unwrap_or_default()
     }
 
     /// Junta os arquivos em ordem: o seguinte reforça o anterior, chave por chave.
