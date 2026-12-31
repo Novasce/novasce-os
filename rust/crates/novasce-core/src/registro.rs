@@ -53,6 +53,9 @@ pub fn registrar(
             Ok(situacao) => situacao,
             Err(ErroTenancy::Proibido(_)) => return Ok(FimDoRegistro::Negado),
             Err(ErroTenancy::Encerrado) => return Ok(FimDoRegistro::Expirado),
+            // A internet piscou, ou o Tenancy está subindo: o código continua valendo lá. Desistir aqui
+            // perderia uma aprovação que já pode ter sido dada.
+            Err(ErroTenancy::Rede(_) | ErroTenancy::Http { status: 500.., .. }) => continue,
             Err(outro) => return Err(outro.into()),
         };
         match situacao.status {
@@ -69,6 +72,38 @@ pub fn registrar(
                 })?;
                 return Ok(FimDoRegistro::Aprovado { machine_id });
             }
+        }
+    }
+    Ok(FimDoRegistro::Expirado)
+}
+
+/// O que contar a quem espera na tela.
+pub enum Aviso<'a> {
+    Codigo(&'a RespostaDeRegistro),
+    /// O código venceu e outro vem a seguir, sem ninguém pedir.
+    Venceu,
+}
+
+/// Quantos códigos seguidos o Preparar pede sozinho: uma hora. Depois, só se alguém pedir.
+pub const CODIGOS_SEGUIDOS: u32 = 6;
+
+/// Como `registrar`, mas o código vencido troca sozinho, até `codigos` vezes. Quando `avisar` devolve
+/// falso (a janela fechou), não pede outro: um código que ninguém vê não serve para nada.
+pub fn registrar_trocando_o_vencido(
+    cliente: &ClienteTenancy,
+    guarda: &GuardaDoToken,
+    pedido: &PedidoDeRegistro,
+    espera: &Espera,
+    dormir: &dyn Fn(Duration),
+    codigos: u32,
+    avisar: &mut dyn FnMut(Aviso) -> bool,
+) -> Result<FimDoRegistro, ErroDoRegistro> {
+    for ultimo in (0..codigos).map(|n| n + 1 == codigos) {
+        let fim = registrar(cliente, guarda, pedido, espera, dormir, &mut |r| {
+            avisar(Aviso::Codigo(r));
+        })?;
+        if fim != FimDoRegistro::Expirado || ultimo || !avisar(Aviso::Venceu) {
+            return Ok(fim);
         }
     }
     Ok(FimDoRegistro::Expirado)
@@ -228,6 +263,73 @@ mod testes {
         .unwrap();
         assert_eq!(fim, FimDoRegistro::Expirado);
         rota.assert();
+    }
+
+    /// Pede com `codigos` de limite e devolve o fim e o que a tela ouviu.
+    fn trocando(url: &str, codigos: u32, janela_aberta: bool) -> (FimDoRegistro, Vec<String>) {
+        let pasta = tempfile::tempdir().unwrap();
+        let mut ouvido = Vec::new();
+        let fim = registrar_trocando_o_vencido(
+            &ClienteTenancy::novo(url),
+            &GuardaDoToken::em(pasta.path().join("maquina.json")),
+            &pedido(),
+            &rapido(2),
+            &sem_dormir,
+            codigos,
+            &mut |aviso| {
+                ouvido.push(match aviso {
+                    Aviso::Codigo(r) => r.pairing_code.clone(),
+                    Aviso::Venceu => "venceu".into(),
+                });
+                janela_aberta
+            },
+        )
+        .unwrap();
+        (fim, ouvido)
+    }
+
+    #[test]
+    fn codigo_vencido_troca_sozinho_avisa_e_para_no_limite() {
+        let (mut servidor, _codigo) = servidor_com_codigo();
+        let _espera = espera(&mut servidor, 410, "{}").expect(3).create();
+        let (fim, ouvido) = trocando(&servidor.url(), 3, true);
+        assert_eq!(fim, FimDoRegistro::Expirado);
+        assert_eq!(ouvido, ["R7M2PX", "venceu", "R7M2PX", "venceu", "R7M2PX"]);
+    }
+
+    #[test]
+    fn janela_fechada_nao_pede_outro_codigo() {
+        let (mut servidor, _codigo) = servidor_com_codigo();
+        let _espera = espera(&mut servidor, 410, "{}").expect(1).create();
+        let (fim, ouvido) = trocando(&servidor.url(), 3, false);
+        assert_eq!(fim, FimDoRegistro::Expirado);
+        assert_eq!(ouvido, ["R7M2PX", "venceu"]);
+    }
+
+    #[test]
+    fn recusado_nao_troca_sozinho() {
+        let (mut servidor, _codigo) = servidor_com_codigo();
+        let _espera = espera(&mut servidor, 403, r#"{"message":"não"}"#)
+            .expect(1)
+            .create();
+        let (fim, ouvido) = trocando(&servidor.url(), 3, true);
+        assert_eq!(fim, FimDoRegistro::Negado);
+        assert_eq!(ouvido, ["R7M2PX"]);
+    }
+
+    #[test]
+    fn a_internet_que_pisca_na_espera_nao_perde_a_aprovacao() {
+        let (mut servidor, _codigo) = servidor_com_codigo();
+        let caiu = espera(&mut servidor, 503, "{}").expect(1).create();
+        let _aprovou = espera(
+            &mut servidor,
+            200,
+            r#"{"status":"approved","machineId":"m1","machineToken":"nvos_m_abc"}"#,
+        )
+        .create();
+        let (fim, _) = trocando(&servidor.url(), 1, true);
+        assert!(matches!(fim, FimDoRegistro::Aprovado { .. }));
+        caiu.assert();
     }
 
     #[test]

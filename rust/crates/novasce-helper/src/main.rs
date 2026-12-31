@@ -3,7 +3,7 @@
 use clap::{Parser, Subcommand};
 use novasce_core::config::Config;
 use novasce_core::contrato::{Papel, PedidoDeRegistro};
-use novasce_core::registro::{self, ErroDoRegistro, Espera, FimDoRegistro};
+use novasce_core::registro::{self, Aviso, ErroDoRegistro, Espera, FimDoRegistro};
 use novasce_core::sistema::{
     ler_papel, ler_variante, nome_da_maquina, versao_do_sistema, CAMINHO_PAPEL, CAMINHO_VARIANTE,
 };
@@ -13,7 +13,7 @@ use novasce_helper::acoes::{self, Ambiente, ExecutorReal};
 use novasce_helper::troca;
 use serde_json::{json, Value};
 use std::error::Error;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -61,8 +61,10 @@ enum Comando {
     Concluir,
 }
 
-fn emitir(valor: Value) {
-    println!("{valor}");
+/// Falso quando ninguém lê mais: a janela do Preparar fechou. O `println!` derrubaria o ajudante no meio
+/// do que ele está fazendo.
+fn emitir(valor: Value) -> bool {
+    writeln!(std::io::stdout(), "{valor}").is_ok()
 }
 
 fn main() -> ExitCode {
@@ -142,7 +144,7 @@ fn executar(comando: Comando) -> Result<(), String> {
             if let Some(id) = dono.as_deref() {
                 let token = token_da_maquina()?;
                 cliente()?
-                    .definir_dono(&token, id)
+                    .garantir_dono(&token, id)
                     .map_err(texto_do_tenancy)?;
             }
             let login = acoes::criar_conta_pessoal(&amb, &nome, &email, &senha)
@@ -192,27 +194,31 @@ fn registrar() -> Result<(), String> {
         hostname: nome_da_maquina(),
         os_version: versao_do_sistema(),
     };
-    let fim = registro::registrar(
+    let fim = registro::registrar_trocando_o_vencido(
         &cliente()?,
         &GuardaDoToken::padrao(),
         &pedido,
         &Espera::default(),
         &std::thread::sleep,
-        &mut |r| {
-            emitir(json!({"evento": "codigo", "codigo": r.pairing_code, "expiraEm": r.expires_at}))
+        registro::CODIGOS_SEGUIDOS,
+        &mut |aviso| {
+            emitir(match aviso {
+                Aviso::Codigo(r) => {
+                    json!({"evento": "codigo", "codigo": r.pairing_code, "expiraEm": r.expires_at})
+                }
+                Aviso::Venceu => json!({"evento": "venceu"}),
+            })
         },
     );
-    match fim {
+    emitir(match fim {
         Ok(FimDoRegistro::Aprovado { machine_id }) => {
-            emitir(json!({"evento": "aprovado", "maquina": machine_id}))
+            json!({"evento": "aprovado", "maquina": machine_id})
         }
-        Ok(FimDoRegistro::Negado) => emitir(json!({"evento": "negado"})),
-        Ok(FimDoRegistro::Expirado) => emitir(json!({"evento": "expirado"})),
-        Err(ErroDoRegistro::Tenancy(ErroTenancy::SemModulo)) => {
-            emitir(json!({"evento": "sem-modulo"}))
-        }
+        Ok(FimDoRegistro::Negado) => json!({"evento": "negado"}),
+        Ok(FimDoRegistro::Expirado) => json!({"evento": "expirado"}),
+        Err(ErroDoRegistro::Tenancy(ErroTenancy::SemModulo)) => json!({"evento": "sem-modulo"}),
         Err(erro) => return Err(erro.to_string()),
-    }
+    });
     Ok(())
 }
 
