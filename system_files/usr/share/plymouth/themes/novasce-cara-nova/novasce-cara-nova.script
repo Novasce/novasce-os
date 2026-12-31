@@ -5,10 +5,15 @@
 Window.SetBackgroundTopColor(1.0, 1.0, 1.0);
 Window.SetBackgroundBottomColor(1.0, 1.0, 1.0);
 
-L = Window.GetWidth();
-A = Window.GetHeight();
-X0 = Window.GetX();
-Y0 = Window.GetY();
+// O Plymouth põe todos os monitores no mesmo quadro, cada um centrado nele: o que está no centro do quadro está no
+// centro de cada monitor. Quando um monitor aparece depois, o quadro cresce e o arruma() refaz tudo.
+fun mede() {
+  global.L = Window.GetWidth();
+  global.A = Window.GetHeight();
+  global.X0 = Window.GetX();
+  global.Y0 = Window.GetY();
+}
+mede();
 
 fun centro(sprite, imagem, y, z) {
   sprite.SetX(X0 + Math.Int((L - imagem.GetWidth()) / 2));
@@ -27,38 +32,32 @@ fun palavra(nome, altura) {
   return base.Scale(largura, altura);
 }
 
-// Cata-vento: 10% da altura, com o centro a 45% da altura.
 logo_base = Image("catavento.png");
-lado = Math.Int(A * 0.1);
-logo_img = logo_base.Scale(Math.Int(lado * logo_base.GetWidth() / logo_base.GetHeight()), lado);
-logo = Sprite(logo_img);
-centro(logo, logo_img, A * 0.45 - lado / 2, 10);
-
-// A linha: 12,5% da largura, 2 px, a 58,3% da altura.
-larg = Math.Int(L * 0.125);
-trilho_img = Image("trilho.png").Scale(larg, 2);
-trilho = Sprite(trilho_img);
-centro(trilho, trilho_img, A * 0.583, 10);
-
+trilho_base = Image("trilho.png");
 linha_base = Image("linha.png");
+branco_base = Image("branco.png");
+ponto_base = Image("ponto.png");
+logo = Sprite();
+trilho = Sprite();
 linha = Sprite();
-linha.SetX(trilho.GetX());
-linha.SetY(trilho.GetY());
-linha.SetZ(11);
+dizer = Sprite();
+titulo = Sprite();
+borda = Sprite();
+dentro = Sprite();
+campo = Sprite();
+aviso = Sprite();
 
-// A palavra embaixo da linha.
-letra = Math.Int(A * 0.028);
 modo = Plymouth.GetMode();
 ligando = 1;
-primeira = "ligando";
-if (modo == "shutdown") { ligando = 0; primeira = "desligando"; }
-if (modo == "reboot") { ligando = 0; primeira = "reiniciando"; }
-dizer_img = palavra(primeira, letra);
-dizer = Sprite(dizer_img);
-centro(dizer, dizer_img, A * 0.605, 10);
-if (ligando == 0) {
-  trilho.SetOpacity(0);
-  linha.SetOpacity(0);
+dizendo = "ligando";
+if (modo == "shutdown") { ligando = 0; dizendo = "desligando"; }
+if (modo == "reboot") { ligando = 0; dizendo = "reiniciando"; }
+
+fun diz(nome) {
+  global.dizendo = nome;
+  img = palavra(nome, Math.Int(A * 0.028));
+  global.dizer.SetImage(img);
+  centro(global.dizer, img, A * 0.605, 10);
 }
 
 // O que já abriu, na ordem em que abre. O systemd avisa o Plymouth a cada serviço, e a linha anda quando um destes
@@ -84,9 +83,7 @@ desenhada = 0;
 
 fun chegou_cb(quem) {
   if (quem == "novasce:versao-nova" && global.ligando == 1) {
-    global.dizer_img = palavra("versao", global.letra);
-    global.dizer.SetImage(global.dizer_img);
-    centro(global.dizer, global.dizer_img, A * 0.605, 10);
+    diz("versao");
   }
   if (quem == "novasce:pronta") {
     global.alvo = 1;
@@ -110,28 +107,7 @@ fun enche(parte) {
 }
 
 // A senha do disco, na mesma tela: o título, o campo com um ponto por letra e uma linha de aviso.
-titulo_img = palavra("titulo", Math.Int(A * 0.045));
-titulo = Sprite(titulo_img);
-centro(titulo, titulo_img, A * 0.555, 20);
-
-cw = Math.Int(A * 0.32);
-if (cw > L * 0.86) cw = Math.Int(L * 0.86);
-ch = Math.Int(A * 0.041);
-borda_img = Image("linha.png").Scale(cw, ch);
-borda = Sprite(borda_img);
-centro(borda, borda_img, A * 0.62, 20);
-dentro_img = Image("branco.png").Scale(cw - 2, ch - 2);
-dentro = Sprite(dentro_img);
-centro(dentro, dentro_img, A * 0.62 + 1, 21);
-campo_img = palavra("campo", Math.Int(A * 0.026));
-campo = Sprite(campo_img);
-centro(campo, campo_img, A * 0.62 + (ch - campo_img.GetHeight()) / 2, 22);
-aviso = Sprite();
 aviso_agora = "";
-
-ponto_img = Image("ponto.png").Scale(Math.Int(A * 0.012), Math.Int(A * 0.012));
-passo = ponto_img.GetWidth() + Math.Int(A * 0.006);
-cabem = Math.Int((cw - ch) / passo);
 total_pontos = 0;
 
 pedindo = 0;    // a tela da senha está de pé
@@ -158,11 +134,12 @@ fun pontos(quantos) {
   inicio = X0 + Math.Int((L - quantos * global.passo) / 2);
   for (i = 0; i < quantos; i++) {
     if (i >= global.total_pontos) {
-      global.ponto[i] = Sprite(global.ponto_img);
-      global.ponto[i].SetY(Y0 + Math.Int(A * 0.62 + (global.ch - global.ponto_img.GetHeight()) / 2));
+      global.ponto[i] = Sprite();
       global.ponto[i].SetZ(23);
       global.total_pontos = i + 1;
     }
+    global.ponto[i].SetImage(global.ponto_img);
+    global.ponto[i].SetY(Y0 + Math.Int(A * 0.62 + (global.ch - global.ponto_img.GetHeight()) / 2));
     global.ponto[i].SetX(inicio + i * global.passo);
     global.ponto[i].SetOpacity(1);
   }
@@ -181,7 +158,61 @@ fun mostra_senha(sim) {
   global.dentro.SetOpacity(sim);
   global.campo.SetOpacity(sim);
 }
-mostra_senha(0);
+
+fun arruma() {
+  mede();
+
+  // Cata-vento: 10% da altura, com o centro a 45% da altura.
+  lado = Math.Int(A * 0.1);
+  img = global.logo_base.Scale(Math.Int(lado * global.logo_base.GetWidth() / global.logo_base.GetHeight()), lado);
+  global.logo.SetImage(img);
+  centro(global.logo, img, A * 0.45 - lado / 2, 10);
+
+  // A linha: 12,5% da largura, 2 px, a 58,3% da altura.
+  global.larg = Math.Int(L * 0.125);
+  img = global.trilho_base.Scale(global.larg, 2);
+  global.trilho.SetImage(img);
+  centro(global.trilho, img, A * 0.583, 10);
+  global.linha.SetX(global.trilho.GetX());
+  global.linha.SetY(global.trilho.GetY());
+  global.linha.SetZ(11);
+  global.desenhada = 0;
+  enche(global.agora);
+  if (global.ligando == 0) {
+    global.trilho.SetOpacity(0);
+    global.linha.SetOpacity(0);
+  }
+  diz(global.dizendo);
+
+  // A senha do disco.
+  img = palavra("titulo", Math.Int(A * 0.045));
+  global.titulo.SetImage(img);
+  centro(global.titulo, img, A * 0.555, 20);
+  global.cw = Math.Int(A * 0.32);
+  if (global.cw > L * 0.86) global.cw = Math.Int(L * 0.86);
+  global.ch = Math.Int(A * 0.041);
+  img = global.linha_base.Scale(global.cw, global.ch);
+  global.borda.SetImage(img);
+  centro(global.borda, img, A * 0.62, 20);
+  img = global.branco_base.Scale(global.cw - 2, global.ch - 2);
+  global.dentro.SetImage(img);
+  centro(global.dentro, img, A * 0.62 + 1, 21);
+  img = palavra("campo", Math.Int(A * 0.026));
+  global.campo.SetImage(img);
+  centro(global.campo, img, A * 0.62 + (global.ch - img.GetHeight()) / 2, 22);
+  global.ponto_img = global.ponto_base.Scale(Math.Int(A * 0.012), Math.Int(A * 0.012));
+  global.passo = global.ponto_img.GetWidth() + Math.Int(A * 0.006);
+  global.cabem = Math.Int((global.cw - global.ch) / global.passo);
+
+  mostra_senha(global.pedindo);
+  if (global.digitou > 0) global.campo.SetOpacity(0);
+  pontos(global.digitou);
+  nome = global.aviso_agora;
+  global.aviso_agora = "";
+  avisa(nome);
+}
+arruma();
+Plymouth.SetDisplayHotplugFunction(arruma);
 
 fun senha_cb(pergunta, quantos) {
   if (global.pedindo == 0) {
