@@ -11,7 +11,6 @@ export type EstadoRede = {
   wifi: "ligado" | "desligado" | "travado" | "sem-placa";
   redes: Rede[];
   soDaConta: boolean;
-  procurouHa: number | null;
   podeTrocar: boolean;
 };
 export type Troca = { nome: string; daMaquina: boolean };

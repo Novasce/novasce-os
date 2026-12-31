@@ -343,8 +343,7 @@ impl<'a> Redes<'a> {
             Some(p) if p.estado < APARELHO_FORA => Wifi::SemPlaca,
             Some(_) => Wifi::Ligado,
         };
-        let ouvir = placa.as_ref().filter(|_| wifi == Wifi::Ligado);
-        let redes = match ouvir {
+        let redes = match placa.as_ref().filter(|_| wifi == Wifi::Ligado) {
             Some(p) => self
                 .pontos(p)?
                 .into_iter()
@@ -378,10 +377,6 @@ impl<'a> Redes<'a> {
             wifi,
             redes: arrumar(redes),
             so_da_conta: em_uso.is_some_and(|g| g.da_conta),
-            procurou_ha: ouvir.and_then(|p| {
-                let em: i64 = self.ler_valor(&p.caminho, SEM_FIO, "LastScan").ok()?;
-                u64::try_from(em).ok().map(ha_quantos_segundos)
-            }),
             pode_trocar: self.deixa_trocar()?,
         })
     }
@@ -620,17 +615,6 @@ impl<'a> Redes<'a> {
         (self.guardar)(&g.uuid, &senha)
             .map_err(|_| nao_deu("A máquina não guardou a rede. Ela continua só na sua conta."))
     }
-}
-
-/// O `LastScan` conta em milissegundos desde que a máquina ligou.
-fn ha_quantos_segundos(em_ms: u64) -> u64 {
-    let mut t = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `t` é um timespec válido e vive durante a chamada.
-    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
-    (t.tv_sec as u64).saturating_sub(em_ms / 1000)
 }
 
 #[cfg(test)]

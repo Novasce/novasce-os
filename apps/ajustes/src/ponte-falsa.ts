@@ -31,7 +31,6 @@ const rede: EstadoRede = {
   cabo: false,
   wifi: "ligado",
   soDaConta: q.get("so-da-conta") === "sim",
-  procurouHa: 12,
   podeTrocar: cena !== "sem-permissao",
   redes: vazio
     ? []
@@ -57,7 +56,7 @@ export async function redeTrocar(id: string, senha: string | null): Promise<Troc
 }
 
 const som: EstadoSom = {
-  volume: 40,
+  volume: vazio ? 0 : 40,
   mudo: false,
   microfoneMudo: false,
   saidas: vazio

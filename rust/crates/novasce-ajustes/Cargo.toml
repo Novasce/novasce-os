@@ -10,7 +10,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-libc.workspace = true
 zbus = "4"
 
 [dev-dependencies]

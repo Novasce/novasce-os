@@ -1,11 +1,12 @@
 import { Botao } from "@novasce/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { usePedido, type Leitura } from "../leitura";
+import { useListaFirme, usePedido, type Leitura } from "../leitura";
 import { Aviso, Moldura } from "../Moldura";
 import * as ponte from "../ponte";
 import { CONTINUA, ESPERA, linhaSemInternet, notaDaRede, semInternet } from "../textos";
 import type { EstadoRede, Rede as UmaRede } from "../tipos";
 
+const NENHUMA: UmaRede[] = [];
 const ENTROU = {
   maquina: (nome: string) => `Conectado em ${nome}. A rede fica guardada na máquina.`,
   conta: (nome: string) => `Conectado em ${nome}. A rede fica guardada só na sua conta.`,
@@ -17,8 +18,17 @@ export function Rede({ leitura, caiuEm }: { leitura: Leitura<EstadoRede>; caiuEm
   const r = leitura.dados;
   const sem = semInternet(r);
 
-  // Ao abrir, pede uma procura nova; a lista que já existe aparece na hora.
-  useEffect(() => void ponte.redeProcurar().catch(() => undefined), []);
+  const redes = useListaFirme(r?.redes ?? NENHUMA, digitando !== null);
+
+  // A lista que já existe aparece na hora, e a procura nova vem por trás. No meio de uma troca, não.
+  const trocando = pedido.fazendo !== null;
+  useEffect(() => {
+    if (trocando) return;
+    const procurar = () => void (document.hidden || ponte.redeProcurar().catch(() => undefined));
+    procurar();
+    const relogio = setInterval(procurar, 15_000);
+    return () => clearInterval(relogio);
+  }, [trocando]);
 
   const trocar = async (rede: UmaRede, senha: string | null) => {
     const falha = await pedido.fazer(rede.id, async () => {
@@ -48,7 +58,7 @@ export function Rede({ leitura, caiuEm }: { leitura: Leitura<EstadoRede>; caiuEm
       {r ? (
         <>
           {sem ? <SemInternet /> : null}
-          <ListaDeRedes r={r} fazendo={pedido.fazendo} digitando={digitando} escolher={escolher} entrar={(rede, senha) => void trocar(rede, senha)} desistir={() => setDigitando(null)} pedido={pedido} />
+          <ListaDeRedes r={r} redes={redes} fazendo={pedido.fazendo} digitando={digitando} escolher={escolher} entrar={(rede, senha) => void trocar(rede, senha)} desistir={() => setDigitando(null)} pedido={pedido} />
         </>
       ) : null}
     </Moldura>
@@ -58,6 +68,7 @@ export function Rede({ leitura, caiuEm }: { leitura: Leitura<EstadoRede>; caiuEm
 function resumoDaRede(r: EstadoRede): string {
   if (r.internet === "pagina") return "Esta rede pede que você entre numa página. Abra o navegador para continuar.";
   if (r.cabo) return "O cabo de rede está ligado e na internet.";
+  if (!r.podeTrocar) return "A rede em uso e as que estão por perto.";
   return "Escolha outra para trocar. Se ela não entrar, você volta para a de agora.";
 }
 
@@ -78,6 +89,7 @@ function SemInternet() {
 
 type ListaProps = {
   r: EstadoRede;
+  redes: UmaRede[];
   fazendo: string | null;
   digitando: string | null;
   escolher: (rede: UmaRede) => void;
@@ -86,7 +98,7 @@ type ListaProps = {
   pedido: ReturnType<typeof usePedido>;
 };
 
-function ListaDeRedes({ r, fazendo, digitando, escolher, entrar, desistir, pedido }: ListaProps) {
+function ListaDeRedes({ r, redes, fazendo, digitando, escolher, entrar, desistir, pedido }: ListaProps) {
   if (r.wifi === "sem-placa") return <Aviso texto={r.cabo ? "Este computador usa a rede pelo cabo. Ele não tem Wi-Fi." : "Este computador não tem Wi-Fi. Ligue o cabo de rede."} />;
   if (r.wifi === "travado") return <Aviso texto="O Wi-Fi está desligado por uma tecla ou chave do computador. Ligue por ela." />;
   if (r.wifi === "desligado")
@@ -95,7 +107,7 @@ function ListaDeRedes({ r, fazendo, digitando, escolher, entrar, desistir, pedid
         <Botao variante="primario" onClick={() => void pedido.fazer("ligar", async () => { await ponte.redeLigarWifi(); })}>Ligar o Wi-Fi</Botao>
       </Aviso>
     );
-  if (r.redes.length === 0)
+  if (redes.length === 0)
     return (
       <Aviso texto="Nenhuma rede por perto. Chegue mais perto do roteador.">
         <Botao onClick={() => void pedido.fazer("procurar", async () => { await ponte.redeProcurar(); })}>Procurar de novo</Botao>
@@ -103,7 +115,7 @@ function ListaDeRedes({ r, fazendo, digitando, escolher, entrar, desistir, pedid
     );
   return (
     <ul className="linhas" aria-label="Redes por perto">
-      {r.redes.map((rede) => (
+      {redes.map((rede) => (
         <li key={rede.id} className={`linha ${rede.conectada ? "em-uso" : ""}`}>
           {digitando === rede.id ? (
             <Senha rede={rede} ocupado={fazendo === rede.id} entrar={(s) => entrar(rede, s)} desistir={desistir} />

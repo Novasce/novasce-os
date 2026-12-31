@@ -55,8 +55,6 @@ pub struct EstadoRede {
     pub redes: Vec<Rede>,
     /// A rede em uso ainda é só desta conta: a máquina fica sem ela até a pessoa entrar.
     pub so_da_conta: bool,
-    /// Há quantos segundos o computador procurou redes.
-    pub procurou_ha: Option<u64>,
     pub pode_trocar: bool,
 }
 

@@ -261,10 +261,6 @@ impl SemFio {
         // O último já saiu do ar: ler o que ele diz falha.
         (0..=REDES.len()).map(|n| c(format!("/R/{n}"))).collect()
     }
-    #[zbus(property)]
-    fn last_scan(&self) -> i64 {
-        -1
-    }
     fn request_scan(&self, _o: HashMap<String, OwnedValue>) -> fdo::Result<()> {
         Err(fdo::Error::Failed("procurou agora há pouco".into()))
     }
@@ -385,7 +381,7 @@ fn a_lista_marca_a_conectada_e_o_que_cada_rede_pede() {
     let (e, _) = com(&mundo(), Ok(()), |r| r.ler().unwrap());
     assert_eq!((e.internet, e.wifi), (Internet::Sim, Wifi::Ligado));
     assert!(e.pode_trocar && !e.so_da_conta && !e.cabo);
-    assert_eq!((e.sem_rede_desde, e.procurou_ha), (None, None));
+    assert_eq!(e.sem_rede_desde, None);
     let v: Vec<_> = e
         .redes
         .iter()

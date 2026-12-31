@@ -2146,7 +2146,6 @@ dependencies = [
 name = "novasce-ajustes"
 version = "0.1.0"
 dependencies = [
- "libc",
  "novasce-casa",
  "serde",
  "serde_json",

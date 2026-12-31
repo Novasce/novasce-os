@@ -133,3 +133,18 @@ export function useUltimo(mandar: (v: number) => Promise<void>): (v: number) => 
     [mandar],
   );
 }
+
+/**
+ * A lista na ordem em que a pessoa já a viu: quem chega entra no fim, para nenhuma linha trocar de
+ * lugar debaixo do ponteiro. A em uso vem sempre no alto. Com `parada`, a lista não muda.
+ */
+export function useListaFirme<T extends { id: string; conectada: boolean }>(itens: T[], parada: boolean): T[] {
+  const vista = useRef<T[]>([]);
+  if (!parada || vista.current.length === 0) {
+    const antes = new Map(vista.current.map((x, n) => [x.id, n]));
+    const lugar = (x: T) => (x.conectada ? -1 : (antes.get(x.id) ?? Infinity));
+    // A ordenação do JavaScript mantém a ordem de quem empata: os novos seguem a do sistema.
+    vista.current = [...itens].sort((a, b) => (lugar(a) === lugar(b) ? 0 : lugar(a) - lugar(b)));
+  }
+  return vista.current;
+}

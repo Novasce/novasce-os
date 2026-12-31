@@ -8,7 +8,7 @@ import type { EstadoAtualizacao, EstadoRede, EstadoSom, Falha, Parte } from "./t
 vi.mock("./ponte");
 
 const REDE: EstadoRede = {
-  internet: "sim", semRedeDesde: null, cabo: false, wifi: "ligado", soDaConta: false, procurouHa: 3, podeTrocar: true,
+  internet: "sim", semRedeDesde: null, cabo: false, wifi: "ligado", soDaConta: false, podeTrocar: true,
   redes: [
     { id: "a", nome: "Casa", sinal: 80, seguranca: "senha", conectada: true, guardada: true },
     { id: "b", nome: "Escritório", sinal: 60, seguranca: "senha", conectada: false, guardada: true },
@@ -132,6 +132,23 @@ describe("Rede", () => {
     await act(async () => acabar({ nome: "Escritório", daMaquina: false }));
     expect(await screen.findByText(/guardada só na sua conta/)).toBeInTheDocument();
     expect(vi.mocked(ponte.redeLer).mock.calls.length).toBeGreaterThan(lidas);
+  });
+
+  it("a lista não troca de lugar quando o sinal muda, e para enquanto a pessoa digita", async () => {
+    const nomes = () => Array.from(document.querySelectorAll(".linha .nome"), (e) => e.textContent);
+    const [casa, escritorio, vizinho] = REDE.redes;
+    const chegou = { ...vizinho, id: "z", nome: "Nova", sinal: 99 };
+    await abrir("rede");
+    await screen.findByText("Casa");
+    vi.mocked(ponte.redeLer).mockResolvedValue({ ...REDE, redes: [casa, chegou, vizinho, escritorio] });
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(nomes()).toEqual(["Casa", "Escritório", "Vizinho", "Nova"]));
+    await userEvent.click(screen.getByRole("button", { name: /Vizinho/ }));
+    vi.mocked(ponte.redeLer).mockResolvedValue({ ...REDE, redes: [casa] });
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(nomes()).toEqual(["Casa", "Escritório", "Vizinho", "Nova"]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(nomes()).toEqual(["Casa"]));
   });
 
   it("o que o sistema não deixa a conta fazer vira uma frase e abre o painel completo", async () => {
