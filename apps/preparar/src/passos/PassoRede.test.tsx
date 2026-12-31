@@ -45,8 +45,24 @@ describe("a rede", () => {
   it("cabo ligado sem internet não passa", async () => {
     maquina.rede = { ...NO_CABO, internet: MUDA };
     render(<PassoRede aoConectar={conectou} />);
-    expect(await screen.findByText(/não chega à internet/)).toBeInTheDocument();
+    expect(await screen.findByText(/a internet não respondeu/)).toBeInTheDocument();
     expect(conectou).not.toHaveBeenCalled();
+  });
+
+  it("rede ligada que o sistema diz não responder avisa, e a pessoa segue se quiser", async () => {
+    maquina.rede = { ...NA_REDE, internet: MUDA };
+    render(<PassoRede aoConectar={conectou} />);
+    await screen.findByText("A rede está ligada, mas a internet não respondeu. Escolha outra, ou continue assim mesmo.");
+    expect(conectou).not.toHaveBeenCalled();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Continuar" }));
+    await waitFor(() => expect(conectou).toHaveBeenCalledWith("Rede Exemplo"));
+  });
+
+  it("sem rede nenhuma não há como continuar", async () => {
+    maquina.rede = SEM_REDE;
+    render(<PassoRede aoConectar={conectou} />);
+    await screen.findByText("Escolha a rede e digite a senha.");
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
   });
 
   it("senha errada fica na pergunta, diz por quê, e a certa segue", async () => {

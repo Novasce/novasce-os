@@ -20,7 +20,7 @@ export function situacaoDaRede(r: EstadoRede | null): { texto: string; tom: "ok"
     return { texto: `Esta máquina já está na internet, ${r.cabo ? "pelo cabo" : emUso ? `pela rede ${emUso}` : "por outra ligação"}.`, tom: "ok" };
   if (semRede(r.internet)) return { texto: semLista(r) ?? "Escolha a rede e digite a senha.", tom: "neutro" };
   if (r.internet.porque === "pagina") return { texto: "Esta rede pede que você entre numa página. Abra o navegador, entre e volte aqui.", tom: "alerta" };
-  return { texto: "A rede está ligada, mas não chega à internet. Escolha outra.", tom: "alerta" };
+  return { texto: "A rede está ligada, mas a internet não respondeu. Escolha outra, ou continue assim mesmo.", tom: "alerta" };
 }
 
 function semLista(r: EstadoRede): string | null {
@@ -163,7 +163,8 @@ export function PassoRede({ aoConectar }: { aoConectar: (rede: string) => void }
 
   const situacao = linhaDeEstado();
   const nadaPorPerto = rede && semLista(rede);
-  const podeIr = escolhida ? !precisaDeSenha || senha !== "" : rede?.internet.tem === true;
+  // Rede ligada e sem resposta não prende ninguém aqui: a rede pode barrar só a conferência do sistema.
+  const podeIr = escolhida ? !precisaDeSenha || senha !== "" : rede !== null && !semRede(rede.internet);
   return (
     <form className="passo" onSubmit={mandar}>
       <Titulo tamanho="grande">Qual é a rede?</Titulo>

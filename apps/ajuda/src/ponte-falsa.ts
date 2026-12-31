@@ -8,7 +8,7 @@ export const zero = async () => 0;
 export const um = async () => 1;
 /** `?rede=fora` ou `?resultado=guardado`: sem internet. Com `&volta=3000`, ela volta depois desse tempo. */
 const TEM: Internet = { tem: true, porque: null, desde: null, desdeQueLigou: false };
-let agora: Internet = q.get("rede") === "fora" || q.get("resultado") === "guardado" ? { ...TEM, tem: false, porque: "wifi-mudo", desde: new Date().setHours(14, 5, 0, 0) / 1000 } : TEM;
+let agora: Internet = q.get("rede") === "fora" || q.get("resultado") === "guardado" ? { ...TEM, tem: false, porque: "sem-rede", desde: new Date().setHours(14, 5, 0, 0) / 1000 } : TEM;
 const ouvintes = new Set<(i: Internet | null) => void>();
 if (!agora.tem && q.has("volta")) setTimeout(() => { agora = TEM; ouvintes.forEach((f) => f(TEM)); }, Number(q.get("volta")));
 export const internet = async () => agora;

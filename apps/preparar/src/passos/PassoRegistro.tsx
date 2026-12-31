@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { Botao, Titulo } from "@novasce/ui";
+import { Botao, semRede, Titulo } from "@novasce/ui";
 import { api, frase } from "../api";
 import { formatarCodigo, type Acao, type Registro } from "../estado";
 
@@ -45,15 +45,21 @@ export function lerRegistro(registro: Registro): Leitura {
   }
 }
 
-/** Logo depois de ligar, o Wi-Fi ainda está entrando: espera uns 20 segundos antes de dizer que não há. */
+/**
+ * Logo depois de ligar, o Wi-Fi ainda está entrando: espera uns 20 segundos antes de dizer que não há. Com
+ * rede ligada e sem resposta, espera uns 4, que o sistema pode estar conferindo, e o pedido tenta assim mesmo.
+ */
 async function esperarInternet(continua: () => boolean): Promise<boolean> {
+  let ligada = 0;
   for (let vez = 0; vez < 10 && continua(); vez += 1) {
     if (vez > 0) await new Promise((r) => setTimeout(r, 2_000));
     const rede = await api.redeLer().catch(() => null);
     // Se o serviço de rede não responde, quem diz se deu é o próprio pedido.
     if (rede === null || rede.internet.tem) return true;
+    ligada = semRede(rede.internet) ? 0 : ligada + 1;
+    if (ligada === 3) return true;
   }
-  return false;
+  return ligada > 0;
 }
 
 const MOSTRA_APROVADA_MS = 1_200;

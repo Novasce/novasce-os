@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { api } from "../api";
-import { ligarMaquina, NA_REDE, SEM_REDE } from "../teste-maquina";
+import { ligarMaquina, MUDA, NA_REDE, SEM_REDE } from "../teste-maquina";
 
 vi.mock("../api", async (original) => {
   const { api, frase } = await original<typeof import("../api")>();
@@ -65,6 +65,18 @@ describe("o código", () => {
     await passar(0);
     expect(screen.getByRole("heading", { name: /^Qual é a rede/ })).toBeInTheDocument();
     expect(maquina.disco.passo).toBe("rede");
+  });
+
+  it("rede ligada que o sistema diz não responder: pede o código assim mesmo, e a falha deixa registrar depois", async () => {
+    maquina.rede = { ...NA_REDE, internet: MUDA };
+    vi.mocked(api.registrar).mockRejectedValueOnce("A resposta não chegou.");
+    render(<App />);
+    for (let vez = 0; vez < 4; vez += 1) await passar(2_000);
+    expect(screen.queryByText("Esta máquina está sem internet.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Registrar depois" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    for (let vez = 0; vez < 4; vez += 1) await passar(2_000);
+    expect(screen.getByText("R7M 2PX")).toBeInTheDocument();
   });
 
   it("na máquina que já tinha registro, o antigo não conta como aprovação", async () => {
