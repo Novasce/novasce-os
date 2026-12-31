@@ -11,6 +11,7 @@ serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
 ksni = "0.2"
 notify = "6"
 

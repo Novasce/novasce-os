@@ -243,12 +243,30 @@ pub fn segurar_vivo(c: &novasce_casa::caminhos::Caminhos) -> std::io::Result<std
     std::fs::create_dir_all(c.estado_novasce())?;
     let f = std::fs::File::create(vivo(c))?;
     f.lock()?;
+    // A hora do arquivo é a hora em que este serviço abriu.
+    f.set_modified(std::time::SystemTime::now())?;
     Ok(f)
 }
 
-pub fn esta_vivo(c: &novasce_casa::caminhos::Caminhos) -> bool {
-    std::fs::File::open(vivo(c))
-        .is_ok_and(|f| matches!(f.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock)))
+/// Desde quando o serviço está de pé; nada se ele não está.
+pub fn vivo_desde(c: &novasce_casa::caminhos::Caminhos) -> Option<chrono::DateTime<chrono::Utc>> {
+    let f = std::fs::File::open(vivo(c)).ok()?;
+    matches!(f.try_lock_shared(), Err(std::fs::TryLockError::WouldBlock))
+        .then(|| f.metadata().and_then(|m| m.modified()).ok())?
+        .map(Into::into)
+}
+
+/// O nome deste computador como vai no commit e na cópia: "notebook-da-ana".
+pub fn nome_desta_maquina() -> String {
+    use novasce_casa::sistema::nome_para_arquivo;
+    novasce_casa::sinal_local::SinalLocal::padrao()
+        .maquina()
+        .map(|m| nome_para_arquivo(&m.name))
+        .unwrap_or_else(|_| {
+            nome_para_arquivo(
+                &std::fs::read_to_string("/etc/hostname").unwrap_or_else(|_| "computador".into()),
+            )
+        })
 }
 
 #[cfg(test)]
@@ -394,10 +412,10 @@ mod testes {
     fn so_esta_vivo_enquanto_o_servico_segura() {
         let d = tempfile::tempdir().unwrap();
         let c = novasce_casa::caminhos::Caminhos::em(d.path());
-        assert!(!esta_vivo(&c));
+        assert_eq!(vivo_desde(&c), None);
         let f = segurar_vivo(&c).unwrap();
-        assert!(esta_vivo(&c));
+        assert!(vivo_desde(&c).is_some());
         drop(f);
-        assert!(!esta_vivo(&c));
+        assert_eq!(vivo_desde(&c), None);
     }
 }
