@@ -25,6 +25,10 @@ jobs:
         run: bash tests/versao.test.sh
       - name: cara nova (guardar e devolver a mesa)
         run: python3 -I tests/cara.test.py
+      - name: cara nova (os avisos e as janelas ao lado)
+        run: |
+          python3 -I tests/avisos.test.py
+          node --test tests/ao-lado.test.js
       - name: instalador da casa (kickstart, política e pendrive)
         run: |
           python3 -m venv /tmp/ks

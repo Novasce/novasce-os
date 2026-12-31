@@ -4,6 +4,7 @@ plasma/plasmoids/com.novasce.linha
 plasma/plasmoids/com.novasce.avisos
 plasma/desktoptheme/novasce-cara-nova
 kwin/decorations/kwin4_decoration_qml_novasce
+kwin/scripts/com.novasce.aolado
 color-schemes/NovasceCaraNova.colors
 fonts/novasce-cara-nova
 novasce/cara-nova
