@@ -8,6 +8,8 @@ use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
 pub const CAMINHO_PAPEL: &str = "/etc/novasce/papel";
+/// A máquina que ainda usa um coletor instalado à mão tem este arquivo, e o da imagem não manda em dobro.
+pub const SEM_COLETOR: &str = "/etc/novasce/sem-coletor";
 pub const CAMINHO_VARIANTE: &str = "/usr/share/novasce/variante";
 pub const CAMINHO_OS_RELEASE: &str = "/usr/lib/os-release";
 pub const TRAVA_DOS_AGENTES: &str = "/run/novasce-agentes/rodada.lock";

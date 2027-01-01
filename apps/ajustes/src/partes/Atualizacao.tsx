@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useLeitura, usePedido } from "../leitura";
 import { Moldura } from "../Moldura";
 import * as ponte from "../ponte";
+import { BuscaSegurada, OutraVersao } from "./Volta";
 
 const haDias = (d: number) => (d === 0 ? "feita hoje" : d === 1 ? "feita ontem" : `feita há ${d} dias`);
 
@@ -20,8 +21,8 @@ export function Atualizacao({ semRede }: { semRede: boolean }) {
   return (
     <Moldura
       parte="atualizacao"
-      titulo={pronta ? "Uma versão pronta" : "A sua versão"}
-      resumo="O computador busca a versão nova toda semana e só reinicia quando você manda."
+      titulo={pronta ? "Uma versão pronta" : a?.volta.situacao === "nova" ? "De volta à anterior" : "A sua versão"}
+      resumo={a && a.volta.segurada !== null ? "A busca por versão nova do sistema está segurada." : "O computador busca a versão nova toda semana e só reinicia quando você manda."}
       leitura={leitura}
       pedido={pedido}
       semRede={semRede ? (pronta ? "Sem internet. A versão pronta já está na máquina e pode entrar." : "Sem internet. A busca por versão nova volta sozinha.") : null}
@@ -49,6 +50,8 @@ export function Atualizacao({ semRede }: { semRede: boolean }) {
                   )}
                 </div>
               </>
+            ) : a.volta.segurada !== null ? (
+              <BuscaSegurada volta={a.volta} pedido={pedido} />
             ) : a.antiga ? (
               <p className="muda">Faz {a.dias} dias que não aparece versão nova, e a busca é toda semana. Pode ser que ela tenha parado: peça ajuda para a Novasce olhar.</p>
             ) : (
@@ -57,7 +60,7 @@ export function Atualizacao({ semRede }: { semRede: boolean }) {
           </section>
           <dl className="versoes">
             <div className="linha"><dt>A versão de agora</dt><dd>{a.atual ?? "Sem número"}{a.dias === null ? "" : `, ${haDias(a.dias)}`}</dd></div>
-            <div className="linha"><dt>A de antes</dt><dd>{a.anterior ? `${a.anterior}, guardada na máquina` : "Nenhuma guardada"}</dd></div>
+            <OutraVersao volta={a.volta} pedido={pedido} />
           </dl>
         </div>
       ) : null}

@@ -113,3 +113,47 @@ for (const width of [1060, 860])
       }
     }
   });
+
+/** A volta de versão: do primeiro toque ao pedido feito, só o texto e os botões mudam. */
+for (const [caso, busca, primeiro, segundo] of [
+  ["voltar", "volta=antes", "Voltar", "Voltar e reiniciar"],
+  ["voltar, com tudo o que muda junto", "volta=antes&avisos", "Voltar", "Voltar e reiniciar"],
+  ["voltar, com o sistema recusando", "volta=antes&recusa", "Voltar", "Voltar e reiniciar"],
+  ["ir para a nova", "volta=nova&dias=3", "Ir para a nova", "Ir e reiniciar"],
+] as const)
+  test(`Ajustes: ${caso} em dois toques não move nada`, async ({ page }) => {
+    await page.goto(`${ABRE}?parte=atualizacao&${busca}`);
+    const FIXOS = [".topo", ".conteudo", ".nova", ".versoes", ".outra", ".outra dt", ".pe", ".pe .status"];
+    const toque = page.getByRole("button", { name: primeiro, exact: true });
+    const lugar = await toque.boundingBox();
+    const antes = await lugares(page, FIXOS);
+    await toque.click();
+    expect(await page.getByRole("button", { name: "Deixar como está" }).boundingBox()).toEqual(lugar);
+    const ultimo = page.getByRole("button", { name: segundo });
+    await expect(ultimo).not.toHaveAttribute("aria-disabled");
+    expect(await lugares(page, FIXOS)).toEqual(antes);
+    // O texto inteiro cabe no lugar dele.
+    expect(await page.evaluate(() => { const d = document.querySelector(".outra dd")!; return d.scrollHeight - d.clientHeight; })).toBe(0);
+    const onde = await ultimo.boundingBox();
+    await ultimo.click();
+    await expect(page.getByText("Pedindo à máquina.")).toBeVisible();
+    expect(await ultimo.boundingBox()).toEqual(onde);
+    expect(await lugares(page, FIXOS)).toEqual(antes);
+    await expect(page.getByText(busca.includes("recusa") ? /Faltou espaço/ : /Fechando tudo/)).toBeVisible();
+    expect(await lugares(page, FIXOS)).toEqual(antes);
+  });
+
+test("Ajustes: a volta ocupa o mesmo lugar em todo estado", async ({ page }) => {
+  const visto: unknown[] = [];
+  for (const busca of ["volta=antes", "volta=antes&time", "volta=antes&aberto", "volta=nova&dias=0", "volta=nova&dias=16", "volta=nova&dias=16&time", "volta=pedida", "volta=nenhuma"]) {
+    await page.goto(`${ABRE}?parte=atualizacao&${busca}`);
+    await expect(page.locator(".outra")).toBeVisible();
+    if (busca.includes("aberto")) {
+      await page.getByRole("button", { name: "Voltar", exact: true }).click();
+      await expect(page.getByText(/A conta de bia/)).toBeVisible();
+    }
+    visto.push(await lugares(page, [".topo", ".conteudo", ".nova", ".versoes", ".outra", ".pe"]));
+    expect(await page.evaluate(() => ["html", ".conteudo", ".outra dd"].map((s) => { const e = document.querySelector(s)!; return e.scrollHeight - e.clientHeight; })), busca).toEqual([0, 0, 0]);
+  }
+  for (const v of visto) expect(v).toEqual(visto[0]);
+});

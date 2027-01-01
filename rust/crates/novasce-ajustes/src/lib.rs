@@ -12,3 +12,4 @@ pub mod rede;
 #[cfg(target_os = "linux")]
 pub mod rede_nm;
 pub mod som;
+pub mod versao;

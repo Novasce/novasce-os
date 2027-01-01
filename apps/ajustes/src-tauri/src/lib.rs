@@ -70,6 +70,10 @@ pub fn rodar() {
             comandos::maquina_abrir,
             comandos::atualizacao_ler,
             comandos::reiniciar,
+            comandos::versao_aberto,
+            comandos::versao_trocar,
+            comandos::versao_deixar,
+            comandos::versao_soltar,
             comandos::abrir_completos,
             comandos::abrir_atalhos,
         ])

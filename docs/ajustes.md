@@ -1,6 +1,6 @@
 # Os Ajustes da casa
 
-Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem senha de administrador e sem serviço ligado: lê quando a janela está aberta. A exceção é a conta da máquina que trabalha sozinha, que é da máquina e não da pessoa.
+Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa e sem serviço ligado: lê quando a janela está aberta. Só duas partes pedem a senha de administrador: voltar de versão e a conta da máquina que trabalha sozinha, que é da máquina e não da pessoa.
 
 - `novasce-ajustes` abre na Rede; `novasce-ajustes som` abre direto na parte (`rede`, `som`, `letra`, `conta`, `maquina`, `atualizacao`, `completos`). Com a janela aberta, ela vem para a frente naquela parte.
 - O que funciona está em `rust/crates/novasce-ajustes` e em `apps/ajustes/src/leitura.ts`; a aparência, só em `apps/ajustes/src/estilo.css`.
@@ -15,7 +15,7 @@ Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem
 | Letra | `kscreen-doctor`: a escala de cada tela | o KWin guarda a escala |
 | Conta | `id`, `getent` e `preferencias.json` | é a mesma preferência que o Começar grava |
 | A máquina, só na que trabalha sozinha | `/etc/novasce/conta-da-maquina.json` e o Tenancy; muda pelo `novasce-helper`, com a senha de administrador | o arquivo é da máquina (`docs/conta-da-maquina.md`) |
-| Atualização | `rpm-ostree status` e as notas, como a barra | só lê; reiniciar é o mesmo pedido da barra |
+| Atualização | `rpm-ostree status` e as notas, como a barra; voltar de versão, pelo `novasce-helper` (`docs/voltar-versao.md`) | reiniciar é o mesmo pedido da barra; a troca de versão fica na ordem do bootc |
 
 ## A rede
 

@@ -6,4 +6,5 @@ pub mod manha;
 pub mod partida;
 #[cfg(target_os = "linux")]
 pub mod rede;
+pub mod segurada;
 pub mod volta;

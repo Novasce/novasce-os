@@ -4,7 +4,9 @@
 //! Um pedido por vez, num fio só: o que atrasa não empilha, o minuto seguinte manda a foto de agora.
 use novasce_core::config::{Config, ErroConfig, CONFIG_DA_IMAGEM, CONFIG_DA_MAQUINA};
 use novasce_core::contrato::{EstadoDaSessao, SessaoNaFoto};
-use novasce_core::sistema::{ler_papel, rodada_em_andamento, CAMINHO_PAPEL, TRAVA_DOS_AGENTES};
+use novasce_core::sistema::{
+    ler_papel, rodada_em_andamento, CAMINHO_PAPEL, SEM_COLETOR, TRAVA_DOS_AGENTES,
+};
 use novasce_core::tenancy::{ClienteTenancy, ErroTenancy};
 use novasce_core::token::{GuardaDoToken, CAMINHO_DA_MAQUINA};
 use novasce_core::{gravar, saude};
@@ -15,8 +17,6 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// A máquina que ainda usa o programa instalado à mão tem este arquivo, e aqui nada sai em dobro.
-pub const SEM_COLETOR: &str = "/etc/novasce/sem-coletor";
 /// Some quando a máquina reinicia. Não tem segredo: qualquer conta lê.
 pub const ESTADO: &str = "/run/novasce-sinal-minuto/estado.json";
 

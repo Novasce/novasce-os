@@ -202,6 +202,30 @@ pub fn impede_reiniciar(conta: &str, conta_sede: &str) -> Option<String> {
     }
 }
 
+/// Como `impede_reiniciar`, com tudo o que houver, e não só a primeira coisa.
+#[cfg(target_os = "linux")]
+pub fn tudo_o_que_impede(conta: &str, conta_sede: &str) -> Vec<String> {
+    match listar() {
+        Ok(l) => cada_motivo(conta, &agentes_agora(), &l, conta_sede),
+        Err(_) => vec!["Não deu para ver se outra conta está aberta.".into()],
+    }
+}
+
+/// Uma frase por conta aberta, e uma dos agentes.
+pub fn cada_motivo(conta: &str, agentes: &str, l: &[Sessao], conta_sede: &str) -> Vec<String> {
+    let mut frases = vec![];
+    if pode_reiniciar(agentes, &[], conta_sede) == PodeReiniciar::AgentesEmRodada {
+        frases.push("Os agentes estão numa rodada. Espere ela terminar.".into());
+    }
+    for s in l {
+        let pode = pode_reiniciar_de(conta, "", std::slice::from_ref(s), conta_sede);
+        if let Some(f) = motivo(&pode).filter(|f| !frases.contains(f)) {
+            frases.push(f);
+        }
+    }
+    frases
+}
+
 #[cfg(target_os = "linux")]
 pub fn listar() -> Result<Vec<Sessao>, String> {
     let con = zbus::blocking::Connection::system().map_err(|e| e.to_string())?;
@@ -375,6 +399,21 @@ mod testes {
             pode("inactive\n", &[ana, com_estado("5", "luan", "closing")]),
             PodeReiniciar::Sim
         );
+    }
+
+    #[test]
+    fn cada_coisa_aberta_ganha_a_sua_frase() {
+        let l = [
+            s("3", "ana"),
+            s("5", "luan"),
+            s("6", "luan"),
+            s("2", "sede"),
+            com_estado("7", "bia", "closing"),
+        ];
+        assert!(cada_motivo("ana", "inactive\n", &l[..1], "sede").is_empty());
+        let f = cada_motivo("ana", "activating\n", &l, "sede");
+        assert_eq!(f.len(), 2, "{f:?}");
+        assert!(f[0].contains("agentes") && f[1].contains("luan"));
     }
 
     #[test]

@@ -46,5 +46,18 @@ export type EstadoAtualizacao = {
   dias: number | null;
   antiga: boolean;
   pronta: { versao: string; importante: boolean; muda: string; custo: string } | null;
-  anterior: string | null;
+  volta: Volta;
+};
+
+/** A outra versão guardada na máquina: a de antes, ou a nova depois de uma volta. */
+export type Volta = {
+  situacao: "nenhuma" | "antes" | "nova";
+  outra: string | null;
+  /** Já pedida: entra no próximo reinício. */
+  pedida: boolean;
+  /** Há quantos dias a busca por versão nova está segurada. */
+  segurada: number | null;
+  lembrar: boolean;
+  administra: boolean;
+  avisos: string[];
 };

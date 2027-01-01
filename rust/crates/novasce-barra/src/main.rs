@@ -7,6 +7,7 @@ mod servico {
         self, deve_abrir, dia_de_trabalho, tenancy_responde, EstadoManha, AVISO_FORA,
     };
     use novasce_barra::partida::esperar_config;
+    use novasce_barra::segurada;
     use novasce_barra::volta::{self, rodada};
     use novasce_casa::abrir::{abrir_tenancy, rodar_solto};
     use novasce_casa::caminhos::Caminhos;
@@ -353,9 +354,36 @@ mod servico {
         true
     }
 
+    /// Lembra que a máquina está numa versão antiga e sem atualização do sistema (docs/voltar-versao.md).
+    fn lembrar_da_volta(ctx: &Ctx) {
+        let lembrete = segurada::lembrar(&ctx.c, ctx.conta_sede, agora_unix());
+        let Some((texto, marca)) = lembrete else {
+            return;
+        };
+        let c = ctx.c.clone();
+        std::thread::spawn(move || {
+            let r = notify_rust::Notification::new()
+                .appname("Novasce OS")
+                .icon("novasce-atualizacao")
+                .summary(segurada::TITULO)
+                .body(&texto)
+                .action("abrir", "Abrir os Ajustes")
+                .timeout(notify_rust::Timeout::Never)
+                .show();
+            let Ok(h) = r else { return };
+            segurada::marcar(&c, &marca);
+            h.wait_for_action(|acao| {
+                if acao == "abrir" {
+                    let _ = rodar_solto(&["novasce-ajustes", "atualizacao"]);
+                }
+            });
+        });
+    }
+
     fn ciclo_atualizacao(ctx: Ctx, tx: Sender<Pedido>, pedidos_aviso: Receiver<()>) {
         let mut sinal: Option<ksni::Handle<Pronta>> = None;
         loop {
+            lembrar_da_volta(&ctx);
             let status = status_ostree().unwrap_or_default();
             let notas = versoes::buscar_remota(&ctx.casa.atualizacao.notas_url)
                 .unwrap_or_else(|_| versoes::ler_local(&ctx.casa.atualizacao.notas_local));

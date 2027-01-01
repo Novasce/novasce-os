@@ -11,7 +11,7 @@ use novasce_core::sistema::{
 use novasce_core::tenancy::{ClienteTenancy, ErroTenancy};
 use novasce_core::token::GuardaDoToken;
 use novasce_helper::acoes::{self, Ambiente, ExecutorReal};
-use novasce_helper::{conta_da_maquina, troca};
+use novasce_helper::{conta_da_maquina, troca, versao};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{IsTerminal, Write};
@@ -66,6 +66,11 @@ enum Comando {
     },
     /// Marca a máquina como preparada.
     Concluir,
+    /// Volta à versão de antes ou vai para a nova, sem dizer qual: só há uma de cada.
+    Versao {
+        #[command(subcommand)]
+        acao: versao::Acao,
+    },
 }
 
 #[derive(Subcommand)]
@@ -197,6 +202,14 @@ fn executar(comando: Comando) -> Result<(), String> {
         Comando::Concluir => {
             acoes::concluir(&amb).map_err(|e| e.to_string())?;
             emitir(json!({"evento": "concluido"}));
+        }
+        Comando::Versao { acao } => {
+            if matches!(acao, versao::Acao::Voltar | versao::Acao::Ir) {
+                versao::abrir_o_disco().map_err(|_| versao::ErroVersao::Recusado.to_string())?;
+            }
+            let feito = versao::fazer(&amb, acao, versao::quem_pediu(), versao::agora())
+                .map_err(|e| e.to_string())?;
+            emitir(feito.evento());
         }
     }
     Ok(())
@@ -382,6 +395,17 @@ mod testes {
         ));
         let erro = pedido(&["tirar", "tudo"]).err().unwrap();
         assert_eq!(pedido_errado(&erro), "Não conheço esse acesso.");
+    }
+
+    #[test]
+    fn trocar_de_versao_nao_aceita_nada_de_fora() {
+        for acao in ["voltar", "ir", "deixar", "soltar", "conferir"] {
+            assert!(Cli::try_parse_from(["novasce-helper", "versao", acao]).is_ok());
+            assert!(
+                Cli::try_parse_from(["novasce-helper", "versao", acao, "2026.11.21.1"]).is_err()
+            );
+        }
+        assert!(Cli::try_parse_from(["novasce-helper", "versao"]).is_err());
     }
 
     #[test]

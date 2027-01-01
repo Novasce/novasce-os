@@ -20,7 +20,7 @@ const SOM: EstadoSom = {
   saidas: [{ id: "caixa", nome: "Caixa", emUso: true, ligado: true }, { id: "tv", nome: "TV", emUso: false, ligado: false }],
   microfones: [],
 };
-const VERSAO: EstadoAtualizacao = { atual: "2026.12.20.1", dias: 8, antiga: false, anterior: "2026.12.13.1", pronta: { versao: "2026.12.28.1", importante: true, muda: "Acha a impressora sozinho.", custo: "Leva 2 minutos." } };
+const VERSAO: EstadoAtualizacao = { atual: "2026.12.20.1", dias: 8, antiga: false, volta: { situacao: "antes", outra: "2026.12.13.1", pedida: false, segurada: null, lembrar: false, administra: false, avisos: [] }, pronta: { versao: "2026.12.28.1", importante: true, muda: "Acha a impressora sozinho.", custo: "Leva 2 minutos." } };
 const falha = (tipo: Falha["tipo"], mensagem: string): Falha => ({ tipo, mensagem });
 
 beforeEach(() => {
@@ -282,11 +282,5 @@ describe("Som, Letra, Conta e Atualização", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sim, reiniciar" }));
     expect(await screen.findByText(motivo)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reiniciar agora" })).toBeEnabled();
-  });
-
-  it("a versão de antes só informa: não há botão de voltar", async () => {
-    await abrir("atualizacao");
-    expect(await screen.findByText(/2026\.12\.13\.1/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /voltar|antes/i })).toBeNull();
   });
 });

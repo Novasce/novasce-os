@@ -50,6 +50,10 @@ export const maquinaAbrir = (qual: Qual): Promise<void> => (f ? falsa.nada() : i
 
 export const atualizacaoLer = (): Promise<EstadoAtualizacao> => (f ? falsa.atualizacaoLer() : i("atualizacao_ler"));
 export const reiniciar = (): Promise<void> => (f ? falsa.nada() : i("reiniciar"));
+export const versaoAberto = (): Promise<string[]> => (f ? falsa.versaoAberto() : i("versao_aberto"));
+export const versaoTrocar = (pedido: "voltar" | "ir"): Promise<void> => (f ? falsa.versaoTrocar() : i("versao_trocar", { pedido }));
+export const versaoDeixar = (): Promise<void> => (f ? falsa.versaoDeixar() : i("versao_deixar"));
+export const versaoSoltar = (): Promise<void> => (f ? falsa.versaoSoltar() : i("versao_soltar"));
 
 export const abrirCompletos = (parte: Parte): Promise<void> => (f ? falsa.nada() : i("abrir_completos", { parte }));
 export const abrirAtalhos = (): Promise<void> => (f ? falsa.nada() : i("abrir_atalhos"));

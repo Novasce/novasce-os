@@ -5,3 +5,5 @@ set -euo pipefail
 
 # O de minuto em minuto confere o papel ao ligar: na máquina de uma pessoa, ele não sobe.
 systemctl enable novasce-sinal.timer novasce-sinal-minuto.service
+# Depois de uma volta de versão, solta a busca automática quando a máquina sai da versão de antes.
+systemctl enable novasce-versao.service
