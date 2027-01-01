@@ -36,8 +36,9 @@ BindReadOnlyPaths=/var/lib/novasce
 # Sem /var não há /var/run, onde o programa procuraria o barramento que avisa da volta da rede.
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 InaccessiblePaths=-/etc/NetworkManager -/etc/ssh
-# O shadow e o gshadow não entram aqui: o SELinux não deixa o systemd cobri-los, e o serviço não ligaria. Eles são
-# 0000, e este root não tem poder para passar por cima disso, nem para mudar a permissão (o /etc é só leitura).
+# O shadow e o gshadow não entram aqui: o SELinux não deixa o systemd cobri-los, e o serviço não ligaria. O shadow é
+# 0000, e este root não tem poder para passar por cima disso, nem para mudar a permissão (o /etc é só leitura). O
+# gshadow pode se ler, e só tem nomes de grupo.
 # O /etc e o /var de cada versão também aparecem por aqui.
 InaccessiblePaths=-/sysroot -/ostree
 # Não vê os processos de ninguém.

@@ -293,7 +293,10 @@ na 'sed -e "/^ExecCondition=/d; /^Restart/d; /^WatchdogSec=/d; s/^Type=.*/Type=o
   -e "s#^ExecStart=.*#ExecStart=/usr/bin/bash -c \"for f in /var/lib/novasce/maquina.json /etc/shadow /etc/gshadow /etc/ssh/sshd_config /etc/NetworkManager/system-connections/casa.nmconnection; do test -s \$\$f \&\& head -c1 \$\$f >/dev/null \&\& echo \$\$f; done >/run/caixa/le; chmod 644 /etc/shadow \&\& echo chmod >>/run/caixa/le; true\"#" \
   /usr/lib/systemd/system/novasce-sinal-minuto.service >/run/systemd/system/caixa.service
   systemctl daemon-reload; systemctl start caixa.service; cat /run/caixa/le' || true
-confere_na "dentro da caixa só o token se lê: nem shadow, nem chave de SSH, nem senha de Wi-Fi" "grep -qx /var/lib/novasce/maquina.json /run/caixa/le && test \$(wc -l </run/caixa/le) = 1"
+confere_na "dentro da caixa se lê o token, e não o shadow, a chave de SSH nem a senha de Wi-Fi" "grep -qx /var/lib/novasce/maquina.json /run/caixa/le && ! grep -v -x -e /var/lib/novasce/maquina.json -e /etc/gshadow /run/caixa/le"
+# O gshadow se lê nesta imagem, e o SELinux não deixa cobrir. Ele só tem nomes de grupo: nenhum tem senha.
+na 'stat -c "%a %U %n" /etc/shadow /etc/gshadow'
+confere_na "nenhum grupo tem senha" "! cut -d: -f2 /etc/gshadow | grep -v -x -e '' -e '!' -e '!!' -e '*' -e '!\*'"
 na 'systemctl stop novasce-sinal-minuto.service tenancy-falso.service; rm /etc/novasce/config.toml /var/lib/novasce/maquina.json; echo notebook >/etc/novasce/papel' || true
 
 passo "Soltar sem trocar de versão, e o prazo: na que tem esta tela, só onde ninguém vê o lembrete, e na que não tem"
