@@ -4,7 +4,7 @@ Em Ajustes, Atualização, quem administra a máquina volta à versão de antes 
 
 ## Como o sistema se comporta
 
-Lido no código do bootc (`37cc156`, 29/12/2026), do ostree (`0f8a717`), do rpm-ostree (`1c2f7d1`) e do uupd (`0e849b1`). O bootc guarda uma lista em ordem: a primeira é a que liga. "Em uso" é a que está ligada agora.
+Lido no código das versões que estão na imagem: bootc 1.17.1, rpm-ostree 2026.3 e uupd 1.5.10. O bootc mais novo (29/12/2026) se comporta igual. O bootc guarda uma lista em ordem: a primeira é a que liga. "Em uso" é a que está ligada agora.
 
 | Caso | A lista | O que o `bootc rollback` faz | Fonte |
 |---|---|---|---|

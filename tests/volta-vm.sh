@@ -36,7 +36,8 @@ RUN cd /src && cargo build --release --locked -p novasce-helper && install -D ta
 EOF
 
 passo "Três versões: a de antes ($V1), a nova ($V2) e uma que sai depois ($V3)"
-# A de antes não tem a cara nova. A política só se abre aqui, para aceitar o registro local sem assinatura.
+# A de antes não tem a cara nova. A política é a da casa, com o registro local a mais, que não assina.
+LIVRE='[{"type":"insecureAcceptAnything"}]'
 for v in $V1 $V2 $V3; do
   extra=true
   [ "$v" = "$V1" ] && extra="rm -rf /usr/bin/novasce-cara /usr/share/plasma/wallpapers/com.novasce.entrada"
@@ -47,7 +48,8 @@ COPY system_files/usr/lib/systemd/system/novasce-versao.service /usr/lib/systemd
 COPY system_files/usr/lib/tmpfiles.d/novasce-versao.conf /usr/lib/tmpfiles.d/
 RUN systemctl enable sshd.service novasce-versao.service && systemctl set-default multi-user.target \
  && systemctl disable uupd.timer && $extra \
- && echo '{"default":[{"type":"insecureAcceptAnything"}]}' >/etc/containers/policy.json \
+ && jq '.transports.docker["10.0.2.2:5000"] = $LIVRE | .transports["containers-storage"][""] = $LIVRE' /etc/containers/policy.json >/tmp/p \
+ && cat /tmp/p >/etc/containers/policy.json \
  && printf '[[registry]]\nlocation="10.0.2.2:5000"\ninsecure=true\n' >/etc/containers/registries.conf.d/99-volta.conf \
  && echo "$v" >/usr/share/novasce/volta-vm
 EOF
@@ -108,7 +110,11 @@ confere_ordem() {
 }
 ligada() { confere "ligada em $1" test "$(na cat /usr/share/novasce/volta-vm)" = "$1"; }
 pede() { na PKEXEC_UID=1000 /usr/libexec/novasce/novasce-helper versao "$1" | tee /dev/stderr; }
-busca() { na 'uupd --json --log-level debug --disable-module-flatpak --disable-module-brew --disable-module-distrobox' 2>&1 | grep -o '"disabled_by_config":[a-z]*' || true; }
+busca() {
+  na 'uupd --json --log-level debug --disable-module-flatpak --disable-module-brew --disable-module-distrobox' >"$T/uupd.log" 2>&1 || true
+  grep -o '"disabled_by_config":[a-z]*' "$T/uupd.log" || true
+  grep -iE 'module_fail|"level":"ERROR"' "$T/uupd.log" | cut -c1-600 || true
+}
 
 espera_ligar
 ligada $V1
@@ -120,13 +126,14 @@ passo "Sai a $V2, e a máquina atualiza pelo uupd"
 publica $V2
 busca
 confere_ordem "preparada" "$V2* $V1"
+[ "$falhas" -eq 0 ] || exit 1
 reiniciar
 ligada $V2
 confere_ordem "depois de atualizar" "$V2 $V1"
 
 passo "Uso depois da atualização: conta, senha, rede, papel e a cara nova numa conta fechada"
 na 'useradd -m -G wheel ana && useradd -m bia && echo "bia:cata-vento-7" | chpasswd && echo oi > /home/bia/arquivo.txt
-  echo notebook > /etc/novasce/papel
+  mkdir -p /etc/novasce && echo notebook > /etc/novasce/papel
   printf "[connection]\nid=casa\ntype=wifi\n[wifi]\nssid=casa\n" > /etc/NetworkManager/system-connections/casa.nmconnection
   chmod 600 /etc/NetworkManager/system-connections/casa.nmconnection
   runuser -u bia -- mkdir -p /home/bia/.local/state/novasce/cara/antes
