@@ -1,0 +1,27 @@
+# Prova da volta de versão numa máquina virtual (tests/volta-vm.sh). Só lê o repositório e não publica nada.
+name: volta
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/volta.yml"
+      - "tests/volta-vm.sh"
+      - "rust/crates/novasce-helper/src/versao.rs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: volta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  volta-vm:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Liberar espaço
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 ovmf buildah jq
+      - run: df -h / /var/tmp && ls -l /dev/kvm && sudo bash tests/volta-vm.sh
