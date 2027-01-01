@@ -336,7 +336,7 @@ fn acertar(amb: &Ambiente, v: &Versoes) -> io::Result<Contas> {
     let antes = Contas::ler(&amb.caminho(CONTAS));
     let sem_marca = antes.is_none();
     let mut c = antes.unwrap_or_default();
-    let daqui = resumo_das_contas(&amb.raiz);
+    let (daqui, gente_daqui) = (resumo_das_contas(&amb.raiz), gente_e_senhas(&amb.raiz));
     c.resumos.retain(|id, _| v.guardadas.contains(id));
     if sem_marca {
         c.ligadas.clone_from(&v.guardadas);
@@ -348,10 +348,11 @@ fn acertar(amb: &Ambiente, v: &Versoes) -> io::Result<Contas> {
         (
             o,
             resumo_das_contas(&raiz),
+            gente_e_senhas(&raiz),
             ha_conta_so_la(&amb.raiz, &raiz),
         )
     });
-    let Some((o, de_la, falta_la)) = outra else {
+    let Some((o, de_la, gente_de_la, falta_la)) = outra else {
         // Não há outra: a daqui é a única que sobrou.
         c = ficar_em_dia(c, &v.atual);
         (c.levou, c.falta, c.mudou_la) = (None, false, false);
@@ -367,9 +368,10 @@ fn acertar(amb: &Ambiente, v: &Versoes) -> io::Result<Contas> {
         // A que estava em dia não existe mais. Uma terceira só existe se alguém a prendeu à mão: continua valendo.
         !v.guardadas.contains(&c.em_dia)
     } else {
-        // Nasceu dela numa atualização, com as mesmas contas. Ou recebeu as contas dela num pedido, e desde
+        // Nasceu dela numa atualização, com as mesmas contas e senhas. Os grupos não contam: o Aurora pode pôr
+        // a pessoa num grupo novo antes desta conferência. Ou recebeu as contas dela num pedido, e desde
         // então nada mudou lá: se a luz caiu antes de irem de novo, o resumo de lá é outro.
-        let nasceu = !c.ligadas.contains(&aqui) && daqui == de_la;
+        let nasceu = !c.ligadas.contains(&aqui) && gente_daqui == gente_de_la;
         let recebeu = c
             .levou
             .as_ref()
@@ -441,15 +443,26 @@ fn terminar(amb: &Ambiente, v: &Versoes, mut c: Contas, daqui: String) -> io::Re
     Ok(c)
 }
 
-/// Quem entra na máquina, com a senha e os grupos de cada um, num número só (FNV-1a, 64 bits).
-fn resumo_das_contas(raiz: &Path) -> String {
+/// Quem entra na máquina, com a senha de cada um. Só se compara na memória: nada daqui se grava nem se escreve.
+fn gente_e_senhas(raiz: &Path) -> Vec<String> {
     let ler = |arquivo: &str| fs::read_to_string(raiz.join(arquivo)).unwrap_or_default();
-    let (passwd, shadow, grupos) = (ler("etc/passwd"), ler("etc/shadow"), ler("etc/group"));
+    let (passwd, shadow) = (ler("etc/passwd"), ler("etc/shadow"));
     let mut linhas = Vec::new();
     for login in versao::contas_de_gente(&passwd) {
         for texto in [&passwd, &shadow] {
             linhas.extend(linha_de(texto, &login));
         }
+    }
+    linhas.sort();
+    linhas
+}
+
+/// Quem entra na máquina, com a senha e os grupos de cada um, num número só (FNV-1a, 64 bits).
+fn resumo_das_contas(raiz: &Path) -> String {
+    let ler = |arquivo: &str| fs::read_to_string(raiz.join(arquivo)).unwrap_or_default();
+    let (passwd, grupos) = (ler("etc/passwd"), ler("etc/group"));
+    let mut linhas = gente_e_senhas(raiz);
+    for login in versao::contas_de_gente(&passwd) {
         linhas.extend(grupos.lines().filter_map(|l| {
             let (grupo, gente) = (l.split(':').next()?, l.rsplit(':').next()?);
             gente
@@ -1396,6 +1409,52 @@ mod testes {
         m.reiniciar();
         m.fazer(Acao::Conferir).unwrap();
         assert!(contas(&m).falta && m.parada(ANTES));
+    }
+
+    /// A máquina usa a de antes, e a nova chega por uma atualização comum, com as mesmas contas.
+    fn acabou_de_atualizar() -> Maquina {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.ligar(ANTES);
+        for v in [ANTES, NOVA] {
+            let etc = m.da(v).join("etc");
+            fs::write(etc.join("passwd"), "ana:x:1000:1000::/home/ana:/bin/bash\n").unwrap();
+            fs::write(etc.join("shadow"), "ana:dela:20000::::::\n").unwrap();
+            fs::write(etc.join("group"), "wheel:x:10:ana\nplugdev:x:46:\n").unwrap();
+        }
+        *m.lista.borrow_mut() = vec![ANTES];
+        m.fazer(Acao::Conferir).unwrap();
+        *m.lista.borrow_mut() = vec![NOVA, ANTES];
+        m
+    }
+
+    /// O sistema põe a pessoa num grupo ao ligar a versão nova, antes da conferência. Ninguém voltou de versão:
+    /// a nova fica em dia, e trocar a senha nela não segura a busca.
+    #[test]
+    fn grupo_mudado_pela_atualizacao_nao_segura_a_busca() {
+        let m = acabou_de_atualizar();
+        m.reiniciar();
+        fs::write(
+            m.da(NOVA).join("etc/group"),
+            "wheel:x:10:ana\nplugdev:x:46:ana\n",
+        )
+        .unwrap();
+        m.fazer(Acao::Conferir).unwrap();
+        assert_eq!(contas(&m).versao, NOVA);
+        conta(&m, "ana", 1000, "outra");
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(!contas(&m).falta && !contas(&m).mudou_la);
+        assert!(!m.parada(NOVA));
+    }
+
+    /// Com outra senha, a que ligou agora não toma o lugar da que estava em dia.
+    #[test]
+    fn versao_que_nasce_com_outra_senha_nao_fica_em_dia() {
+        let m = acabou_de_atualizar();
+        conta(&m, "ana", 1000, "trocada");
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert_eq!(contas(&m).versao, ANTES);
     }
 
     /// As contas vieram pela tela, a conferência falhou ao ligar, e a pessoa já mudou algo: continua em dia.

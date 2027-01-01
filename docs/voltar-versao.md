@@ -52,6 +52,7 @@ A versão que ligou por fora dos Ajustes (`sudo bootc rollback` ou o menu de lig
 - **Por que levar de novo ao desligar, e não só avisar:** o aviso depende de alguém ler, e a janela já está fechando. Levar de novo não pede nada a ninguém. Se a luz cair no meio, a conferência ao ligar vê que falta algo e não copia nada por cima.
 - **Se a conferência de antes da busca falhar,** a busca segue: um defeito nosso não pode deixar as máquinas sem atualização de segurança para sempre.
 - **A primeira volta de cada máquina** vai para uma versão que ainda não tem esta tela. Para sair dela com as contas, é esperar a busca, que volta em 14 dias. Pelo menu de ligar se chega à nova, mas com as contas de antes, e a tela diz isso.
+- **Numa atualização comum,** a versão nova fica em dia se nasceu com as mesmas contas e senhas. Os grupos não entram nessa conta, porque o `aurora-groups.service` pode mudar os de uma pessoa antes da conferência.
 - **Conta criada na versão que ligou por fora** fica só nela, e o número dela pode ser o mesmo de outra conta da versão em dia. Antes de criar conta, ir para a versão em dia.
 
 ## A busca automática segurada
