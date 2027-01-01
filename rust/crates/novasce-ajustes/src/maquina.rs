@@ -5,7 +5,9 @@ use crate::conta;
 use crate::falha::{Falha, Sistema, Tipo};
 use novasce_casa::ajudante::Ajudante;
 use novasce_casa::nucleo::conta_da_maquina::{self, ContaDaMaquina, Fato, Qual, CAMINHO_DA_CONTA};
-use novasce_casa::nucleo::{ler_papel, Maquina, Papel, CAMINHO_PAPEL};
+use novasce_casa::nucleo::{
+    ler_papel, rodada_em_andamento, Maquina, Papel, CAMINHO_PAPEL, TRAVA_DOS_AGENTES,
+};
 use novasce_casa::sinal_local::ErroLocal;
 use serde::Serialize;
 use std::path::Path;
@@ -105,9 +107,26 @@ fn nao_deu(mensagem: impl Into<String>) -> Falha {
     Falha::nova(Tipo::NaoDeu, mensagem)
 }
 
-/// Guarda o nome e o e-mail. Confere antes, para um erro de digitação não pedir a senha à toa; o ajudante
-/// confere de novo. Devolve se a máquina virou a autora do git (sem e-mail, o autor fica como estava).
+/// O nome ficou guardado, e isto foi o que houve com o autor do git.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Guardada {
+    /// A máquina virou a autora (sem e-mail, o autor fica como estava).
+    pub autor: bool,
+    /// O git não aceitou: a frase diz por quê e o que fazer.
+    pub aviso: Option<String>,
+}
+
+const NAO_MUDOU: &str = "O nome ficou guardado, mas o autor do git não mudou.";
+
+/// Como `guardar`, para quem já está nos Ajustes: o que falta é uma falha, com o mesmo botão para repetir.
 pub fn gravar(ajudante: &Ajudante, nome: &str, email: &str) -> Result<bool, Falha> {
+    let g = guardar(ajudante, nome, email)?;
+    g.aviso.map_or(Ok(g.autor), |aviso| Err(nao_deu(aviso)))
+}
+
+/// Guarda o nome e o e-mail. Confere antes, para um erro de digitação não pedir a senha à toa; o ajudante
+/// confere de novo. O git que não grava não desfaz o resto, nem impede de seguir.
+pub fn guardar(ajudante: &Ajudante, nome: &str, email: &str) -> Result<Guardada, Falha> {
     let c = ContaDaMaquina::nova(nome, email).map_err(|e| nao_deu(e.to_string()))?;
     let mut args = vec!["conta-da-maquina", "gravar", "--nome", &c.nome];
     if let Some(email) = c.email.as_deref() {
@@ -116,13 +135,20 @@ pub fn gravar(ajudante: &Ajudante, nome: &str, email: &str) -> Result<bool, Falh
     let resposta = ajudante
         .pedir(&args, None, "conta-da-maquina")
         .map_err(nao_deu)?;
-    match resposta["git"].as_str() {
-        Some("mudou") => Ok(true),
-        Some("sem-email") => Ok(false),
-        _ => Err(nao_deu(
-            "O nome ficou guardado, mas o autor do git não mudou. Tente de novo.",
-        )),
-    }
+    let git = resposta["git"].as_str();
+    Ok(Guardada {
+        autor: git == Some("mudou"),
+        aviso: match git {
+            Some("mudou" | "sem-email") => None,
+            Some("preso") => Some(format!("{NAO_MUDOU} O git dos agentes está no meio de outra gravação, ou parou nela. Guarde de novo em Ajustes, A máquina, depois de reiniciar.")),
+            _ => Some(format!("{NAO_MUDOU} Guarde de novo em Ajustes, A máquina.")),
+        },
+    })
+}
+
+/// Os agentes estão numa rodada agora? Tirar um acesso no meio dela pode pará-la.
+pub fn rodada(raiz: &Path) -> bool {
+    rodada_em_andamento(&em(raiz, TRAVA_DOS_AGENTES))
 }
 
 /// Os acessos como estão agora. Pede a senha de administrador: a pasta dos agentes é fechada.
@@ -166,7 +192,8 @@ pub struct Acesso {
     pub abre: bool,
 }
 
-/// De quem é cada acesso. Só se afirma o que dá para provar; o resto é "não sei".
+/// De quem é cada acesso. Só se afirma o que dá para provar; o resto é "não sei". Sem saber quem cuida da
+/// máquina, o e-mail guardado como o dela pode ser o de uma pessoa, e não prova nada.
 pub fn montar(fatos: &[Fato], email_dela: Option<&str>, cuida: &Cuida) -> Vec<Acesso> {
     let igual = |a: &str, b: Option<&str>| b.is_some_and(|b| a.eq_ignore_ascii_case(b));
     let da_pessoa = match cuida {
@@ -183,7 +210,11 @@ pub fn montar(fatos: &[Fato], email_dela: Option<&str>, cuida: &Cuida) -> Vec<Ac
                 Some(true) if f.da_maquina => De::Maquina,
                 // Antes da máquina: quem pôs o próprio e-mail nela não vira dono nenhum por isso.
                 Some(true) if conta.is_some_and(|c| igual(c, da_pessoa)) => De::Pessoa,
-                Some(true) if conta.is_some_and(|c| igual(c, email_dela)) => De::Maquina,
+                Some(true)
+                    if da_pessoa.is_some() && conta.is_some_and(|c| igual(c, email_dela)) =>
+                {
+                    De::Maquina
+                }
                 Some(true) => De::NaoSei,
             };
             Acesso {
@@ -314,11 +345,17 @@ mod testes {
         );
         assert_eq!(de(claude(Some("bia@exemplo.com")), dela, &ana), De::NaoSei);
         assert_eq!(de(claude(None), dela, &ana), De::NaoSei);
-        // Sem saber quem cuida, um e-mail diferente do dela não vira pessoa.
-        assert_eq!(
-            de(claude(Some("ana@exemplo.com")), dela, &Cuida::SemRede),
-            De::NaoSei
-        );
+        // Sem saber quem cuida, o e-mail guardado como o dela pode ser o de uma pessoa: nada se afirma.
+        for cuida in [
+            Cuida::SemRede,
+            Cuida::NaoSei,
+            Cuida::SemRegistro,
+            Cuida::Ninguem,
+        ] {
+            for email in ["ana@exemplo.com", "maquina@exemplo.com"] {
+                assert_eq!(de(claude(Some(email)), dela, &cuida), De::NaoSei);
+            }
+        }
         // Quem pôs o próprio e-mail na máquina continua sendo a pessoa.
         assert_eq!(
             de(
@@ -393,8 +430,19 @@ mod testes {
             Ok(false)
         );
         assert!(!std::fs::read_to_string(&visto).unwrap().contains("--email"));
-        let falha = gravar(&ajudante(&script("nao-mudou")), "Oficina", "a@exemplo.com");
-        assert!(falha.unwrap_err().mensagem.contains("Tente de novo"));
+        // O nome ficou: no Preparar segue, com o aviso; nos Ajustes a frase diz o que falta.
+        for (git, diz) in [
+            ("nao-mudou", "Guarde de novo"),
+            ("preso", "depois de reiniciar"),
+        ] {
+            let a = ajudante(&script(git));
+            let g = guardar(&a, "Oficina", "a@exemplo.com").unwrap();
+            let aviso = g.aviso.unwrap();
+            assert!(!g.autor && aviso.starts_with("O nome ficou guardado") && aviso.contains(diz));
+            assert!(!aviso.contains(['\u{2014}', '\u{00b7}']));
+            let falha = gravar(&a, "Oficina", "a@exemplo.com").unwrap_err();
+            assert_eq!(falha.mensagem, aviso);
+        }
     }
 
     #[test]

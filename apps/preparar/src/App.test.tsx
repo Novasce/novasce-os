@@ -68,7 +68,7 @@ describe("as quatro perguntas, do notebook apagado ao pronto", () => {
     maquina.diz({ evento: "aprovado", maquina: "m1" });
     await titulo("Que nome ela tem?");
     expect(screen.getByText("O número é a máquina e não muda.")).toBeInTheDocument();
-    expect(await screen.findByText("Quem cuida dela: Ana Exemplo. Recebe o aviso se ela sumir.")).toBeInTheDocument();
+    expect(await screen.findByText("Quem cuida dela: Ana Exemplo. Se ela sumir, quem cuida das máquinas no Tenancy recebe o aviso.")).toBeInTheDocument();
     expect(screen.getByText("Conta própria: ela trabalha com o nome dela, não com o seu.")).toBeInTheDocument();
     expect(botao("Concluir")).toBeDisabled();
     await pessoa.type(screen.getByLabelText("Nome dela"), "Oficina");
@@ -198,6 +198,17 @@ describe("desligar em cada pergunta e ligar de novo", () => {
     await titulo("Tudo pronto");
     // A lista do time não se busca de novo: depois do dono, o Tenancy não a abre mais.
     expect(maquina.pedidos).toEqual(["time", "conta ana@exemplo.com", "concluir"]);
+  });
+
+  it("a trava que o git largou não prende o Concluir, e o fim diz o que ficou por fazer", async () => {
+    const { maquina } = ligar({ passo: "dono", papel: "autonoma", registro: "aprovado" });
+    maquina.avisoDoGit = "O nome ficou guardado, mas o autor do git não mudou.";
+    await titulo("Que nome ela tem?");
+    await userEvent.type(screen.getByLabelText("Nome dela"), "Oficina");
+    await userEvent.click(botao("Concluir"));
+    await titulo("Tudo pronto");
+    expect(screen.getByText("O nome ficou guardado, mas o autor do git não mudou.")).toBeInTheDocument();
+    expect(maquina.pedidos).toEqual(["nome Oficina", "concluir"]);
   });
 
   it("pergunta 4 da que trabalha sozinha: volta ao nome, já com o que foi guardado", async () => {

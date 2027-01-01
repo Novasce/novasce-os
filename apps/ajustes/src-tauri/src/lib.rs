@@ -66,6 +66,7 @@ pub fn rodar() {
             comandos::maquina_cuida,
             comandos::maquina_gravar,
             comandos::maquina_acessos,
+            comandos::maquina_rodada,
             comandos::maquina_tirar,
             comandos::maquina_abrir,
             comandos::atualizacao_ler,

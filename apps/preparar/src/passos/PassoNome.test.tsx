@@ -14,7 +14,7 @@ const VAZIA = { nome: "", email: "" };
 beforeEach(() => {
   vi.resetAllMocks();
   falso.quemCuida.mockResolvedValue({ cuida: { tipo: "ninguem" }, noTenancy: "novasce-autonoma-3f2a" });
-  falso.guardarNome.mockResolvedValue(undefined);
+  falso.guardarNome.mockResolvedValue(null);
 });
 const abrir = (conta = VAZIA, contas: string[] = []) => {
   const despachar = vi.fn();
@@ -30,24 +30,34 @@ describe("Que nome ela tem?", () => {
     await userEvent.click(screen.getByRole("button", { name: "Concluir" }));
     const conta = { nome: "Oficina", email: "" };
     expect(falso.guardarNome).toHaveBeenCalledWith(conta);
-    await waitFor(() => expect(despachar).toHaveBeenCalledWith({ tipo: "nome-guardado", conta }));
+    await waitFor(() => expect(despachar).toHaveBeenCalledWith({ tipo: "nome-guardado", conta, aviso: null }));
   });
 
   it("quando não guarda, diz por quê, mantém o que foi digitado e deixa tentar de novo", async () => {
-    falso.guardarNome.mockRejectedValueOnce({ tipo: "nao-deu", mensagem: "O nome ficou guardado, mas o autor do git não mudou. Tente de novo." });
+    falso.guardarNome.mockRejectedValueOnce({ tipo: "nao-deu", mensagem: "A senha de administrador não foi aceita, ou o pedido foi cancelado." });
     const despachar = abrir({ nome: "Oficina", email: "maquina@exemplo.com" });
     await userEvent.click(screen.getByRole("button", { name: "Concluir" }));
-    expect(await screen.findByText(/o autor do git não mudou\. Tente de novo/)).toBeInTheDocument();
+    expect(await screen.findByText(/senha de administrador não foi aceita/)).toBeInTheDocument();
     expect(despachar).not.toHaveBeenCalled();
     expect(screen.getByLabelText("E-mail dela, se já tiver")).toHaveValue("maquina@exemplo.com");
     await userEvent.click(screen.getByRole("button", { name: "Concluir" }));
     await waitFor(() => expect(despachar).toHaveBeenCalled());
   });
 
-  it("sem ninguém cuidando, diz onde escolher e não promete aviso", async () => {
+  it("o aviso de sumiço vai para quem cuida das máquinas, e não para quem cuida desta", async () => {
     abrir();
-    expect(await screen.findByText("Quem cuida dela: ninguém ainda. Escolha no Tenancy, em Máquinas.")).toBeInTheDocument();
-    expect(screen.queryByText(/Recebe o aviso/)).toBeNull();
+    expect(await screen.findByText("Quem cuida dela: ninguém ainda. Escolha no Tenancy, em Máquinas. Se ela sumir, quem cuida das máquinas no Tenancy recebe o aviso.")).toBeInTheDocument();
+  });
+
+  it("sem saber se ela está no Tenancy, não promete aviso", async () => {
+    for (const tipo of ["sem-registro", "sem-rede", "nao-sei"] as const) {
+      falso.quemCuida.mockResolvedValue({ cuida: { tipo }, noTenancy: null });
+      const despachar = vi.fn();
+      const tela = render(<PassoNome numero="n" conta={VAZIA} contas={[]} despachar={despachar} />);
+      await waitFor(() => expect(screen.queryByText(/perguntando/)).toBeNull());
+      expect(screen.queryByText(/recebe o aviso/)).toBeNull();
+      tela.unmount();
+    }
   });
 
   it("criar a conta de uma pessoa leva junto o que já foi digitado", async () => {

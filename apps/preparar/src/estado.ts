@@ -55,6 +55,8 @@ export type Estado = {
   conta: Conta;
   /** Na que trabalha sozinha, a pergunta 4 é o nome; a conta de uma pessoa se cria à parte. */
   criandoConta: boolean;
+  /** O que ficou por fazer ao guardar o nome, para dizer no fim. */
+  aviso: string | null;
   refazendo: boolean;
 };
 
@@ -72,7 +74,7 @@ export type Acao =
   | { tipo: "conta-criada"; login: string }
   | { tipo: "criar-conta"; conta: Conta }
   | { tipo: "voltar-ao-nome" }
-  | { tipo: "nome-guardado"; conta: Conta }
+  | { tipo: "nome-guardado"; conta: Conta; aviso: string | null }
   | { tipo: "concluir" };
 
 const PARADO: Registro = { tipo: "parado", trocou: false };
@@ -80,7 +82,7 @@ const PARADO: Registro = { tipo: "parado", trocou: false };
 export function estadoDe(inicio: Inicio): Estado {
   const { registro, conta, ...resto } = inicio;
   // A queda no meio da conta de uma pessoa volta a ela, e não ao nome.
-  return { ...resto, conta: { nome: conta?.nome ?? "", email: conta?.email ?? "" }, criandoConta: inicio.pessoa !== null, rede: null, registro: registro ? { tipo: registro } : PARADO };
+  return { ...resto, conta: { nome: conta?.nome ?? "", email: conta?.email ?? "" }, criandoConta: inicio.pessoa !== null, aviso: null, rede: null, registro: registro ? { tipo: registro } : PARADO };
 }
 
 export function reduzir(estado: Estado, acao: Acao): Estado {
@@ -93,7 +95,7 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
       return { ...estado, registro: PARADO, passo: "rede" };
     // O registro não vai junto: se ele ainda serve para o papel escolhido, a própria máquina diz.
     case "voltar-ao-papel":
-      return { ...estado, registro: PARADO, passo: "papel" };
+      return { ...estado, registro: PARADO, criandoConta: false, passo: "papel" };
     case "registro-iniciado":
       return { ...estado, registro: PARADO };
     case "evento-do-registro":
@@ -113,7 +115,7 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
     case "voltar-ao-nome":
       return { ...estado, criandoConta: false };
     case "nome-guardado":
-      return { ...estado, conta: acao.conta, passo: "pronto" };
+      return { ...estado, conta: acao.conta, aviso: acao.aviso, passo: "pronto" };
     case "concluir":
       return { ...estado, passo: "pronto" };
   }

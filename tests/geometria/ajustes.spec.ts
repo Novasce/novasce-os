@@ -80,7 +80,7 @@ for (const width of [1060, 860])
   test(`Ajustes, ${width} de largura: a conta da máquina confere, confirma, tira e falha sem mexer em nada em volta`, async ({ page }) => {
     const linhas = () => page.evaluate(() => [...document.querySelectorAll(".dados, .dados .nv-botao, .cabeca-acessos, .conferir, .versoes .linha, .acesso, .o-acesso, .lado-a, .lado-b, .topo, .pe")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
     const cortados = () => page.evaluate(() => [...document.querySelectorAll(".nota-acesso, .cima, .versoes dd, .pe .status")].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
-    for (const busca of ["", "&falha", "&nao-sai", "&sem-email"]) {
+    for (const busca of ["", "&falha", "&nao-sai", "&sem-email", "&rodada"]) {
       await page.setViewportSize({ width, height: 2000 });
       await page.goto(`${ABRE}?parte=maquina${busca}`);
       await expect(page.getByText("Ana Exemplo")).toBeVisible();
@@ -103,6 +103,7 @@ for (const width of [1060, 860])
         const primeiro = page.getByRole("button", { name: `Tirar desta máquina: ${nome}` });
         const lugar = await primeiro.boundingBox();
         await primeiro.click();
+        if (busca === "&rodada") await expect(page.getByText(/numa rodada agora/)).toBeVisible();
         await igual(`confirmando ${nome}`);
         expect(await page.getByRole("button", { name: "Agora não" }).boundingBox()).toEqual(lugar);
         await page.getByRole("button", { name: "Sim, tirar" }).click();

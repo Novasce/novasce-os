@@ -55,7 +55,10 @@ describe("estado do Preparar", () => {
     expect(criando).toMatchObject({ passo: "dono", criandoConta: true, conta });
     expect(reduzir(criando, { tipo: "voltar-ao-nome" })).toMatchObject({ criandoConta: false, conta });
     expect(reduzir(criando, { tipo: "conta-criada", login: "ana" })).toMatchObject({ passo: "dono", criandoConta: false, conta, contas: ["ana"] });
-    const pronto = reduzir(noNome, { tipo: "nome-guardado", conta });
+    // Voltar ao começo e refazer cai no nome, e não em "Contas pessoais".
+    const refeita = reduzir(reduzir(criando, { tipo: "voltar-ao-papel" }), { tipo: "papel-definido", papel: "autonoma", nome: "n" });
+    expect(reduzir(refeita, { tipo: "registrar-depois" })).toMatchObject({ passo: "dono", criandoConta: false, conta });
+    const pronto = reduzir(noNome, { tipo: "nome-guardado", conta, aviso: null });
     expect(pronto.passo).toBe("pronto");
     expect(lateral(pronto)[3].texto).toBe("✓ Nome: Oficina");
     // A máquina parou com a conta de uma pessoa pela metade: volta a ela, com o nome já guardado.

@@ -83,7 +83,7 @@ function Perguntas({ inicio }: { inicio: Inicio }) {
             despachar={despachar}
           />
         )}
-        {estado.passo === "pronto" && estado.papel && <PassoPronto papel={estado.papel} registrado={estado.registro.tipo !== "depois"} nome={estado.nome} />}
+        {estado.passo === "pronto" && estado.papel && <PassoPronto papel={estado.papel} registrado={estado.registro.tipo !== "depois"} nome={estado.nome} aviso={estado.aviso} />}
       </main>
     </div>
   );

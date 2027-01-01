@@ -10,6 +10,7 @@ use novasce_core::contrato::Papel;
 use novasce_core::sistema::{ler_papel, CAMINHO_PAPEL};
 use novasce_core::token::CAMINHO_DA_MAQUINA;
 use serde::Serialize;
+use std::os::unix::fs::MetadataExt;
 
 pub const CASA_DOS_AGENTES: &str = "/var/lib/novasce-agentes";
 /// O endereço da caixa que os agentes leem (`novasce-primeiro-uso`).
@@ -18,6 +19,8 @@ pub const RUNUSER: &str = "/usr/sbin/runuser";
 pub const ENV: &str = "/usr/bin/env";
 pub const TIMEOUT: &str = "/usr/bin/timeout";
 pub const GIT: &str = "/usr/bin/git";
+pub const PGREP: &str = "/usr/bin/pgrep";
+pub const RM: &str = "/usr/bin/rm";
 pub const RCLONE: &str = "/usr/bin/rclone";
 pub const TAILSCALE: &str = "/usr/bin/tailscale";
 /// Sempre o da conta dos agentes: o `/usr/bin/claude` e o `/usr/bin/codex` da imagem instalam o programa
@@ -25,6 +28,8 @@ pub const TAILSCALE: &str = "/usr/bin/tailscale";
 const CLAUDE: &str = "/var/lib/novasce-agentes/.local/bin/claude";
 const CODEX: &str = "/var/lib/novasce-agentes/.local/bin/codex";
 const SEGUNDOS: &str = "20";
+/// O git a põe enquanto grava o `.gitconfig`, e a tira no fim. Com ela lá, ninguém mais grava.
+const TRAVA_DO_GIT: &str = "/var/lib/novasce-agentes/.gitconfig.lock";
 
 /// O que aconteceu com o autor do git ao gravar a conta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -35,6 +40,8 @@ pub enum AutorDoGit {
     SemEmail,
     /// O nome ficou guardado e o git não respondeu: gravar de novo resolve.
     NaoMudou,
+    /// O nome ficou guardado, e o git está no meio de outra gravação, ou parou nela.
+    Preso,
 }
 
 fn so_na_que_trabalha_sozinha(amb: &Ambiente) -> Result<(), ErroHelper> {
@@ -64,6 +71,7 @@ pub fn gravar(amb: &Ambiente, conta: &ContaDaMaquina) -> Result<AutorDoGit, Erro
     let Some(email) = conta.email.as_deref() else {
         return Ok(AutorDoGit::SemEmail);
     };
+    tirar_trava_morta(amb);
     let por = |chave, valor| {
         como_agentes(
             amb,
@@ -75,9 +83,37 @@ pub fn gravar(amb: &Ambiente, conta: &ContaDaMaquina) -> Result<AutorDoGit, Erro
         Ok(_) => AutorDoGit::Mudou,
         Err(e) => {
             eprintln!("novasce-helper: o autor do git não mudou: {e}");
-            AutorDoGit::NaoMudou
+            if existe(amb, TRAVA_DO_GIT) {
+                AutorDoGit::Preso
+            } else {
+                AutorDoGit::NaoMudou
+            }
         }
     })
+}
+
+/// Tira a trava que uma queda de luz deixou. Só a que é de antes de a máquina ligar e sem nenhum git dos
+/// agentes de pé: as duas coisas, porque o relógio pode ter sido acertado no meio. Na dúvida, ela fica.
+fn tirar_trava_morta(amb: &Ambiente) {
+    let Ok(trava) = std::fs::symlink_metadata(amb.caminho(TRAVA_DO_GIT)) else {
+        return;
+    };
+    let stat = std::fs::read_to_string(amb.caminho("/proc/stat")).unwrap_or_default();
+    let ligou: Option<i64> = stat
+        .lines()
+        .find_map(|l| l.strip_prefix("btime "))
+        .and_then(|s| s.trim().parse().ok());
+    if ligou.is_none_or(|ligou| trava.mtime() >= ligou) {
+        return;
+    }
+    // Sem achar ninguém, o pgrep sai com 1 e não diz nada.
+    let ninguem = matches!(
+        como_agentes(amb, &[PGREP, "-u", "agentes", "-x", "git"]),
+        Err(ErroHelper::Comando { detalhe, .. }) if detalhe.is_empty()
+    );
+    if ninguem {
+        let _ = como_agentes(amb, &[RM, "-f", "--", TRAVA_DO_GIT]);
+    }
 }
 
 pub fn acessos(amb: &Ambiente) -> Result<Vec<Fato>, ErroHelper> {
@@ -330,6 +366,9 @@ mod testes {
                 if c == GIT {
                     return PathBuf::from("git");
                 }
+                if c == RM {
+                    return PathBuf::from("rm");
+                }
                 self.em(c)
             };
             let argv: Vec<PathBuf> = argv
@@ -545,6 +584,32 @@ mod testes {
         assert_eq!(gravar(&m.amb(), &dela).unwrap(), AutorDoGit::Mudou);
         assert_eq!(gravar(&m.amb(), &dela).unwrap(), AutorDoGit::Mudou);
         assert_eq!(m.git("user.email"), "maquina@exemplo.com");
+    }
+
+    /// A luz cai no meio de uma gravação do git, e a trava dele fica. Sem tirá-la, o git nunca mais grava.
+    #[test]
+    fn a_trava_largada_do_git_nao_impede_e_a_de_quem_esta_vivo_fica() {
+        let dela = conta("Oficina", "maquina@exemplo.com");
+        let agora = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+        let trava = format!("{CASA_DOS_AGENTES}/.gitconfig.lock");
+        let com_trava = |ligou: u64, git_vivo: bool| {
+            let m = Maquina::nova("autonoma");
+            m.por(&trava, "");
+            m.por("/proc/stat", &format!("cpu 1 2\nbtime {ligou}\n"));
+            m.programa(PGREP, if git_vivo { "echo 812" } else { "exit 1" });
+            let git = gravar(&m.amb(), &dela).unwrap();
+            // O nome fica guardado em qualquer caso.
+            let gravada = novasce_core::conta_da_maquina::ler(&m.em(CAMINHO_DA_CONTA));
+            assert_eq!(gravada.as_ref(), Some(&dela));
+            (git, m.em(&trava).exists(), m.git("user.name"))
+        };
+        // De antes de a máquina ligar: quem a pôs não existe mais.
+        let solta = (AutorDoGit::Mudou, false, "Oficina".to_string());
+        assert_eq!(com_trava(agora + 60, false), solta);
+        // De agora, ou com um git dos agentes de pé: pode ser de alguém vivo, e não se toca.
+        let fica = (AutorDoGit::Preso, true, String::new());
+        assert_eq!(com_trava(agora - 60, false), fica);
+        assert_eq!(com_trava(agora + 60, true), fica);
     }
 
     #[test]

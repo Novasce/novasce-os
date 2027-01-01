@@ -45,6 +45,7 @@ export const maquinaCuida = (): Promise<QuemCuida> => (f ? falsa.maquinaCuida() 
 /** Falso: sem e-mail, o autor do git ficou como estava. */
 export const maquinaGravar = (nome: string, email: string): Promise<boolean> => (f ? falsa.maquinaGravar(nome, email) : i("maquina_gravar", { nome, email }));
 export const maquinaAcessos = (): Promise<Acesso[]> => (f ? falsa.maquinaAcessos() : i("maquina_acessos"));
+export const maquinaRodada = (): Promise<boolean> => (f ? falsa.maquinaRodada() : i("maquina_rodada"));
 export const maquinaTirar = (qual: Qual): Promise<Acesso[]> => (f ? falsa.maquinaTirar(qual) : i("maquina_tirar", { qual }));
 export const maquinaAbrir = (qual: Qual): Promise<void> => (f ? falsa.nada() : i("maquina_abrir", { qual }));
 

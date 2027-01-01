@@ -164,8 +164,8 @@ test("Preparar, a que trabalha sozinha: o nome, a falha e a resposta do Tenancy 
   const lugares = () => page.evaluate(() => [".campos", ".sobre-ela", ".aviso-erro", ".acoes", ".acoes .nv-botao"].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [s, r.x, r.y, r.width, r.height]; }));
   const visto: unknown[] = [];
   for (const [cuida, frase] of [
-    [{ tipo: "pessoa", nome: "Ana Exemplo" }, "Ana Exemplo. Recebe o aviso se ela sumir."],
-    [{ tipo: "ninguem" }, "ninguém ainda"],
+    [{ tipo: "pessoa", nome: "Ana Exemplo" }, "Ana Exemplo. Se ela sumir, quem cuida das máquinas no Tenancy recebe o aviso."],
+    [{ tipo: "ninguem" }, "em Máquinas. Se ela sumir, quem cuida das máquinas no Tenancy recebe o aviso."],
     [{ tipo: "sem-rede" }, "sem internet"],
   ] as const) {
     await page.addInitScript(tauri, { rotulo: "main", respostas: { ...naPergunta, quem_cuida: { cuida, noTenancy: null } } });

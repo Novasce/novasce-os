@@ -21,7 +21,7 @@ export function aoReiniciar(papel: Papel, nome: string): string[] {
   }
 }
 
-export function PassoPronto({ papel, registrado, nome }: { papel: Papel; registrado: boolean; nome: string }) {
+export function PassoPronto({ papel, registrado, nome, aviso }: { papel: Papel; registrado: boolean; nome: string; aviso: string | null }) {
   const [erro, setErro] = useState("");
   const [marcada, setMarcada] = useState(false);
   const marcou = useRef(false);
@@ -49,6 +49,12 @@ export function PassoPronto({ papel, registrado, nome }: { papel: Papel; registr
           <li key={linha}>{linha}</li>
         ))}
       </ul>
+      {aviso && (
+        <p className="linha-estado linha-estado--alerta">
+          <span className="ponto" aria-hidden="true" />
+          {aviso}
+        </p>
+      )}
       {!registrado && (
         <p className="texto texto--apagado">
           O registro no Tenancy ficou para depois. Quando o módulo estiver no ar, registre pelo terminal com sudo

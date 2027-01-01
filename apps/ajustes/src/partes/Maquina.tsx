@@ -1,9 +1,9 @@
 import { Botao, Campo, quemCuidaDela } from "@novasce/ui";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLeitura, usePedido, type Pedido } from "../leitura";
 import { Moldura } from "../Moldura";
 import * as ponte from "../ponte";
-import { ACESSOS, DE_QUEM, notaDoAcesso } from "../textos";
+import { ACESSOS, DE_QUEM, NO_MEIO, notaDoAcesso } from "../textos";
 import type { Acesso, EstadoMaquina, Qual } from "../tipos";
 
 const SO_ADMINISTRA = "Só quem administra a máquina muda isto";
@@ -78,8 +78,28 @@ function Dados({ m, pedido, aoGuardar }: { m: EstadoMaquina; pedido: Pedido; aoG
   );
 }
 
+/** Há uma rodada dos agentes agora? Lido de novo enquanto a pessoa decide. `null`: ainda não veio. */
+function useRodada(olhando: boolean): boolean | null {
+  const [rodada, setRodada] = useState<boolean | null>(null);
+  useEffect(() => {
+    setRodada(null);
+    if (!olhando) return undefined;
+    let vale = true;
+    // Sem resposta, avisa: é o lado que não surpreende ninguém.
+    const ler = () => void ponte.maquinaRodada().then((r) => vale && setRodada(r)).catch(() => vale && setRodada(true));
+    ler();
+    const relogio = setInterval(ler, 3000);
+    return () => {
+      vale = false;
+      clearInterval(relogio);
+    };
+  }, [olhando]);
+  return rodada;
+}
+
 function Acessos({ m, pedido, acessos, aoVer }: { m: EstadoMaquina; pedido: Pedido; acessos: Acesso[] | null; aoVer: (a: Acesso[]) => void }) {
   const [confirma, setConfirma] = useState<Qual | null>(null);
+  const rodada = useRodada(confirma !== null);
   const travado = parado(m, pedido);
   const conferir = () => {
     setConfirma(null);
@@ -115,11 +135,11 @@ function Acessos({ m, pedido, acessos, aoVer }: { m: EstadoMaquina; pedido: Pedi
             <li key={qual} className="acesso">
               <div className="o-acesso">
                 <p className="cima"><span>{t.nome}</span><span className={`de de--${a?.de ?? "nao-sei"}`}>{DE_QUEM[a?.de ?? "nao-sei"]}</span></p>
-                <p className={certeza ? "nota-acesso atencao" : "nota-acesso"} title={a?.conta ?? undefined}>{certeza ? t.para : notaDoAcesso(qual, a)}</p>
+                <p className={certeza ? "nota-acesso atencao" : "nota-acesso"} title={a?.conta ?? undefined}>{certeza ? [rodada ? NO_MEIO : null, t.para].filter(Boolean).join(" ") : notaDoAcesso(qual, a)}</p>
               </div>
               <div className="lado-a">
                 {certeza ? (
-                  <Botao tamanho="pequeno" variante="primario" desligado={travado} onClick={() => void tirar(qual)}>{tirando ? "Tirando" : "Sim, tirar"}</Botao>
+                  <Botao tamanho="pequeno" variante="primario" desligado={travado ?? (rodada === null ? "Vendo se os agentes estão numa rodada" : undefined)} onClick={() => void tirar(qual)}>{tirando ? "Tirando" : "Sim, tirar"}</Botao>
                 ) : a?.abre ? (
                   <Botao tamanho="pequeno" desligado={pedido.fazendo ? travado : undefined} aria-label={`Abrir a página de ${t.nome}`} onClick={() => abrir(qual)}>Abrir</Botao>
                 ) : null}

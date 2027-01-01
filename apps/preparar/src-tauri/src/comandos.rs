@@ -162,10 +162,11 @@ pub fn quem_cuida() -> conta_da_maquina::QuemCuida {
     conta_da_maquina::quem_cuida(SinalLocal::padrao().maquina())
 }
 
-/// O nome e o e-mail da máquina, e a autoria do git. Repetir dá no mesmo.
+/// O nome e o e-mail da máquina, e a autoria do git. Repetir dá no mesmo. Devolve o aviso de que só o git não
+/// mudou: isso se acerta depois, e não prende ninguém aqui.
 #[tauri::command(async)]
-pub fn guardar_nome(s: State<Estado>, nome: String, email: String) -> Result<(), Falha> {
-    conta_da_maquina::gravar(&s.ajudante, &nome, &email).map(|_| ())
+pub fn guardar_nome(s: State<Estado>, nome: String, email: String) -> Result<Option<String>, Falha> {
+    conta_da_maquina::guardar(&s.ajudante, &nome, &email).map(|g| g.aviso)
 }
 
 #[tauri::command(async)]

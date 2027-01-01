@@ -31,6 +31,8 @@ export function ligarMaquina(antes: Partial<Inicio> = {}) {
     pedidos,
     rede: SEM_REDE as EstadoRede,
     registrada: false,
+    /** O que volta ao guardar o nome quando o git não aceita. */
+    avisoDoGit: null as string | null,
     ouvinte: undefined as ((e: EventoDoHelper) => void) | undefined,
     diz: (e: EventoDoHelper) => maquina.ouvinte?.(e),
   };
@@ -80,6 +82,7 @@ export function ligarMaquina(antes: Partial<Inicio> = {}) {
   falso.guardarNome.mockImplementation(async (conta) => {
     pedidos.push(`nome ${conta.nome} ${conta.email}`.trim());
     disco.conta = { nome: conta.nome, email: conta.email || null };
+    return maquina.avisoDoGit;
   });
   falso.prepararSede.mockImplementation(anota("sede", () => undefined));
   falso.concluir.mockImplementation(anota("concluir", () => undefined));

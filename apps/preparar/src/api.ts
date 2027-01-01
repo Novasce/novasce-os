@@ -39,7 +39,8 @@ export const api = {
   listarTime: () => invoke<MembroDoTime[]>("listar_time"),
   criarConta: (pessoa: Pessoa, senha: string) => invoke<string>("criar_conta", { pessoa, senha }),
   quemCuida: () => invoke<QuemCuida>("quem_cuida"),
-  guardarNome: (conta: Conta) => invoke<void>("guardar_nome", conta),
+  /** O que volta é o aviso de que só o autor do git não mudou. Nulo: deu tudo certo. */
+  guardarNome: (conta: Conta) => invoke<string | null>("guardar_nome", conta),
   prepararSede: () => invoke<void>("preparar_sede"),
   concluir: () => invoke<void>("concluir"),
   reiniciar: () => invoke<void>("reiniciar"),

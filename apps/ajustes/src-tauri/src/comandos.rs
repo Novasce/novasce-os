@@ -157,6 +157,12 @@ pub fn maquina_acessos(s: State<Estado>) -> R<Vec<maquina::Acesso>> {
     Ok(lista(&s, maquina::conferir(&s.ajudante)?))
 }
 
+/// Os agentes estão numa rodada? Só para avisar antes do segundo toque.
+#[tauri::command(async)]
+pub fn maquina_rodada() -> bool {
+    maquina::rodada(Path::new("/"))
+}
+
 #[tauri::command(async)]
 pub fn maquina_tirar(s: State<Estado>, qual: Qual) -> R<Vec<maquina::Acesso>> {
     Ok(lista(&s, maquina::tirar(&s.ajudante, qual)?))

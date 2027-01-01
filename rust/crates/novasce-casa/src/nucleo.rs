@@ -10,7 +10,9 @@ pub use novasce_core::contrato::{
     TokenDaPessoa as DeviceToken,
 };
 pub use novasce_core::gravar::{ao_lado, de_uma_vez, por_no_lugar};
-pub use novasce_core::sistema::{ler_papel, nome_da_maquina, CAMINHO_PAPEL};
+pub use novasce_core::sistema::{
+    ler_papel, nome_da_maquina, rodada_em_andamento, CAMINHO_PAPEL, TRAVA_DOS_AGENTES,
+};
 pub use novasce_core::token::{
     MaquinaSalva as TokenMaquina, CAMINHO_DA_MAQUINA as CAMINHO_MAQUINA,
 };

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import * as ponte from "../ponte";
-import { ACESSOS, notaDoAcesso } from "../textos";
+import { ACESSOS, NO_MEIO, notaDoAcesso } from "../textos";
 import type { Acesso, EstadoMaquina, Qual } from "../tipos";
 
 vi.mock("../ponte");
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.mocked(ponte.maquinaLer).mockResolvedValue(MAQUINA);
   vi.mocked(ponte.maquinaCuida).mockResolvedValue({ cuida: { tipo: "pessoa", nome: "Ana Exemplo" }, noTenancy: "novasce-autonoma-3f2a" });
   vi.mocked(ponte.maquinaAcessos).mockResolvedValue(LISTA);
+  vi.mocked(ponte.maquinaRodada).mockResolvedValue(false);
 });
 
 const botao = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -122,6 +123,21 @@ describe("A conta da máquina", () => {
     expect(within(linha("Claude")).getByText("Sem acesso")).toBeInTheDocument();
   });
 
+  it("com os agentes numa rodada, avisa antes do segundo toque", async () => {
+    let responde: (rodando: boolean) => void = () => undefined;
+    vi.mocked(ponte.maquinaRodada).mockReturnValueOnce(new Promise((r) => { responde = r; }));
+    await conferida();
+    expect(ponte.maquinaRodada).not.toHaveBeenCalled();
+    await userEvent.click(botao("Tirar desta máquina: Claude"));
+    // Enquanto não sabe, o segundo toque não anda.
+    await userEvent.click(botao("Sim, tirar"));
+    expect(ponte.maquinaTirar).not.toHaveBeenCalled();
+    responde(true);
+    expect(await screen.findByText(/^Os agentes estão numa rodada agora, e ela pode parar no meio\./)).toBeInTheDocument();
+    // É um aviso: quem administra ainda pode tirar.
+    await waitFor(() => expect(botao("Sim, tirar")).not.toHaveAttribute("aria-disabled"));
+  });
+
   it("o que não saiu continua na lista, com a frase e o botão de tentar de novo", async () => {
     vi.mocked(ponte.maquinaTirar).mockRejectedValue({ tipo: "nao-deu", mensagem: "O Claude não confirmou a saída. O acesso pode continuar aqui. Tente de novo." });
     await conferida();
@@ -143,6 +159,7 @@ describe("A conta da máquina", () => {
   });
 
   it("todo acesso que sai diz o que para de funcionar, e nenhum texto usa travessão nem ponto do meio", () => {
+    expect(NO_MEIO).not.toMatch(/[\u2014\u2013\u00b7]/);
     for (const q of ["git", "claude", "codex", "drive"] as const) expect(ACESSOS[q].para).toBeTruthy();
     for (const q of Object.keys(ACESSOS) as Qual[])
       for (const a of [null, acesso(q), acesso(q, { de: "pessoa", conta: "ana@exemplo.com" }), acesso(q, { de: "maquina" })])

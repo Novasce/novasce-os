@@ -32,8 +32,8 @@ export function PassoNome({ numero, conta, contas, despachar }: Props) {
     setOcupado(true);
     setErro("");
     try {
-      await api.guardarNome(agora);
-      despachar({ tipo: "nome-guardado", conta: agora });
+      const aviso = await api.guardarNome(agora);
+      despachar({ tipo: "nome-guardado", conta: agora, aviso });
     } catch (falha) {
       setErro(frase(falha));
       setOcupado(false);
@@ -62,7 +62,8 @@ export function PassoNome({ numero, conta, contas, despachar }: Props) {
       <div className="sobre-ela">
         <p className="texto">
           Quem cuida dela: {quemCuidaDela(cuida)}
-          {cuida?.tipo === "pessoa" ? " Recebe o aviso se ela sumir." : ""}
+          {/* Quem recebe é quem cuida das máquinas lá, e não quem cuida desta. */}
+          {cuida?.tipo === "pessoa" || cuida?.tipo === "ninguem" ? " Se ela sumir, quem cuida das máquinas no Tenancy recebe o aviso." : ""}
         </p>
         <p className="texto">Conta própria: ela trabalha com o nome dela, não com o seu.</p>
       </div>

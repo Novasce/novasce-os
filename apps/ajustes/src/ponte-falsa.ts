@@ -136,6 +136,8 @@ export async function maquinaAcessos(): Promise<Acesso[]> {
   if (q.has("falha")) throw { tipo: "nao-deu", mensagem: "A senha de administrador não foi aceita, ou o pedido foi cancelado." } satisfies Falha;
   return structuredClone(acessos);
 }
+/** `&rodada`: os agentes estão trabalhando agora. */
+export const maquinaRodada = async () => q.has("rodada");
 export async function maquinaTirar(qual: Qual): Promise<Acesso[]> {
   await pausa(300);
   if (q.has("nao-sai")) throw { tipo: "nao-deu", mensagem: "O Claude não confirmou a saída. O acesso pode continuar aqui. Tente de novo." } satisfies Falha;
