@@ -23,7 +23,7 @@ const ANA = { id: "u1", name: "Ana Exemplo", email: "ana@exemplo.com", role: "DE
  * pedido fica em `pedidos`. O `api` precisa estar trocado por `vi.fn()` no teste.
  */
 export function ligarMaquina(antes: Partial<Inicio> = {}) {
-  const disco: Inicio = { passo: "papel", registro: null, pessoa: null, refazendo: false, papel: null, contas: [], nome: "novasce", ...antes };
+  const disco: Inicio = { passo: "papel", registro: null, pessoa: null, refazendo: false, papel: null, contas: [], nome: "novasce", conta: null, ...antes };
   const falso = vi.mocked(api);
   const pedidos: string[] = [];
   const maquina = {
@@ -75,6 +75,11 @@ export function ligarMaquina(antes: Partial<Inicio> = {}) {
     disco.pessoa = null;
     disco.contas.push("ana");
     return "ana";
+  });
+  falso.quemCuida.mockResolvedValue({ cuida: { tipo: "pessoa", nome: "Ana Exemplo" }, noTenancy: "novasce-autonoma-3f2a" });
+  falso.guardarNome.mockImplementation(async (conta) => {
+    pedidos.push(`nome ${conta.nome} ${conta.email}`.trim());
+    disco.conta = { nome: conta.nome, email: conta.email || null };
   });
   falso.prepararSede.mockImplementation(anota("sede", () => undefined));
   falso.concluir.mockImplementation(anota("concluir", () => undefined));

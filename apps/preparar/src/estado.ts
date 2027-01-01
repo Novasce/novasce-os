@@ -4,6 +4,9 @@ export type Passo = "papel" | "rede" | "registro" | "dono" | "pronto";
 /** `id`: a pessoa veio da lista do time. Sem ele, foi digitada. */
 export type Pessoa = { id: string | null; nome: string; email: string };
 
+/** O nome e o e-mail da máquina que trabalha sozinha. `email` vazio: fica para depois. */
+export type Conta = { nome: string; email: string };
+
 /** O que o aplicativo devolve ao abrir (`comecar`, no comandos.rs). */
 export type Inicio = {
   passo: Passo;
@@ -13,6 +16,7 @@ export type Inicio = {
   papel: Papel | null;
   contas: string[];
   nome: string;
+  conta: { nome: string; email: string | null } | null;
 };
 
 /** Uma linha JSON do novasce-helper registrar. */
@@ -45,7 +49,12 @@ export type Estado = {
   /** Quem estava escolhido quando a máquina parou, na pergunta 4. */
   pessoa: Pessoa | null;
   contas: string[];
+  /** O número da máquina: o hostname. */
   nome: string;
+  /** O nome que a pessoa deu à que trabalha sozinha, guardado ou ainda no campo. */
+  conta: Conta;
+  /** Na que trabalha sozinha, a pergunta 4 é o nome; a conta de uma pessoa se cria à parte. */
+  criandoConta: boolean;
   refazendo: boolean;
 };
 
@@ -61,13 +70,17 @@ export type Acao =
   | { tipo: "registrar-depois" }
   | { tipo: "outra-pessoa" }
   | { tipo: "conta-criada"; login: string }
+  | { tipo: "criar-conta"; conta: Conta }
+  | { tipo: "voltar-ao-nome" }
+  | { tipo: "nome-guardado"; conta: Conta }
   | { tipo: "concluir" };
 
 const PARADO: Registro = { tipo: "parado", trocou: false };
 
 export function estadoDe(inicio: Inicio): Estado {
-  const { registro, ...resto } = inicio;
-  return { ...resto, rede: null, registro: registro ? { tipo: registro } : PARADO };
+  const { registro, conta, ...resto } = inicio;
+  // A queda no meio da conta de uma pessoa volta a ela, e não ao nome.
+  return { ...resto, conta: { nome: conta?.nome ?? "", email: conta?.email ?? "" }, criandoConta: inicio.pessoa !== null, rede: null, registro: registro ? { tipo: registro } : PARADO };
 }
 
 export function reduzir(estado: Estado, acao: Acao): Estado {
@@ -94,7 +107,13 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
     case "outra-pessoa":
       return { ...estado, pessoa: null };
     case "conta-criada":
-      return { ...estado, pessoa: null, contas: [...estado.contas, acao.login], passo: estado.papel === "notebook" ? "pronto" : "dono" };
+      return { ...estado, pessoa: null, criandoConta: false, contas: [...estado.contas, acao.login], passo: estado.papel === "notebook" ? "pronto" : "dono" };
+    case "criar-conta":
+      return { ...estado, conta: acao.conta, criandoConta: true };
+    case "voltar-ao-nome":
+      return { ...estado, criandoConta: false };
+    case "nome-guardado":
+      return { ...estado, conta: acao.conta, passo: "pronto" };
     case "concluir":
       return { ...estado, passo: "pronto" };
   }
@@ -142,10 +161,13 @@ export function lateral(estado: Estado): ItemDaLateral[] {
     papel: { nome: "Para que serve", feito: estado.papel ? NOME_DO_PAPEL[estado.papel] : "" },
     rede: { nome: "Rede", feito: estado.rede ? `Rede: ${estado.rede}` : "Rede" },
     registro: { nome: "Código", feito: estado.registro.tipo === "depois" ? "Código: depois" : "Aprovada" },
-    dono: {
-      nome: estado.papel === null || deUmaPessoa ? "De quem é" : "Contas pessoais",
-      feito: deUmaPessoa ? `De quem é: ${estado.contas.at(-1) ?? ""}` : `Contas pessoais: ${estado.contas.length}`,
-    },
+    dono:
+      estado.papel === "autonoma"
+        ? { nome: "Nome", feito: `Nome: ${estado.conta.nome}` }
+        : {
+            nome: estado.papel === null || deUmaPessoa ? "De quem é" : "Contas pessoais",
+            feito: deUmaPessoa ? `De quem é: ${estado.contas.at(-1) ?? ""}` : `Contas pessoais: ${estado.contas.length}`,
+          },
     pronto: { nome: "", feito: "" },
   };
   return ORDEM.map((passo, i) =>

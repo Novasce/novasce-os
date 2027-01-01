@@ -51,6 +51,7 @@ b { font-weight: 400; color: var(--nv-tinta); }
 .pessoa { display: flex; flex-direction: column; gap: 3px; border-left: 2px solid var(--nv-teal); padding: 2px 0 2px 14px; }
 .pessoa b { font-size: 20px; line-height: 1.25; }
 .pessoa span { font-size: 15px; color: var(--nv-apagado); }
+.sobre-ela { display: flex; flex-direction: column; gap: 6px; }
 .linhas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; max-width: 760px; font-size: 18px; line-height: 1.4; color: var(--nv-tinta-2); }
 .linhas li:first-child { font-size: 22px; line-height: 1.3; color: var(--nv-tinta); }
 .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 760px; }

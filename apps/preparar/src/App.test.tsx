@@ -56,7 +56,7 @@ describe("as quatro perguntas, do notebook apagado ao pronto", () => {
     expect(vi.mocked(api.criarConta)).toHaveBeenCalledWith({ id: "u1", nome: "Ana Exemplo", email: "ana@exemplo.com" }, SENHA);
   });
 
-  it("trabalha sozinha: o cabo pula a rede, a conta é opcional e o fim fala do monitor", async () => {
+  it("trabalha sozinha: o cabo pula a rede, a pergunta 4 é o nome e o fim fala do monitor", async () => {
     const maquina = ligarMaquina();
     maquina.rede = NO_CABO;
     const pessoa = userEvent.setup();
@@ -66,11 +66,18 @@ describe("as quatro perguntas, do notebook apagado ao pronto", () => {
     expect(screen.getByText("✓ Rede: cabo")).toBeInTheDocument();
     await screen.findByText("R7M 2PX");
     maquina.diz({ evento: "aprovado", maquina: "m1" });
-    await titulo("Contas pessoais");
+    await titulo("Que nome ela tem?");
+    expect(screen.getByText("O número é a máquina e não muda.")).toBeInTheDocument();
+    expect(await screen.findByText("Quem cuida dela: Ana Exemplo. Recebe o aviso se ela sumir.")).toBeInTheDocument();
+    expect(screen.getByText("Conta própria: ela trabalha com o nome dela, não com o seu.")).toBeInTheDocument();
+    expect(botao("Concluir")).toBeDisabled();
+    await pessoa.type(screen.getByLabelText("Nome dela"), "Oficina");
     await pessoa.click(botao("Concluir"));
     await titulo("Tudo pronto");
+    expect(maquina.pedidos).toEqual(["papel autonoma", "registrar", "nome Oficina", "concluir"]);
+    expect(screen.getByText("✓ Nome: Oficina")).toBeInTheDocument();
     expect(screen.getByText("Quando a tela de entrar aparecer, o monitor pode sair.")).toBeInTheDocument();
-    expect(screen.getByText(/Ela se chama novasce-autonoma-3f2a\. Se ela sumir/)).toBeInTheDocument();
+    expect(screen.getByText(/ela aparece como novasce-autonoma-3f2a\. Se ela sumir/)).toBeInTheDocument();
     expect(maquina.pedidos).not.toContain("sede");
   });
 
@@ -191,6 +198,22 @@ describe("desligar em cada pergunta e ligar de novo", () => {
     await titulo("Tudo pronto");
     // A lista do time não se busca de novo: depois do dono, o Tenancy não a abre mais.
     expect(maquina.pedidos).toEqual(["time", "conta ana@exemplo.com", "concluir"]);
+  });
+
+  it("pergunta 4 da que trabalha sozinha: volta ao nome, já com o que foi guardado", async () => {
+    const { maquina, desligarELigar } = ligar({ passo: "dono", papel: "autonoma", registro: "aprovado" });
+    const pessoa = userEvent.setup();
+    await titulo("Que nome ela tem?");
+    await pessoa.type(screen.getByLabelText("Nome dela"), "Oficina");
+    await pessoa.type(screen.getByLabelText("E-mail dela, se já tiver"), "maquina@exemplo.com");
+    // O nome chegou ao disco, e a queda veio antes de a tela seguir.
+    maquina.disco.conta = { nome: "Oficina", email: "maquina@exemplo.com" };
+    desligarELigar();
+    await titulo("Que nome ela tem?");
+    expect(screen.getByLabelText("Nome dela")).toHaveValue("Oficina");
+    await pessoa.click(botao("Concluir"));
+    await titulo("Tudo pronto");
+    expect(maquina.pedidos).toEqual(["nome Oficina maquina@exemplo.com", "concluir"]);
   });
 
   it("tudo pronto: volta a ele, e só reinicia depois de marcar a máquina", async () => {

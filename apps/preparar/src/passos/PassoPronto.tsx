@@ -15,7 +15,7 @@ export function aoReiniciar(papel: Papel, nome: string): string[] {
         "Ao reiniciar, ela fica ligada sozinha, sem ninguém entrar.",
         "Reinicie com o monitor e o teclado ligados. Se ela pedir a senha do disco, digite.",
         "Quando a tela de entrar aparecer, o monitor pode sair.",
-        `Ela se chama ${nome}. Se ela sumir de Máquinas, no Tenancy, veja a tomada e a rede.`,
+        `No Tenancy, em Máquinas, ela aparece como ${nome}. Se ela sumir de lá, veja a tomada e a rede.`,
         "Se não for isso, ligue o monitor de novo: ela pode estar parada na senha do disco.",
       ];
   }

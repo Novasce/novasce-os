@@ -105,7 +105,7 @@ export function PassoDono({ papel, registrado, pessoaDeAntes, contas, despachar 
       despachar({ tipo: "outra-pessoa" });
     });
 
-  const peca = deUmaPessoa ? "" : "Se mais alguém entra nesta máquina, crie a conta agora. Se não, conclua. ";
+  const peca = papel !== "sede" ? "" : "Se mais alguém entra nesta máquina, crie a conta agora. Se não, conclua. ";
   const explicacao = pessoaDeAntes
     ? "A máquina parou antes de terminar a conta. Falta a pessoa digitar a senha dela."
     : pelaLista
@@ -181,7 +181,9 @@ export function PassoDono({ papel, registrado, pessoaDeAntes, contas, despachar 
         <Botao type="submit" variante="primario" disabled={!pronto || ocupado}>
           Criar a conta
         </Botao>
-        {podeConcluir && (
+        {papel === "autonoma" ? (
+          <Botao disabled={ocupado} onClick={() => despachar({ tipo: "voltar-ao-nome" })}>Voltar ao nome</Botao>
+        ) : podeConcluir && (
           <Botao disabled={ocupado} onClick={() => void concluir()}>
             {deUmaPessoa ? "Seguir sem criar outra" : "Concluir"}
           </Botao>

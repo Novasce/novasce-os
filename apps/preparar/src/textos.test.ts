@@ -55,7 +55,7 @@ describe("textos das telas", () => {
   it("a que trabalha sozinha explica o monitor e o que fazer se ela sumir", () => {
     const linhas = aoReiniciar("autonoma", "novasce-autonoma-3f2a").join(" ");
     expect(linhas).toContain("o monitor pode sair");
-    expect(linhas).toContain("Ela se chama novasce-autonoma-3f2a. Se ela sumir");
+    expect(linhas).toContain("ela aparece como novasce-autonoma-3f2a. Se ela sumir de lá");
     expect(aoReiniciar("sede", "x").join(" ")).toContain("Sala");
   });
 
