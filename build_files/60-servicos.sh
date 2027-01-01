@@ -4,3 +4,5 @@
 set -euo pipefail
 
 systemctl enable novasce-sinal.timer
+# Depois de uma volta de versão, solta a busca automática quando a máquina sai da versão de antes.
+systemctl enable novasce-versao.service

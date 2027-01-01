@@ -9,6 +9,7 @@ pub mod registro;
 pub mod sistema;
 pub mod tenancy;
 pub mod token;
+pub mod versao;
 
 /// Versão do núcleo, a mesma do Cargo.
 pub const VERSAO: &str = env!("CARGO_PKG_VERSION");
