@@ -1,11 +1,16 @@
+import { InternetAgora, type Internet } from "@novasce/ui";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MeusPedidos } from "./MeusPedidos";
+import { MeusPedidos as Lista } from "./MeusPedidos";
 import * as ponte from "./ponte";
 import type { MeuPedido } from "./tipos";
+import { useRespostas } from "./useRespostas";
 
 vi.mock("./ponte");
+
+/** As respostas moram na Central: aqui, num lugar que não desmonta. */
+const MeusPedidos = ({ pedirAjuda }: { pedirAjuda: () => void }) => <Lista pedirAjuda={pedirAjuda} respostas={useRespostas()} />;
 
 const pedido = (p: Partial<MeuPedido>): MeuPedido => ({ id: "t1", numero: "#128", texto: "A impressora parou.", estado: "chegou", respostas: [], perguntar: false, perguntaAberta: false, ate: null, talvez: [], motivo: null, ...p });
 const respondido = pedido({ estado: "respondido", perguntar: true, ate: "2026-12-30T11:00:00Z", respostas: [{ texto: "Tente imprimir de novo.", jaTentada: false }] });
@@ -60,6 +65,22 @@ describe("Meus pedidos", () => {
     expect(screen.getByRole("button", { name: "Ainda não" })).not.toHaveAttribute("aria-disabled");
   });
 
+  it("a internet volta: a resposta sai sozinha e a lista se atualiza; no meio, nada bate na rede", async () => {
+    const FORA: Internet = { tem: false, porque: "wifi-mudo", desde: null, desdeQueLigou: false };
+    const com = (i: Internet) => <InternetAgora.Provider value={i}><MeusPedidos pedirAjuda={() => {}} /></InternetAgora.Provider>;
+    vi.mocked(ponte.meusPedidos).mockResolvedValue({ pedidos: [respondido], emDia: false });
+    vi.mocked(ponte.responderPedido).mockRejectedValueOnce("Sem internet. Toque de novo quando ela voltar.");
+    const { rerender } = render(com(FORA));
+    await clicar("Resolveu");
+    expect(await screen.findByText("Sem internet. A sua resposta sai quando ela voltar, com esta janela aberta.")).toBeInTheDocument();
+    expect(screen.getByText(/^Sem internet\. Esta é a última lista/)).toBeInTheDocument();
+    vi.mocked(ponte.responderPedido).mockImplementation(async () => { lista(pedido({ estado: "resolvido" })); });
+    rerender(com({ ...FORA, tem: true, porque: null }));
+    expect(await screen.findByText("Resolvido")).toBeInTheDocument();
+    expect(vi.mocked(ponte.responderPedido).mock.calls).toEqual([["t1", true, "2026-12-30T11:00:00Z"], ["t1", true, "2026-12-30T11:00:00Z"]]);
+    expect(screen.queryByText(/Sem internet/)).toBeNull();
+  });
+
   it("enquanto responde, os dois botões esperam", async () => {
     lista(respondido);
     vi.mocked(ponte.responderPedido).mockReturnValue(new Promise(() => {}));
@@ -91,6 +112,20 @@ describe("Meus pedidos", () => {
       lista(pedido({ estado: "chegou" }));
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(screen.getByText("Chegou")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([["sem-rede", 0], ["wifi-mudo", 1]] as const)("a cada minuto, com %s, busca %i vez", async (porque, vezes) => {
+    vi.useFakeTimers();
+    try {
+      lista(pedido({}));
+      render(<InternetAgora.Provider value={{ tem: false, porque, desde: null, desdeQueLigou: false }}><MeusPedidos pedirAjuda={() => {}} /></InternetAgora.Provider>);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      const antes = vi.mocked(ponte.meusPedidos).mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(vi.mocked(ponte.meusPedidos).mock.calls.length - antes).toBe(vezes);
     } finally {
       vi.useRealTimers();
     }

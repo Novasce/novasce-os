@@ -13,5 +13,6 @@ export default defineConfig({
     { command: "npm exec -w apps/preparar -- vite --port 4312 --strictPort", cwd: raiz, url: "http://localhost:4312" },
     { command: "npm exec -w apps/voz -- vite --port 4313 --strictPort", cwd: raiz, url: "http://localhost:4313" },
     { command: "npm exec -w apps/ajustes -- vite --port 4314 --strictPort", cwd: raiz, url: "http://localhost:4314", env: { VITE_PONTE: "falsa" } },
+    { command: "npm exec -w apps/nuvem -- vite --port 4315 --strictPort", cwd: raiz, url: "http://localhost:4315", env: { VITE_PONTE: "falsa" } },
   ],
 });

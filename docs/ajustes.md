@@ -10,7 +10,7 @@ Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem
 
 | Parte | Lê e muda por | Continua depois de reiniciar porque |
 |---|---|---|
-| Rede | NetworkManager, pelo D-Bus | a rede fica gravada na máquina |
+| Rede | NetworkManager, pelo D-Bus; desde quando falta internet, pelo `novasce-internet` (`docs/sem-internet.md`) | a rede fica gravada na máquina |
 | Som | `pactl`, que fala com o PipeWire | o WirePlumber guarda volume e aparelho |
 | Letra | `kscreen-doctor`: a escala de cada tela | o KWin guarda a escala |
 | Conta | `id`, `getent` e `preferencias.json` | é a mesma preferência que o Começar grava |

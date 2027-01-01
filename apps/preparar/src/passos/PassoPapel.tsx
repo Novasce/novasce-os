@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Botao, Titulo } from "@novasce/ui";
-import { api, type PlacaDeVideo } from "../api";
-import type { Papel } from "../estado";
+import { api, frase, type PlacaDeVideo } from "../api";
+import { NOME_DO_PAPEL, type Papel } from "../estado";
 
 export function textoDaPlaca(placa: PlacaDeVideo | null): { texto: string; tom: "ok" | "alerta" | "neutro" } {
   if (!placa) return { texto: "Procurando a placa de vídeo.", tom: "neutro" };
@@ -35,22 +35,16 @@ export function textoDaPlaca(placa: PlacaDeVideo | null): { texto: string; tom: 
   };
 }
 
-const CARTOES: { papel: Papel; titulo: string; texto: string }[] = [
-  {
-    papel: "sede",
-    titulo: "Sede",
-    texto: "Entra sozinha na conta Sede, abre a Sala em tela cheia e roda os agentes. Contas pessoais entram depois.",
-  },
-  {
-    papel: "notebook",
-    titulo: "Notebook",
-    texto: "De uma pessoa. Login normal, sem agentes. Você escolhe de quem ele é no passo 4.",
-  },
+const CARTOES: { papel: Papel; texto: string }[] = [
+  { papel: "notebook", texto: "Login normal." },
+  { papel: "autonoma", texto: "Fica ligada. Não precisa de tela nem de TV." },
+  { papel: "sede", texto: "Liga direto na Sala." },
 ];
 
-export function PassoPapel({ aoDefinir }: { aoDefinir: (papel: Papel) => void }) {
+/** `atual`: o papel que a máquina já tem. A pergunta volta com ele marcado. */
+export function PassoPapel({ atual, aoDefinir }: { atual: Papel | null; aoDefinir: (papel: Papel, nome: string) => void }) {
   const [placa, setPlaca] = useState<PlacaDeVideo | null>(null);
-  const [escolha, setEscolha] = useState<Papel | null>(null);
+  const [escolha, setEscolha] = useState<Papel | null>(atual);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
 
@@ -63,10 +57,9 @@ export function PassoPapel({ aoDefinir }: { aoDefinir: (papel: Papel) => void })
     setOcupado(true);
     setErro("");
     try {
-      await api.definirPapel(escolha);
-      aoDefinir(escolha);
+      aoDefinir(escolha, await api.definirPapel(escolha));
     } catch (e) {
-      setErro(String(e));
+      setErro(frase(e));
     } finally {
       setOcupado(false);
     }
@@ -75,19 +68,20 @@ export function PassoPapel({ aoDefinir }: { aoDefinir: (papel: Papel) => void })
   const linha = textoDaPlaca(placa);
   return (
     <section className="passo">
-      <Titulo tamanho="grande" palavra="papel">Qual é o papel desta máquina?</Titulo>
-      <div className="cartoes" role="radiogroup" aria-label="Papel da máquina">
+      <Titulo tamanho="grande">Para que ela serve?</Titulo>
+      <p className="texto">Isso muda o que liga sozinho. Dá para trocar depois.</p>
+      <div className="cartoes" role="radiogroup" aria-label="Para que ela serve">
         {CARTOES.map((cartao) => (
           <button
             key={cartao.papel}
             type="button"
             role="radio"
             aria-checked={escolha === cartao.papel}
-            aria-label={cartao.titulo}
+            aria-label={NOME_DO_PAPEL[cartao.papel]}
             className="cartao-papel"
             onClick={() => setEscolha(cartao.papel)}
           >
-            <b>{cartao.titulo}</b>
+            <b>{NOME_DO_PAPEL[cartao.papel]}</b>
             <span>{cartao.texto}</span>
           </button>
         ))}

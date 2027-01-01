@@ -1,5 +1,6 @@
 //! Um NetworkManager de mentira do outro lado de um socket, com os nomes e os tipos do de verdade.
 use super::*;
+use novasce_internet::Porque;
 use std::cell::RefCell;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
@@ -82,6 +83,20 @@ impl Mundo {
     }
 }
 
+/// O serviço da casa que sabe desde quando falta internet.
+struct DesdeQuando(M);
+#[zbus::interface(name = "com.novasce.Internet")]
+impl DesdeQuando {
+    #[zbus(property)]
+    fn estado(&self) -> String {
+        if self.0.lock().unwrap().conferencia == 4 {
+            r#"{"tem":true,"porque":null,"desde":null,"desdeQueLigou":false}"#.into()
+        } else {
+            r#"{"tem":false,"porque":"wifi-mudo","desde":1800000000,"desdeQueLigou":false}"#.into()
+        }
+    }
+}
+
 struct Raiz(M);
 #[zbus::interface(name = "org.freedesktop.NetworkManager")]
 impl Raiz {
@@ -92,6 +107,14 @@ impl Raiz {
     #[zbus(property)]
     fn state(&self) -> u32 {
         70
+    }
+    #[zbus(property)]
+    fn primary_connection_type(&self) -> String {
+        if self.0.lock().unwrap().no_ar > 0 {
+            WIFI.into()
+        } else {
+            String::new()
+        }
     }
     #[zbus(property)]
     fn connectivity(&self) -> u32 {
@@ -354,6 +377,8 @@ fn ligar(m: &M) -> (Connection, Connection) {
             .p2p()
             .serve_at(RAIZ, Raiz(m.clone()))
             .unwrap()
+            .serve_at(novasce_internet::CAMINHO, DesdeQuando(m.clone()))
+            .unwrap()
             .serve_at(AJUSTES, Lista(m.clone()))
             .unwrap()
             .serve_at("/D/1", Aparelho(m.clone()))
@@ -412,9 +437,9 @@ fn senha(s: &str) -> Option<Senha> {
 #[test]
 fn a_lista_marca_a_conectada_e_o_que_cada_rede_pede() {
     let (e, _) = com(&mundo(), Ok(()), |r| r.ler().unwrap());
-    assert_eq!((e.internet, e.wifi), (Internet::Sim, Wifi::Ligado));
+    assert!(e.internet.tem && e.wifi == Wifi::Ligado);
     assert!(e.pode_trocar && !e.so_da_conta && !e.cabo);
-    assert_eq!(e.sem_rede_desde, None);
+    assert!(!e.da_sala);
     let v: Vec<_> = e
         .redes
         .iter()
@@ -558,8 +583,9 @@ fn sem_rede_diz_desde_quando_e_desligado_liga() {
     }
     let (_, _) = com(&m, Ok(()), |r| {
         let e = r.ler().unwrap();
-        assert_eq!((e.internet, e.wifi), (Internet::Nao, Wifi::Desligado));
-        assert_eq!(e.sem_rede_desde, Some(1_800_000_000));
+        assert_eq!(e.wifi, Wifi::Desligado);
+        assert_eq!(e.internet.porque, Some(Porque::WifiDesligado));
+        assert_eq!(e.internet.desde, Some(1_800_000_000));
         assert!(e.redes.is_empty());
         r.ligar_wifi().unwrap();
         r.procurar().unwrap();

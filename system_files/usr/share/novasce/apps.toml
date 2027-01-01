@@ -26,3 +26,17 @@ titulo_sala = "Sala da Novasce"
 volta_minutos = 10
 contagem_segundos = 30
 tranca_minutos = 5
+
+[loja]
+# Os escolhidos pela casa, do Flathub. A Loja só instala e abre estes nomes, e só os desta imagem: o reforço em
+# /etc/novasce não vale aqui. O nome e o para que serve de cada um estão em ajuda/conteudo/recomendados.ts.
+aplicativos = [
+  "us.zoom.Zoom",
+  "com.obsproject.Studio",
+  "org.gimp.GIMP",
+  "org.libreoffice.LibreOffice",
+  "org.mozilla.Thunderbird",
+  "com.bitwarden.desktop",
+]
+# A loja completa do sistema: vale a primeira que estiver instalada.
+completa = ["io.github.kolunmi.Bazaar", "org.kde.discover"]

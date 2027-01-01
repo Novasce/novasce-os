@@ -2,10 +2,10 @@ mod argumentos;
 mod comandos;
 
 use argumentos::TelaInicial;
-use novasce_casa::{caminhos::Caminhos, chaveiro::ChaveiroSistema, config_casa::ConfigCasa, nucleo::Config, sinal_local::SinalLocal};
+use novasce_casa::{caminhos::Caminhos, chaveiro::ChaveiroSistema, config_casa::ConfigCasa, loja::Loja, nucleo::Config, sinal_local::SinalLocal};
 use novasce_voz::gravacao::Gravador;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 pub struct Estado {
@@ -18,6 +18,18 @@ pub struct Estado {
     pub print: Mutex<Option<comandos::Retrato>>,
     pub vai_junto: Mutex<Option<comandos::VaiJunto>>,
     pub gravador: Mutex<Option<Gravador>>,
+    pub loja: Arc<Loja>,
+    /// A janela foi fechada com uma instalação em curso: a Ajuda sai quando ela acabar.
+    pub fechada: AtomicBool,
+}
+
+/// Fechar a janela não derruba uma instalação no meio.
+pub fn fica_por_tras(app: &tauri::AppHandle) -> bool {
+    let s = app.state::<Estado>();
+    let fica = s.loja.instalando();
+    s.fechada.store(fica, Ordering::SeqCst);
+    // Acabou entre a pergunta e a anotação: ninguém mais vai mandar sair.
+    fica && s.loja.instalando()
 }
 
 /// Tira o print da tela atual. A janela da Ajuda ainda está escondida, então o print mostra onde a pessoa travou.
@@ -54,6 +66,7 @@ pub fn rodar() {
     let config = Config::carregar().expect("config.toml da máquina");
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            app.state::<Estado>().fechada.store(false, Ordering::SeqCst);
             let t = argumentos::ler(&args);
             if argumentos::precisa_print(&t) {
                 if let Some(w) = app.get_webview_window("central") {
@@ -76,8 +89,19 @@ pub fn rodar() {
             print: Mutex::new(print),
             vai_junto: Mutex::new(None),
             gravador: Mutex::new(None),
+            loja: Arc::new(Loja::da_imagem()),
+            fechada: AtomicBool::new(false),
+        })
+        .on_window_event(|janela, evento| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = evento {
+                if fica_por_tras(janela.app_handle()) {
+                    api.prevent_close();
+                    let _ = janela.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
+            comandos::internet,
             comandos::tela_inicial,
             comandos::preparar_pedido,
             comandos::enviar_pedido,
@@ -90,8 +114,11 @@ pub fn rodar() {
             comandos::ditar_iniciar,
             comandos::ditar_nivel,
             comandos::ditar_parar,
-            comandos::recomendados_instalados,
-            comandos::instalar_recomendado,
+            comandos::loja,
+            comandos::loja_instalar,
+            comandos::loja_abrir,
+            comandos::loja_completa,
+            comandos::nome_da_janela,
             comandos::esqueci,
             comandos::novidades,
             comandos::abrir_comecar,
@@ -101,6 +128,8 @@ pub fn rodar() {
         ])
         .setup(move |app| {
             mostrar(app.handle(), &inicial);
+            let alca = app.handle().clone();
+            std::thread::spawn(move || novasce_internet::ouvir(|e| drop(alca.emit("internet://mudou", e))));
             Ok(())
         })
         .run(tauri::generate_context!())

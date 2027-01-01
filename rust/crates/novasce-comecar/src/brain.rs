@@ -119,12 +119,23 @@ pub fn preparar_brain(
     let nome = nome_do_brain(login);
     let origem = if api.repo_existe(login, &nome)? {
         OrigemBrain::JaExistia
-    } else if !modelo.trim().is_empty() && api.criar_do_modelo(modelo.trim(), login, &nome).is_ok()
-    {
-        OrigemBrain::Modelo
     } else {
-        api.criar_vazio(&nome)?;
-        OrigemBrain::Vazio
+        let do_modelo = match modelo.trim() {
+            "" => false,
+            m => match api.criar_do_modelo(m, login, &nome) {
+                Ok(()) => true,
+                // A rede caiu, e ele pode ter sido criado ou não: a próxima tentativa olha antes. Criar
+                // um vazio agora deixaria a pessoa sem o modelo.
+                Err(e @ ErroGithub::SemRede(_)) => return Err(e),
+                Err(_) => false,
+            },
+        };
+        if do_modelo {
+            OrigemBrain::Modelo
+        } else {
+            api.criar_vazio(&nome)?;
+            OrigemBrain::Vazio
+        }
     };
     let trazer = !destino.join(".git").exists();
     if trazer {
@@ -315,6 +326,63 @@ mod testes {
         // já está aqui: não clona outra vez
         preparar_brain(&api, "m", "luan", &destino, &git, 0).unwrap();
         assert_eq!(*git.0.borrow(), 2);
+    }
+
+    /// Um GitHub que atende e desliga na cara no pedido de criar, como a rede que cai no meio dele.
+    fn github_que_cai_ao_criar() -> (String, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let porta = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", porta.local_addr().unwrap());
+        let fio = std::thread::spawn(move || {
+            let mut pedidos = vec![];
+            // Quem está a mais (o de criar vazio) chegaria aqui e entraria na lista.
+            porta.set_nonblocking(true).unwrap();
+            let fim = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while std::time::Instant::now() < fim {
+                let Ok((mut s, _)) = porta.accept() else {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    continue;
+                };
+                s.set_nonblocking(false).unwrap();
+                let mut b = [0u8; 4096];
+                let n = s.read(&mut b).unwrap();
+                let linha = String::from_utf8_lossy(&b[..n]);
+                let linha = linha.lines().next().unwrap_or("").to_string();
+                if linha.starts_with("GET") {
+                    s.write_all(
+                        b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                    )
+                    .unwrap();
+                }
+                pedidos.push(linha);
+            }
+            pedidos
+        });
+        (url, fio)
+    }
+
+    #[test]
+    fn rede_que_cai_ao_criar_nao_troca_o_modelo_por_um_vazio() {
+        let (url, fio) = github_que_cai_ao_criar();
+        let d = tempfile::tempdir().unwrap();
+        let destino = d.path().join("Brain");
+        let e = preparar_brain(
+            &GithubApi::novo(&url, "t".into()),
+            "Novasce/brain-base",
+            "luan",
+            &destino,
+            &GitFalso::default(),
+            0,
+        )
+        .unwrap_err();
+        assert_eq!(crate::falhas::do_brain(&e).tipo, "sem-internet");
+        assert!(!destino.exists());
+        let pedidos = fio.join().unwrap();
+        assert!(pedidos.iter().any(|p| p.contains("/generate")));
+        assert!(
+            !pedidos.iter().any(|p| p.contains("/user/repos")),
+            "{pedidos:?}"
+        );
     }
 
     #[test]

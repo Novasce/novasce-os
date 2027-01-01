@@ -22,13 +22,9 @@ export function App() {
   // A rede é lida aqui em cima: cada parte precisa saber se há internet.
   const rede = useLeitura(ponte.redeLer, parte === "rede" ? 4000 : 15_000);
   const sem = semInternet(rede.dados);
-  const [caiuEm, setCaiuEm] = useState<number | null>(null);
-  const [tinha, setTinha] = useState(false);
-  if (rede.dados && tinha === sem) {
-    // Só marca a hora de uma queda que esta janela viu acontecer.
-    setTinha(!sem);
-    setCaiuEm(sem && tinha ? Date.now() : null);
-  }
+  // Quem ouve o sistema é o serviço da casa: a tela lê de novo na hora em que ele avisa.
+  const { reler } = rede;
+  useEffect(() => ponte.aoMudarInternet(() => void reler()), [reler]);
 
   return (
     <div className="janela">
@@ -39,7 +35,7 @@ export function App() {
         ))}
         <Frequencia className="onda" acorda={parte ?? ""} />
       </nav>
-      {parte === "rede" ? <Rede leitura={rede} caiuEm={caiuEm} /> : null}
+      {parte === "rede" ? <Rede leitura={rede} /> : null}
       {parte === "som" ? <Som semRede={sem} /> : null}
       {parte === "letra" ? <Letra semRede={sem} /> : null}
       {parte === "conta" ? <Conta semRede={sem} /> : null}

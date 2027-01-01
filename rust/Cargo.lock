@@ -1682,6 +1682,7 @@ name = "novasce-ajustes"
 version = "0.1.0"
 dependencies = [
  "novasce-casa",
+ "novasce-internet",
  "serde",
  "serde_json",
  "tempfile",
@@ -1697,6 +1698,7 @@ dependencies = [
  "notify-rust",
  "novasce-casa",
  "novasce-chamados",
+ "novasce-internet",
  "novasce-sede",
  "serde",
  "serde_json",
@@ -1722,6 +1724,7 @@ dependencies = [
  "keyring",
  "mockito",
  "novasce-core",
+ "novasce-internet",
  "serde",
  "serde_json",
  "tempfile",
@@ -1783,6 +1786,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "novasce-internet"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zbus 4.4.0",
+]
+
+[[package]]
+name = "novasce-preparo"
+version = "0.1.0"
+dependencies = [
+ "novasce-casa",
+ "novasce-core",
+ "novasce-helper",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "novasce-sede"
 version = "0.1.0"
 dependencies = [
@@ -1821,8 +1846,10 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "ksni",
+ "libc",
  "notify",
  "novasce-casa",
+ "novasce-internet",
  "serde",
  "serde_json",
  "tempfile",

@@ -1,14 +1,35 @@
 mod comandos;
 
+use novasce_casa::{caminhos::Caminhos, sistema::conta_atual};
+use novasce_preparo::{ajudante::Ajudante, andamento::Preparo};
+
+pub struct Estado {
+    conta: String,
+    ajudante: Ajudante,
+    preparo: Preparo,
+}
+
 fn main() {
+    let arquivo = Caminhos::da_pessoa().estado_novasce().join("preparar.json");
     tauri::Builder::default()
+        .manage(Estado {
+            conta: conta_atual(),
+            ajudante: Ajudante::default(),
+            preparo: Preparo::em(arquivo),
+        })
         .invoke_handler(tauri::generate_handler![
+            comandos::comecar,
+            comandos::avancar,
+            comandos::trocar_pessoa,
             comandos::placa_de_video,
-            comandos::estado_da_rede,
-            comandos::redes_wifi,
-            comandos::conectar_wifi,
+            comandos::rede_ler,
+            comandos::rede_procurar,
+            comandos::rede_ligar_wifi,
+            comandos::rede_trocar,
+            comandos::rede_deixar_na_maquina,
             comandos::definir_papel,
             comandos::registrar,
+            comandos::ja_registrada,
             comandos::listar_time,
             comandos::criar_conta,
             comandos::preparar_sede,

@@ -20,6 +20,7 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Fundo da tela de entrar | `plasma/wallpapers/com.novasce.entrada` |
 | Tela de trancar | `plasma/shells/com.novasce.tranca` |
 | "Buscar" e a tela de busca | `plasma/plasmoids/com.novasce.topo` |
+| "Sem internet" no alto e a linha debaixo da saudação (`docs/sem-internet.md`) | `SemInternet.qml` do topo e do fundo, com o `Internet.qml` do fundo |
 | Linha de aplicativos e "Tudo" | `plasma/plasmoids/com.novasce.linha` |
 | Relógio e a gaveta dos avisos | `plasma/plasmoids/com.novasce.avisos` |
 | Barras brancas | `plasma/desktoptheme/novasce-cara-nova` |
@@ -74,7 +75,7 @@ Uma tela só. O que é da máquina aparece primeiro e funciona sem rede; as tare
 
 ## A linha e "Tudo"
 
-O lugar de cada aplicativo sai da lista do `main.qml`, nunca do que está aberto: abrir e fechar não move ninguém. O último lugar é "Tudo", com o número de janelas abertas de aplicativos que não moram na linha; o toque abre a lista, para trazer à frente ou fechar. Pelo teclado: setas para cima e para baixo escolhem, Enter traz à frente, e seta para a direita e Enter (ou Delete) fecha.
+O lugar de cada aplicativo sai da lista do `main.qml`, nunca do que está aberto: abrir e fechar não move ninguém. O último lugar é "Tudo", com o número de janelas abertas de aplicativos que não moram na linha; o toque abre a lista, para trazer à frente ou fechar. Embaixo dela, sempre no mesmo lugar, ficam a Loja e as Senhas (`docs/loja-e-senhas.md`), que se abrem e não se fecham por ali. Pelo teclado: setas para cima e para baixo escolhem, Enter traz à frente, e seta para a direita e Enter (ou Delete) fecha.
 
 ## Os avisos
 

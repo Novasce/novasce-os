@@ -5,9 +5,7 @@
 //! sozinho. Se conectar, o novasce-sinal-local (root) confere o dono e grava a rede para a máquina,
 //! o mesmo caminho do Wi-Fi conectado pelo ícone do KDE.
 use crate::falha::{Falha, Tipo};
-use crate::rede::{
-    arrumar, id_de, internet, nome_de, Chave, EstadoRede, Internet, Rede, Seguranca, Troca, Wifi,
-};
+use crate::rede::{arrumar, id_de, nome_de, Chave, EstadoRede, Rede, Seguranca, Troca, Wifi};
 use novasce_casa::sinal_local::{PedidoLocal, RespostaLocal, Senha, SinalLocal};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -28,7 +26,6 @@ const ATIVA: &str = "org.freedesktop.NetworkManager.Connection.Active";
 const PROPRIEDADES: &str = "org.freedesktop.DBus.Properties";
 
 const WIFI: &str = "802-11-wireless";
-const CABO: &str = "802-3-ethernet";
 const SEGURANCA: &str = "802-11-wireless-security";
 
 // NMDeviceType, NMDeviceState, NMDeviceStateReason e NMActiveConnectionState.
@@ -107,14 +104,24 @@ fn falha_do_nm(e: zbus::Error) -> Falha {
             return sem_permissao();
         }
         if !nome.ends_with("ServiceUnknown") && !nome.ends_with("NoReply") {
-            return Falha::nova(Tipo::NaoDeu, "O sistema não aceitou o pedido.");
+            return Falha::nova(Tipo::NaoDeu, "O sistema não aceitou o pedido. Nada mudou.");
         }
     }
-    Falha::nova(Tipo::SemServico, "O serviço de rede não respondeu.")
+    sem_servico()
+}
+
+fn sem_servico() -> Falha {
+    Falha::nova(
+        Tipo::SemServico,
+        "O serviço de rede não respondeu. Nada mudou. Se continuar, reinicie o computador.",
+    )
 }
 
 fn sem_permissao() -> Falha {
-    Falha::nova(Tipo::SemPermissao, "Esta conta não troca a rede por aqui.")
+    Falha::nova(
+        Tipo::SemPermissao,
+        "Esta conta não troca a rede por aqui. Quem administra a máquina troca.",
+    )
 }
 
 struct Placa {
@@ -131,7 +138,6 @@ struct Ponto {
 
 struct Guardada {
     caminho: OwnedObjectPath,
-    tipo: String,
     ssid: Vec<u8>,
     uuid: String,
     usada_em: u64,
@@ -221,7 +227,7 @@ impl<'a> Redes<'a> {
         nome: &str,
     ) -> Result<T, Falha> {
         let v: OwnedValue = self.chamar(caminho, PROPRIEDADES, "Get", &(interface, nome))?;
-        T::try_from(v).map_err(|_| Falha::nova(Tipo::SemServico, "A rede respondeu algo estranho."))
+        T::try_from(v).map_err(|_| sem_servico())
     }
 
     fn placas(&self, tipo: u32) -> Result<Vec<Placa>, Falha> {
@@ -278,7 +284,6 @@ impl<'a> Redes<'a> {
             .and_then(|v| v.try_into().ok())
             .unwrap_or_default();
         Some(Guardada {
-            tipo: texto("type"),
             uuid: texto("uuid"),
             ssid: campo(WIFI, "ssid")
                 .and_then(|v| v.try_into().ok())
@@ -322,9 +327,10 @@ impl<'a> Redes<'a> {
     }
 
     pub fn ler(&self) -> Result<EstadoRede, Falha> {
-        let internet = internet(
-            self.ler_valor(RAIZ, NM, "Connectivity")?,
-            self.ler_valor(RAIZ, NM, "State")?,
+        let sistema = novasce_internet::ler_do_sistema(&self.con).ok_or_else(sem_servico)?;
+        let internet = novasce_internet::com_hora(
+            novasce_internet::porque(&sistema),
+            novasce_internet::ler_em(&self.con),
         );
         let cabo = self
             .placas(TIPO_CABO)?
@@ -358,26 +364,14 @@ impl<'a> Redes<'a> {
                 .collect(),
             None => vec![],
         };
-        // O NetworkManager carimba o perfil quando ele sai do ar: a última carimbada diz desde
-        // quando não há rede. Com alguma no ar, ele não sabe desde quando a internet falta.
-        let sem_rede_desde = (internet == Internet::Nao && !cabo && no_ar.is_none())
-            .then(|| {
-                guardadas
-                    .iter()
-                    .filter(|g| [WIFI, CABO].contains(&g.tipo.as_str()))
-                    .map(|g| g.usada_em as i64)
-                    .max()
-            })
-            .flatten()
-            .filter(|t| *t > 0);
         Ok(EstadoRede {
             internet,
-            sem_rede_desde,
             cabo,
             wifi,
             redes: arrumar(redes),
             so_da_conta: em_uso.is_some_and(|g| g.da_conta),
             pode_trocar: self.deixa_trocar()?,
+            da_sala: !self.pode,
         })
     }
 
@@ -530,7 +524,12 @@ impl<'a> Redes<'a> {
         if !self.deixa_trocar()? {
             return Err(sem_permissao());
         }
-        let nao_achou = || Falha::nova(Tipo::NaoDeu, "Essa rede sumiu da lista. Procure de novo.");
+        let nao_achou = || {
+            Falha::nova(
+                Tipo::NaoDeu,
+                "Essa rede sumiu da lista, e a de agora continua. Procure de novo.",
+            )
+        };
         let placa = self.placa_wifi()?.ok_or_else(nao_achou)?;
         let ponto = self
             .pontos(&placa)?

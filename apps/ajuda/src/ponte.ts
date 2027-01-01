@@ -1,10 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Internet } from "@novasce/ui";
 import * as falsa from "./ponte-falsa";
-import type { Esqueci, MeusPedidos, Novidade, PreparoPedido, ResultadoPedido, TelaInicial } from "./tipos";
+import type { Esqueci, Loja, MeusPedidos, Novidade, PreparoPedido, ResultadoPedido, TelaInicial } from "./tipos";
 
 const f = import.meta.env.VITE_PONTE === "falsa";
 const i = <T>(c: string, a?: Record<string, unknown>) => invoke<T>(c, a);
 
+/** Tem internet? Nulo quando o serviço da máquina não respondeu. */
+export const internet = (): Promise<Internet | null> => (f ? falsa.internet() : i("internet"));
+export const aoMudarInternet = (mudou: (i: Internet | null) => void): (() => void) => {
+  if (f) return falsa.aoMudarInternet(mudou);
+  const p = listen<Internet | null>("internet://mudou", (e) => mudou(e.payload));
+  return () => void p.then((parar) => parar());
+};
 export const telaInicial = (): Promise<TelaInicial> => (f ? falsa.telaInicial() : i("tela_inicial"));
 export const prepararPedido = (): Promise<PreparoPedido> => (f ? falsa.prepararPedido() : i("preparar_pedido"));
 /** `retrato` é o número do que a pessoa está vendo, ou nada quando ela tirou. */
@@ -19,8 +28,12 @@ export const apagarPedido = (id: string): Promise<void> => (f ? falsa.nada() : i
 export const ditarIniciar = (): Promise<void> => (f ? falsa.nada() : i("ditar_iniciar"));
 export const ditarNivel = (): Promise<number> => (f ? falsa.zero() : i("ditar_nivel"));
 export const ditarParar = (): Promise<string> => (f ? falsa.ditado() : i("ditar_parar"));
-export const recomendadosInstalados = (ids: string[]): Promise<string[]> => (f ? falsa.instalados() : i("recomendados_instalados", { ids }));
-export const instalarRecomendado = (id: string): Promise<void> => (f ? falsa.nada() : i("instalar_recomendado", { id }));
+export const loja = (): Promise<Loja> => (f ? falsa.loja() : i("loja"));
+/** Volta logo: quem diz como a instalação vai é a `loja`. */
+export const lojaInstalar = (id: string): Promise<void> => (f ? falsa.lojaInstalar(id) : i("loja_instalar", { id }));
+export const lojaAbrir = (id: string): Promise<void> => (f ? falsa.nada() : i("loja_abrir", { id }));
+export const lojaCompleta = (): Promise<void> => (f ? falsa.lojaCompleta() : i("loja_completa"));
+export const nomeDaJanela = (nome: string): Promise<void> => (f ? falsa.nada() : i("nome_da_janela", { nome }));
 export const esqueci = (): Promise<Esqueci> => (f ? falsa.esqueci() : i("esqueci"));
 export const novidades = (): Promise<Novidade[]> => (f ? falsa.novidades() : i("novidades"));
 export const abrirComecar = (): Promise<void> => (f ? falsa.nada() : i("abrir_comecar"));

@@ -1,11 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import * as falsa from "./ponte-falsa";
+import type { Internet } from "@novasce/ui";
+import { listen } from "@tauri-apps/api/event";
 import type { Codigo, Espera, EstadoTela, OrigemBrain } from "./tipos";
 
 const f = import.meta.env.VITE_PONTE === "falsa";
 const i = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const estado = (): Promise<EstadoTela> => (f ? falsa.estado() : i("estado_tela"));
+/** Tem internet? Nulo quando o serviço da máquina não respondeu. */
+export const internet = (): Promise<Internet | null> => (f ? falsa.internet() : i("internet"));
+export const aoMudarInternet = (mudou: (i: Internet | null) => void): (() => void) => {
+  if (f) return falsa.aoMudarInternet(mudou);
+  const p = listen<Internet | null>("internet://mudou", (e) => mudou(e.payload));
+  return () => void p.then((parar) => parar());
+};
 export const tenancyIniciar = (): Promise<Codigo> => (f ? falsa.tenancyIniciar() : i("tenancy_iniciar"));
 export const tenancyEsperar = (): Promise<Espera> => (f ? falsa.tenancyEsperar() : i("tenancy_esperar"));
 export const boasVindasVista = (): Promise<void> => (f ? falsa.boasVindasVista() : i("boas_vindas_vista"));

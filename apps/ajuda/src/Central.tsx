@@ -3,23 +3,25 @@ import { Botao, Frequencia, Titulo } from "@novasce/ui";
 import { useEffect, useRef, useState } from "react";
 import { Detalhe } from "./Detalhe";
 import { Esqueci } from "./Esqueci";
+import { Loja } from "./Loja";
 import { MeusPedidos } from "./MeusPedidos";
 import { PedirAjuda } from "./PedirAjuda";
 import * as ponte from "./ponte";
-import { Recomendados } from "./Recomendados";
+import { Senhas } from "./Senhas";
 import type { Novidade, TelaInicial } from "./tipos";
 import { usePedido } from "./usePedido";
+import { useRespostas } from "./useRespostas";
 
 type Parte = "tela" | "guias" | "pedir" | "meus";
 /** O que se abre por cima da parte. O Voltar devolve à parte, ou à busca. */
-type Aberto = { tipo: "detalhe"; alvo: string } | { tipo: "recomendados" } | { tipo: "esqueci" } | null;
+type Aberto = { tipo: "detalhe"; alvo: string } | { tipo: "loja" | "senhas" | "esqueci" } | null;
 
 const PARTES: [Parte, string][] = [["tela", "Nesta tela"], ["guias", "Guias"], ["pedir", "Pedir ajuda"], ["meus", "Meus pedidos"]];
 
 const parteInicial = (t: TelaInicial): Parte => (t.modo === "pedir" ? "pedir" : "tela");
 function abertoInicial(t: TelaInicial): Aberto {
   if (t.modo === "detalhe" && t.detalhe) return { tipo: "detalhe", alvo: t.detalhe };
-  if (t.modo === "recomendados" || t.modo === "esqueci") return { tipo: t.modo };
+  if (t.modo === "loja" || t.modo === "senhas" || t.modo === "esqueci") return { tipo: t.modo };
   return null;
 }
 
@@ -29,6 +31,7 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
   const [termo, setTermo] = useState("");
   const [novas, setNovas] = useState<Novidade[]>([]);
   const pedido = usePedido();
+  const respostas = useRespostas();
   const chamada = useRef(inicial);
   const { reabrir } = pedido;
   useEffect(() => {
@@ -42,6 +45,8 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
   useEffect(() => {
     void ponte.novidades().then(setNovas).catch(() => setNovas([]));
   }, []);
+  const janela = aberto?.tipo === "loja" ? "Loja" : aberto?.tipo === "senhas" ? "Senhas" : "Ajuda";
+  useEffect(() => void ponte.nomeDaJanela(janela), [janela]);
   const ir = (p: Parte) => {
     setParte(p);
     setAberto(null);
@@ -55,7 +60,8 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
 
   let corpo: JSX.Element;
   if (aberto?.tipo === "detalhe") corpo = <Detalhe alvo={aberto.alvo} voltar={voltar} />;
-  else if (aberto?.tipo === "recomendados") corpo = <Recomendados voltar={voltar} abrirFicha={(id) => abrir(`ficha:${id}`)} />;
+  else if (aberto?.tipo === "loja") corpo = <Loja voltar={voltar} abrirFicha={(id) => abrir(`ficha:${id}`)} />;
+  else if (aberto?.tipo === "senhas") corpo = <Senhas voltar={voltar} />;
   else if (aberto?.tipo === "esqueci") corpo = <Esqueci voltar={voltar} />;
   else if (procurando)
     corpo = (
@@ -104,7 +110,7 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
       </section>
     );
   else if (parte === "pedir") corpo = <PedirAjuda pedido={pedido} verPedidos={() => ir("meus")} />;
-  else corpo = <MeusPedidos pedirAjuda={() => ir("pedir")} />;
+  else corpo = <MeusPedidos pedirAjuda={() => ir("pedir")} respostas={respostas} />;
 
   return (
     <div className="central">
@@ -112,11 +118,12 @@ export function Central({ inicial }: { inicial: TelaInicial }) {
         <input className="busca" aria-label="Buscar na ajuda" placeholder="Buscar na ajuda" value={termo} onChange={(e) => { setTermo(e.target.value); setAberto(null); }} />
         <nav className="partes" aria-label="Partes da ajuda">
           {PARTES.map(([id, nome]) => (
-            <button key={id} type="button" className="item" aria-current={!procurando && parte === id ? "page" : undefined} onClick={() => ir(id)}>{nome}</button>
+            <button key={id} type="button" className="item" aria-current={!procurando && janela === "Ajuda" && parte === id ? "page" : undefined} onClick={() => ir(id)}>{nome}</button>
           ))}
         </nav>
         <div className="atalhos">
-          <button type="button" className="link" onClick={() => setAberto({ tipo: "recomendados" })}>Recomendados da casa</button>
+          <button type="button" className="link" aria-current={janela === "Loja" ? "page" : undefined} onClick={() => setAberto({ tipo: "loja" })}>Loja</button>
+          <button type="button" className="link" aria-current={janela === "Senhas" ? "page" : undefined} onClick={() => setAberto({ tipo: "senhas" })}>Senhas</button>
           <button type="button" className="link" onClick={() => void ponte.abrirComecar()}>Abrir o Começar</button>
         </div>
         <Frequencia className="onda-central" acorda={`${inicial.tela} ${parte}`} />

@@ -43,8 +43,8 @@ export function Som({ semRede }: { semRede: boolean }) {
             <label className="marca"><input type="checkbox" checked={s.mudo} disabled={!temSaida} onChange={(e) => { const mudo = e.target.checked; void fazer("mudo", () => ponte.somCalar(false, mudo)); }} />Sem som</label>
           </div>
           <div className="duas">
-            <Lista titulo="Por onde o som sai" nome="saida" itens={s.saidas} vazio="Nenhuma saída de som. Ligue uma caixa ou um fone." escolhido={escolhido} trocar={(id) => void trocar(false, id)} />
-            <Lista titulo="Microfone" nome="microfone" itens={s.microfones} vazio="Nenhum microfone. Ligue um fone com microfone." escolhido={escolhido} trocar={(id) => void trocar(true, id)}>
+            <Lista titulo="Por onde o som sai" nome="saida" itens={s.saidas} vazio="Nenhuma saída de som. Ligue uma caixa ou um fone, e ele aparece aqui." escolhido={escolhido} trocar={(id) => void trocar(false, id)} />
+            <Lista titulo="Microfone" nome="microfone" itens={s.microfones} vazio="Nenhum microfone. Ligue um fone com microfone, e ele aparece aqui." escolhido={escolhido} trocar={(id) => void trocar(true, id)}>
               <label className="marca"><input type="checkbox" checked={s.microfoneMudo} disabled={s.microfones.length === 0} onChange={(e) => { const mudo = e.target.checked; void fazer("mudo", () => ponte.somCalar(true, mudo)); }} />Desligado</label>
             </Lista>
           </div>

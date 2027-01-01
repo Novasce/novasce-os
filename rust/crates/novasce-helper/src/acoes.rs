@@ -5,6 +5,7 @@ use crate::troca;
 use novasce_core::contrato::Papel;
 use novasce_core::gravar;
 use novasce_core::sistema::{ler_papel, CAMINHO_PAPEL};
+use novasce_core::token::CAMINHO_DA_MAQUINA;
 use std::fs;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -32,6 +33,11 @@ pub const LOGIN_SEDE: &str = "sede";
 pub const SHELL_DA_SEDE: &str = "/usr/sbin/nologin";
 pub const SENHA_MINIMA: usize = 8;
 pub const CAMINHO_PREPARADO: &str = "/etc/novasce/preparado";
+/// O login da conta que está nascendo. Se faltar luz antes do fim, é por aqui que se sabe que ela é
+/// nossa e que ninguém a usou. Fica em /etc/novasce para o Preparar também ler (/var/lib/novasce é só
+/// do root).
+pub const CAMINHO_CONTA_NASCENDO: &str = "/etc/novasce/conta-nascendo";
+const SHADOW: &str = "/etc/shadow";
 pub const CAMINHO_MACHINE_ID: &str = "/etc/machine-id";
 pub const NOME_DA_SEDE: &str = "novasce-sede";
 
@@ -246,7 +252,15 @@ pub fn nome_para(papel: Papel, machine_id: &str) -> String {
 /// No notebook, tira o que era só da sede (reinstalar um notebook que voltou). Na máquina que
 /// trabalha sozinha, liga os agentes, tira o sono e a tranca e nenhuma conta entra sozinha.
 /// É o caminho do Preparar; a máquina já em uso troca pelo `trocar-papel`, que sabe voltar.
+///
+/// Quem voltou e escolheu outro papel perde o registro do papel errado, que sai antes de o papel mudar:
+/// uma queda no meio não deixa os dois desencontrados. A máquina já pronta fica com o dela até o novo
+/// ser aprovado.
 pub fn definir_papel(amb: &Ambiente, papel: Papel) -> Result<(), ErroHelper> {
+    let trocou = ler_papel(&amb.caminho(CAMINHO_PAPEL)).is_some_and(|antes| antes != papel);
+    if trocou && !amb.caminho(CAMINHO_PREPARADO).exists() {
+        amb.remover(CAMINHO_DA_MAQUINA)?;
+    }
     amb.gravar(
         CAMINHO_PAPEL,
         format!("{}\n", papel.como_texto()).as_bytes(),
@@ -373,15 +387,47 @@ pub fn conferir_conta_nova(
     validar_nome(nome)?;
     validar_senha(senha)?;
     let login = login_para(email)?;
-    if amb.existe_usuario(&login) {
+    if amb.existe_usuario(&login) && !parou_no_meio(amb, &login) {
         return Err(ErroHelper::ContaExiste(login));
     }
     Ok(login)
 }
 
+fn conta_nascendo(amb: &Ambiente) -> Option<String> {
+    let texto = fs::read_to_string(amb.caminho(CAMINHO_CONTA_NASCENDO)).ok()?;
+    Some(texto.trim().to_string()).filter(|login| !login.is_empty())
+}
+
+fn parou_no_meio(amb: &Ambiente, login: &str) -> bool {
+    conta_nascendo(amb).as_deref() == Some(login)
+}
+
+/// Tira a conta que uma queda deixou sem senha. Só a que o ajudante começou e ninguém pôde usar.
+fn desfazer_conta_pela_metade(amb: &Ambiente) -> Result<(), ErroHelper> {
+    match conta_nascendo(amb) {
+        Some(login) if amb.existe_usuario(&login) && nunca_teve_senha(amb, &login) => {
+            amb.rodar(USERDEL, &["-r", &login]).map(|_| ())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// A conta nunca teve senha (o campo que o `useradd` deixa)? Então ninguém entrou nela, e a pasta dela
+/// não tem nada de ninguém.
+fn nunca_teve_senha(amb: &Ambiente, login: &str) -> bool {
+    fs::read_to_string(amb.caminho(SHADOW)).is_ok_and(|texto| {
+        texto.lines().any(|linha| {
+            let mut campos = linha.split(':');
+            campos.next() == Some(login) && matches!(campos.next(), Some("!" | "!!"))
+        })
+    })
+}
+
 /// Conta pessoal: sem `wheel` (sem sudo) e já com a senha que a pessoa digitou no Preparar
 /// (decisão de 27/10). A senha vazia vencida (passwd -d e chage -d 0) não entrava: o
 /// plasmalogin-helper falhava no chauthtok sem mostrar a troca.
+/// Repetir depois de uma queda no meio termina a mesma conta. A que ficou sem senha pode ter a pasta pela
+/// metade e nasce de novo; a que já tem senha só recebe a que foi digitada agora, e nada dela se apaga.
 pub fn criar_conta_pessoal(
     amb: &Ambiente,
     nome: &str,
@@ -390,17 +436,25 @@ pub fn criar_conta_pessoal(
 ) -> Result<String, ErroHelper> {
     let login = conferir_conta_nova(amb, nome, email, senha)?;
     let nome = nome.trim();
-    amb.rodar(USERADD, &["-m", "-c", nome, "-s", "/bin/bash", &login])?;
+    desfazer_conta_pela_metade(amb)?;
+    let existe = amb.existe_usuario(&login);
+    if !existe {
+        amb.gravar(CAMINHO_CONTA_NASCENDO, login.as_bytes(), 0o644)?;
+        amb.rodar(USERADD, &["-m", "-c", nome, "-s", "/bin/bash", &login])?;
+    }
     // O erro do chpasswd não volta para a tela: só o aviso, e a conta sai para tentar de novo.
     if amb
         .executor
         .rodar_com_entrada(CHPASSWD, &[], &format!("{login}:{senha}\n"))
         .is_err()
     {
-        let _ = amb.rodar(USERDEL, &["-r", &login]);
+        if !existe {
+            let _ = amb.rodar(USERDEL, &["-r", &login]);
+        }
         return Err(ErroHelper::SenhaRecusada(login));
     }
     gravar_avatar(amb, &login, nome)?;
+    amb.remover(CAMINHO_CONTA_NASCENDO)?;
     Ok(login)
 }
 
@@ -508,8 +562,10 @@ pub fn preparar_sede(amb: &Ambiente) -> Result<(), ErroHelper> {
     Ok(())
 }
 
-/// A máquina está preparada: o Preparar não abre mais sozinho no login.
+/// A máquina está preparada: o Preparar não abre mais sozinho no login, e nenhuma conta fica pela metade.
 pub fn concluir(amb: &Ambiente) -> Result<(), ErroHelper> {
+    desfazer_conta_pela_metade(amb)?;
+    amb.remover(CAMINHO_CONTA_NASCENDO)?;
     amb.gravar(CAMINHO_PREPARADO, b"ok\n", 0o644)
 }
 
@@ -565,6 +621,10 @@ pub(crate) mod testes {
                     self.usuarios
                         .borrow_mut()
                         .push(args.last().unwrap().to_string());
+                    Ok(String::new())
+                }
+                USERDEL => {
+                    self.usuarios.borrow_mut().retain(|u| u != args[1]);
                     Ok(String::new())
                 }
                 _ => Ok(String::new()),
@@ -671,6 +731,29 @@ pub(crate) mod testes {
         };
         definir_papel(&amb, Papel::Notebook).unwrap();
         assert!(falso.chamou(&format!("{HOSTNAMECTL} hostname novasce-notebook-c0ff")));
+    }
+
+    #[test]
+    fn trocar_de_papel_no_meio_do_preparar_tira_o_registro_do_papel_errado() {
+        let raiz = raiz_com_a_imagem();
+        let falso = Falso::com(&[]);
+        let amb = Ambiente {
+            raiz: raiz.path().to_path_buf(),
+            executor: &falso,
+        };
+        let registrada = || amb.caminho(CAMINHO_DA_MAQUINA).exists();
+        definir_papel(&amb, Papel::Sede).unwrap();
+        amb.gravar(CAMINHO_DA_MAQUINA, b"{}", 0o600).unwrap();
+        definir_papel(&amb, Papel::Sede).unwrap();
+        assert!(registrada(), "o mesmo papel: o registro continua valendo");
+        definir_papel(&amb, Papel::Notebook).unwrap();
+        assert!(!registrada(), "o registro era da TV");
+
+        // A máquina já pronta só troca de registro quando o novo é aprovado.
+        amb.gravar(CAMINHO_DA_MAQUINA, b"{}", 0o600).unwrap();
+        amb.gravar(CAMINHO_PREPARADO, b"ok", 0o644).unwrap();
+        definir_papel(&amb, Papel::Autonoma).unwrap();
+        assert!(registrada());
     }
 
     #[test]
@@ -821,6 +904,77 @@ pub(crate) mod testes {
             .borrow()
             .iter()
             .any(|c| c.starts_with(USERADD)));
+    }
+
+    /// A máquina depois de faltar luz: a conta `ana` nas listas e o campo da senha como estava.
+    fn depois_da_queda(nascendo: &str, senha: &str) -> (tempfile::TempDir, Falso) {
+        let raiz = raiz_com_a_imagem();
+        for (caminho, texto) in [
+            (CAMINHO_CONTA_NASCENDO, nascendo.to_string()),
+            (SHADOW, format!("ana:{senha}:20453:0:99999:7:::\n")),
+        ] {
+            let caminho = raiz.path().join(caminho.trim_start_matches('/'));
+            fs::create_dir_all(caminho.parent().unwrap()).unwrap();
+            fs::write(caminho, texto).unwrap();
+        }
+        (raiz, Falso::com(&["ana"]))
+    }
+
+    #[test]
+    fn conta_que_parou_no_meio_termina_ao_repetir() {
+        // Sem senha, nasce de novo. Com senha (a queda foi depois), só recebe a de agora: nada se apaga.
+        for (senha, apaga) in [("!", true), ("!!", true), ("$y$abc", false)] {
+            let (raiz, falso) = depois_da_queda("ana", senha);
+            let amb = Ambiente {
+                raiz: raiz.path().to_path_buf(),
+                executor: &falso,
+            };
+            let login = criar_conta_pessoal(&amb, "Ana Exemplo", "ana@exemplo.com", SENHA).unwrap();
+            assert_eq!(login, "ana");
+            assert_eq!(falso.chamou(&format!("{USERDEL} -r ana")), apaga, "{senha}");
+            assert_eq!(
+                falso.chamou(&format!("{USERADD} -m -c Ana Exemplo -s /bin/bash ana")),
+                apaga
+            );
+            assert_eq!(
+                falso.entradas.borrow().last().unwrap().1,
+                format!("ana:{SENHA}\n")
+            );
+            assert!(!amb.caminho(CAMINHO_CONTA_NASCENDO).exists());
+            // Terminada, ela volta a ser intocável.
+            assert!(matches!(
+                criar_conta_pessoal(&amb, "Ana Exemplo", "ana@exemplo.com", SENHA),
+                Err(ErroHelper::ContaExiste(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn conta_sem_senha_que_nao_e_nossa_nao_e_tocada() {
+        let (raiz, falso) = depois_da_queda("bia", "!");
+        let amb = Ambiente {
+            raiz: raiz.path().to_path_buf(),
+            executor: &falso,
+        };
+        assert!(matches!(
+            criar_conta_pessoal(&amb, "Ana Exemplo", "ana@exemplo.com", SENHA),
+            Err(ErroHelper::ContaExiste(_))
+        ));
+        concluir(&amb).unwrap();
+        assert!(!falso.chamou(&format!("{USERDEL} -r ana")));
+    }
+
+    #[test]
+    fn concluir_nao_deixa_conta_pela_metade() {
+        let (raiz, falso) = depois_da_queda("ana", "!");
+        let amb = Ambiente {
+            raiz: raiz.path().to_path_buf(),
+            executor: &falso,
+        };
+        concluir(&amb).unwrap();
+        assert!(falso.chamou(&format!("{USERDEL} -r ana")));
+        assert!(!amb.caminho(CAMINHO_CONTA_NASCENDO).exists());
+        assert!(amb.caminho(CAMINHO_PREPARADO).exists());
     }
 
     #[test]

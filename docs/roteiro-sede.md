@@ -229,31 +229,28 @@ grep IMAGE_VERSION /usr/lib/os-release
 
 O Preparar abre sozinho no login da conta de administrador. Se não abrir, procurar "Preparar esta máquina" no menu.
 
+São quatro perguntas. Fechar, desligar ou faltar luz em qualquer uma volta para a mesma.
+
 | Passo | O que fazer | Esperado |
 |---|---|---|
-| 7.1 Papel | Escolher **Sede** e Continuar | A linha diz "Placa de vídeo encontrada: NVIDIA GeForce RTX 2060. Esta máquina usa a versão com NVIDIA." O KDE pede a senha de administrador uma vez. O nome da máquina passa a ser `novasce-sede` (é o nome que o registro manda ao Tenancy). Se o Chrome da conta de administrador estava aberto e reclamar que o perfil está "em uso em outro computador", desbloquear o perfil pelo botão do próprio aviso: é o nome que mudou |
-| 7.2 Rede | Com cabo, Continuar | "Esta máquina já está na internet, pelo cabo." |
-| 7.2b Rede por Wi-Fi (sem cabo; na sede é o caminho, porque lá não há cabo) | Tirar o cabo, escolher a rede, digitar a senha e clicar **Conectar** | "Esta máquina já está na internet, pela rede" e o nome dela. Com a senha errada: "Não conectou na rede" e o nome, e a rede não fica em `nmcli connection show` |
-| 7.3 Registro, sem o M2 no ar | Esperar a resposta | "O Tenancy ainda não recebe máquinas." Clicar **Registrar depois** |
-| 7.3 Registro, com o M2 no ar | Aprovar o código de 6 letras em **Máquinas e telas** no Tenancy | A tela avança sozinha para o passo 4. `sudo ls -l /var/lib/novasce/maquina.json` mostra `-rw-------` e dono `root` |
-| 7.3b Código recusado (teste opcional) | Gerar um código e recusar no Tenancy | "O Tenancy recusou este código. Gere outro e peça a aprovação de novo." e o botão **Gerar outro código** (a API respondeu `403`) |
-| 7.3c Código vencido (teste opcional) | Gerar um código e esperar 10 minutos sem aprovar | "O código venceu ou já foi usado. Gere outro código." (a API respondeu `410`) |
-| 7.4 De quem é | Criar uma conta de teste ("Teste Sede", `teste@novasce.com`), digitar uma senha de teste duas vezes (8 caracteres ou mais) e clicar **Concluir a sede** | Com as duas senhas diferentes, "As duas senhas não batem." e o **Criar a conta** apagado. Com as duas iguais: "Contas criadas: teste." e a tela "Máquina pronta" |
+| 7.1 Para que ela serve | Escolher **Fica na TV** e Continuar | A linha diz "Placa de vídeo encontrada: NVIDIA GeForce RTX 2060. Esta máquina usa a versão com NVIDIA." O KDE pede a senha de administrador uma vez. O nome da máquina passa a ser `novasce-sede` (é o nome que o registro manda ao Tenancy). Se o Chrome da conta de administrador estava aberto e reclamar que o perfil está "em uso em outro computador", desbloquear o perfil pelo botão do próprio aviso: é o nome que mudou |
+| 7.2 Rede, com cabo | Nada | A pergunta passa sozinha, e a lateral diz "Rede: cabo" |
+| 7.2b Rede por Wi-Fi (sem cabo; na sede é o caminho, porque lá não há cabo) | Tirar o cabo antes de abrir, escolher a rede, digitar a senha e clicar **Conectar** | Segue sozinho para o código. Com a senha errada, "A senha de" e o nome da rede "não serviu", e a rede não fica em `nmcli connection show` |
+| 7.3 Código | Aprovar o código de 6 letras em **Máquinas** no Tenancy | "Esperando a aprovação. Continua sozinho.", depois "Aprovada.", e a próxima pergunta vem sozinha. `sudo ls -l /var/lib/novasce/maquina.json` mostra `-rw-------` e dono `root` |
+| 7.3b Código recusado (teste opcional) | Recusar no Tenancy | "Quem administra recusou este código." e o botão **Pedir outro código** |
+| 7.3c Código vencido (teste opcional) | Esperar 10 minutos sem aprovar | O código troca sozinho, sem pedir a senha de administrador, e a linha diz que o de antes venceu. Depois de seis seguidos (uma hora), para e deixa pedir outro |
+| 7.3d Desligar no meio (teste opcional) | Com o código na tela, desligar no botão e ligar | Volta ao código, com um novo |
+| 7.3e Papel errado (teste opcional) | Com o código na tela, **Voltar ao começo**, escolher outro papel e seguir | Um código novo. O de antes não vale mais nesta máquina: se alguém o aprovar no Tenancy, ele fica lá como uma máquina que nunca dá sinal, e quem administra o apaga |
+| 7.4 Contas pessoais | Criar uma conta de teste ("Teste Sede", `teste@novasce.com`), digitar uma senha de teste duas vezes (8 caracteres ou mais) e clicar **Concluir** | Com as duas senhas diferentes, "As duas senhas não batem." e o **Criar a conta** apagado. Com as duas iguais: "Contas nesta máquina: teste." e a tela "Tudo pronto" |
 
-Conferência do Wi-Fi (só se o 7.2b foi feito). A senha não pode passar pela linha de comando, onde qualquer conta da máquina a leria. Em outro terminal, durante o clique em **Conectar**:
-
-```bash
-watch -n 0.2 'pgrep -af nmcli'
-```
-
-**Esperado:** nenhuma linha traz a senha nem a palavra `password`; a ativação aparece com `passwd-file /run/user/<uid>/novasce-wifi-.../senha`. Depois de conectar:
+Conferência do Wi-Fi (só se o 7.2b foi feito). A senha vai só na conversa com o NetworkManager, nunca pela linha de comando. Depois de conectar:
 
 ```bash
+nmcli -g connection.permissions connection show "<nome da rede>"
 nmcli -s connection show "<nome da rede>" | grep psk
-ls /run/user/$(id -u) | grep novasce-wifi || echo "nenhum arquivo de senha sobrou"
 ```
 
-**Esperado:** `802-11-wireless-security.psk` com a senha digitada (o `-s` mostra o segredo de propósito: não copiar essa saída para lugar nenhum), `psk-flags: 0`, e "nenhum arquivo de senha sobrou". A senha salva é o que reconecta a máquina: no passo 8, depois de **Reiniciar agora**, sem cabo, a máquina volta sozinha ao Wi-Fi, sem pedir a senha (`nmcli -t -f ACTIVE,SSID device wifi | grep '^yes'` mostra a rede) **[só na máquina]**.
+**Esperado:** a primeira linha sai vazia (a rede é da máquina); `802-11-wireless-security.psk` com a senha digitada (o `-s` mostra o segredo de propósito: não copiar essa saída para lugar nenhum) e `psk-flags: 0`. É o que reconecta a máquina: no passo 8, depois de **Reiniciar agora**, sem cabo, ela volta sozinha ao Wi-Fi (`nmcli -t -f ACTIVE,SSID device wifi | grep '^yes'` mostra a rede) **[só na máquina]**.
 
 Wi-Fi conectado depois, pelo ícone de rede, numa conta sem administração **[só na máquina]**: conectar, esperar um minuto e conferir.
 
@@ -434,7 +431,7 @@ grep IMAGE_VERSION /usr/lib/os-release
 
 ## 17. Máquina que trabalha sozinha, sem TV
 
-Para uma máquina que roda os agentes e não mostra a Sala. Na conta de administrador, no terminal ou por SSH. O primeiro comando só mostra o que muda; nada acontece sem o `--fazer`.
+Para uma máquina que roda os agentes e não mostra a Sala. Máquina nova: escolher **Trabalha sozinha** no passo 7.1, e os comandos de troca abaixo não são precisos. Máquina que já está em uso: na conta de administrador, no terminal ou por SSH. O primeiro comando só mostra o que muda; nada acontece sem o `--fazer`.
 
 ```bash
 sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma
@@ -509,6 +506,7 @@ Piloto: quem administra, no computador da empresa. Cada passo diz o que fazer e 
 | 11 | Responder o chamado no Tenancy com tipo Solução | Aviso "A Novasce respondeu" com Resolveu e Ainda não, e o mesmo em Meus pedidos, na Ajuda |
 | 12 | Desligar o Wi-Fi e pedir ajuda | "Ficou guardado", "Espera a rede" em Meus pedidos, e um chamado só ao religar, com o aviso "Chegou na Novasce" |
 | 13 | Escrever uma nota no Obsidian | Em até 3 min, a nuvem verde com "salvos há N min" |
+| 13b | Mudar a mesma nota em dois computadores, os dois com a nuvem em dia, e tocar no sinal **[só na máquina]** | A janela Nuvem abre em "Qual fica?"; a escolhida fica com o nome da nota e o sinal volta ao normal em até 3 min |
 | 14 | Pôr um token falso numa nota | Nuvem laranja dizendo que a nota ficou só neste computador |
 | 15 | Voz: Tarefa 35 inteira | Números em `docs/medicoes/voz.md` e decisão aplicada |
 | 16 | Conta Sede: abrir o Navegador da Sede, logar num site e não mexer 10 min | Aviso com 30 s, Sala em tela cheia; o navegador abre de novo sem o login |

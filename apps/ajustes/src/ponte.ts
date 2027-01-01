@@ -13,6 +13,12 @@ export const aoPedirParte = (abrir: (p: Parte) => void): (() => void) => {
   const p = listen<Parte>("ajustes://parte", (e) => abrir(e.payload));
   return () => void p.then((parar) => parar());
 };
+/** O serviço da casa avisou que a internet caiu ou voltou. */
+export const aoMudarInternet = (f2: () => void): (() => void) => {
+  if (f) return () => undefined;
+  const p = listen("internet://mudou", f2);
+  return () => void p.then((parar) => parar());
+};
 export const movimento = (): Promise<number> => (f ? falsa.um() : i("movimento"));
 
 export const redeLer = (): Promise<EstadoRede> => (f ? falsa.redeLer() : i("rede_ler"));

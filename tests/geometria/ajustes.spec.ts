@@ -22,6 +22,22 @@ test("Ajustes: título, conteúdo e linha de baixo ficam no mesmo lugar em toda 
     }
 });
 
+test("Ajustes: cada motivo da falta de internet cabe, no mesmo lugar", async ({ page }) => {
+  const visto: unknown[] = [];
+  for (const [busca, frase] of [
+    ["porque=wifi-desligado", "Desde as 14:05. O Wi-Fi está desligado."],
+    ["porque=wifi-mudo", "Desde as 14:05. O Wi-Fi está ligado, mas a rede não responde."],
+    ["porque=pagina", "Desde as 14:05. A rede pede que você entre numa página. Abra o navegador para continuar."],
+    ["porque=sem-rede&ligou", "Desde que o computador ligou, às 14:05. Nenhuma rede está conectada."],
+  ]) {
+    await page.goto(`${ABRE}?parte=rede&cena=sem-rede&${busca}`);
+    await expect(page.getByText(frase)).toBeVisible();
+    await expect(page.getByText("O pedido de ajuda, que sai sozinho")).toBeVisible();
+    visto.push(await lugares(page, [".topo", ".conteudo", ".sem-internet", ".pe"]));
+  }
+  for (const v of visto) expect(v).toEqual(visto[0]);
+});
+
 test("Ajustes: a senha abre na linha da rede e nada em volta se mexe, nem conectando, nem com erro", async ({ page }) => {
   await page.goto(`${ABRE}?parte=rede`);
   const vizinho = page.getByRole("button", { name: /Vizinho/ });

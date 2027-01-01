@@ -1,5 +1,6 @@
-import { Botao, Catavento, Frequencia, Titulo } from "@novasce/ui";
-import { useEffect, useState, type ReactNode } from "react";
+import { Botao, Catavento, Frequencia, InternetAgora, Titulo, useNaVolta } from "@novasce/ui";
+import { useContext, useEffect, useState, type ReactNode } from "react";
+import { comVolta } from "./frases";
 import * as ponte from "./ponte";
 import { NOME_IA, type ErroVisao, type EstadoTela } from "./tipos";
 import { usarCodigo } from "./usarCodigo";
@@ -48,6 +49,8 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
     setTrazendo(false);
   };
   const { f, pedir, tentar } = usarCodigo(ponte.githubIniciar, ponte.githubEsperar, () => void trazer(), false);
+  const internet = useContext(InternetAgora);
+  useNaVolta(erro?.tipo === "sem-internet", () => void trazer());
 
   const conectarGoogle = async () => {
     setGoogle({ esperando: true, erro: "" });
@@ -72,12 +75,12 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
     const nome = estado.brainRepo ? "Espaços" : "O seu brain";
     if (trazendo) voltando.push({ nome, detalhe: "trazendo do GitHub" });
     else if (!estado.brainRepo || faltam.length)
-      voltando.push({ nome, detalhe: erro?.mensagem ?? (estado.brainRepo ? faltam.join(", ") : "ainda não veio"), tom: erro ? "erro" : undefined, botao: { texto: erro ? "Tentar de novo" : "Trazer", acao: () => void trazer() } });
+      voltando.push({ nome, detalhe: erro ? comVolta(erro, internet) : (estado.brainRepo ? faltam.join(", ") : "ainda não veio"), tom: erro ? "erro" : undefined, botao: { texto: erro ? "Tentar de novo" : "Trazer", acao: () => void trazer() } });
   } else {
     login.push({
       nome: "GitHub",
-      ...(f.fase === "esperando" ? { detalhe: f.semRede ? "sem internet, o código continua valendo" : <><span className="mono">{f.codigo.codigo}</span> aprove no navegador</>, tom: f.semRede ? "erro" as const : undefined }
-        : f.fase === "erro" ? { detalhe: f.erro.mensagem, tom: "erro" as const, botao: { texto: "Tentar de novo", acao: tentar } }
+      ...(f.fase === "esperando" ? { detalhe: f.semRede ? "sem internet, o código continua valendo e segue sozinho na volta" : <><span className="mono">{f.codigo.codigo}</span> aprove no navegador</>, tom: f.semRede ? "erro" as const : undefined }
+        : f.fase === "erro" ? { detalhe: comVolta(f.erro, internet), tom: "erro" as const, botao: { texto: "Tentar de novo", acao: tentar } }
         : f.fase === "parado" ? { detalhe: "traz o seu brain e os espaços", botao: { texto: "Entrar", acao: () => void pedir() } }
         : { detalhe: "pedindo um código" }),
     });

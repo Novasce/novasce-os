@@ -64,15 +64,15 @@ export const GUIAS: Guia[] = [
   {
     id: "senhas-e-seguranca", titulo: "Senhas e segurança", rotuloNoGuia: "Segurança", resumo: "Uma senha para lembrar: a do computador. O resto fica guardado.",
     passos: [
-      { titulo: "As suas senhas", oQueFazer: "Guarde no Bitwarden.", ondeClicar: "No sinal de senhas da barra, em Abrir o Bitwarden.", oQueDeveAparecer: "O seu cofre, depois da senha mestra." },
-      { titulo: "As senhas do time", oQueFazer: "Use o Cofre do Tenancy.", ondeClicar: "No sinal de senhas da barra, em Abrir o Cofre do time.", oQueDeveAparecer: "O Cofre no Tenancy. Cada senha revelada fica registrada." },
+      { titulo: "As suas senhas", oQueFazer: "Guarde no Bitwarden.", ondeClicar: "Em Senhas, pela busca, e depois em Abrir, na linha do Bitwarden.", oQueDeveAparecer: "O seu cofre, depois da senha mestra." },
+      { titulo: "As senhas do time", oQueFazer: "Use o Cofre do Tenancy.", ondeClicar: "Em Senhas, pela busca, e depois em Abrir, na linha do Cofre do Tenancy.", oQueDeveAparecer: "O Cofre no Tenancy. Cada senha revelada fica registrada." },
       { titulo: "Esqueceu a senha do computador", oQueFazer: "Use o código da tela de login.", ondeClicar: "Aponte o celular para o código do canto da tela de login.", oQueDeveAparecer: "Um chamado no Tenancy já dizendo qual é a máquina. Só quem administra troca a senha." },
     ],
   },
   {
     id: "sem-internet", titulo: "Sem internet", resumo: "O que continua funcionando e o que espera a conexão.",
     passos: [
-      { titulo: "Continua funcionando", oQueFazer: "Siga trabalhando.", ondeClicar: "No brain, nos Documentos já baixados, na voz e nos apps instalados.", oQueDeveAparecer: "Tudo abre normalmente." },
+      { titulo: "Continua funcionando", oQueFazer: "Siga trabalhando.", ondeClicar: "No brain, nos Documentos já baixados, na voz e nos aplicativos instalados. Em Ajustes, Rede, está desde quando falta internet.", oQueDeveAparecer: "Tudo abre normalmente." },
       { titulo: "Espera a conexão", oQueFazer: "Nada: o que você pedir fica guardado.", ondeClicar: "Em nada. Para pedir ajuda, use Pedir ajuda mesmo assim.", oQueDeveAparecer: "Ficou guardado. O pedido sai sozinho quando a internet voltar." },
     ],
   },
@@ -81,8 +81,8 @@ export const GUIAS: Guia[] = [
     problemas: [
       { oQueAparece: "A nuvem da barra ficou laranja.", oQueFazer: "Clique nela para ver o que não subiu. O arquivo continua neste computador." },
       { oQueAparece: "Um arquivo do brain ficou só neste computador.", oQueFazer: "Ele parece ter uma senha. Tire a senha e ele sobe sozinho." },
-      { oQueAparece: "Apareceu uma cópia com o nome do computador.", oQueFazer: "O arquivo mudou em dois lugares. Abra as duas e fique com a certa." },
-      { oQueAparece: "O Começar diz que está sem internet.", oQueFazer: "Conecte o Wi-Fi e clique em Tentar de novo. O que já foi feito está guardado." },
+      { oQueAparece: "Apareceu uma cópia com o nome do computador.", oQueFazer: "O arquivo mudou em dois lugares. Se for nota, toque na nuvem da barra e escolha qual fica. Se for documento, abra os dois e fique com o certo." },
+      { oQueAparece: "O Começar diz que está sem internet.", oQueFazer: "Conecte o Wi-Fi. O que já foi feito está guardado, e o Começar continua sozinho." },
       { oQueAparece: "O ditado não escreveu no campo.", oQueFazer: "O texto ficou copiado. Cole com Ctrl+V." },
       { oQueAparece: "O pedido de ajuda ficou guardado.", oQueFazer: "Nada: ele sai sozinho quando a internet voltar." },
     ],

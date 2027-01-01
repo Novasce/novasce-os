@@ -8,7 +8,7 @@ import type { EstadoAtualizacao, EstadoRede, EstadoSom, Falha, Parte } from "./t
 vi.mock("./ponte");
 
 const REDE: EstadoRede = {
-  internet: "sim", semRedeDesde: null, cabo: false, wifi: "ligado", soDaConta: false, podeTrocar: true,
+  internet: { tem: true, porque: null, desde: null, desdeQueLigou: false }, cabo: false, wifi: "ligado", soDaConta: false, podeTrocar: true, daSala: false,
   redes: [
     { id: "a", nome: "Casa", sinal: 80, seguranca: "senha", conectada: true, guardada: true },
     { id: "b", nome: "Escritório", sinal: 60, seguranca: "senha", conectada: false, guardada: true },
@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(ponte.movimento).mockResolvedValue(1);
   vi.mocked(ponte.aoPedirParte).mockReturnValue(() => undefined);
+  vi.mocked(ponte.aoMudarInternet).mockReturnValue(() => undefined);
   vi.mocked(ponte.redeLer).mockResolvedValue(REDE);
   vi.mocked(ponte.redeProcurar).mockResolvedValue();
   vi.mocked(ponte.somLer).mockResolvedValue(SOM);
@@ -160,16 +161,41 @@ describe("Rede", () => {
     expect(ponte.abrirCompletos).toHaveBeenCalledWith("rede");
   });
 
+  const FORA: EstadoRede = { ...REDE, internet: { tem: false, porque: "wifi-mudo", desde: new Date().setHours(0, 5, 0, 0) / 1000, desdeQueLigou: false } };
+
   it("sem internet mostra desde quando, o que continua e o que espera", async () => {
-    vi.mocked(ponte.redeLer).mockResolvedValue({ ...REDE, internet: "nao", semRedeDesde: new Date().setHours(0, 5, 0, 0) / 1000, redes: [] });
+    vi.mocked(ponte.redeLer).mockResolvedValue({ ...FORA, redes: [] });
     await abrir("rede");
-    expect(await screen.findByText("Desde 00:05. O computador está sem rede.")).toBeInTheDocument();
+    expect(await screen.findByText("Desde a 00:05. O Wi-Fi está ligado, mas a rede não responde.")).toBeInTheDocument();
     expect(titulo()).toHaveTextContent("Sem internet");
     expect(screen.getByText("Falar em vez de digitar")).toBeInTheDocument();
     expect(screen.getByText("O pedido de ajuda, que sai sozinho")).toBeInTheDocument();
     expect(screen.getByText(/Nenhuma rede por perto/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Letra" }));
     expect(await screen.findByText(/O tamanho da letra muda do mesmo jeito/)).toBeInTheDocument();
+  });
+
+  it("a internet volta e a frase some na hora do aviso, sem ninguém tocar em nada", async () => {
+    let avisar = () => undefined as void;
+    vi.mocked(ponte.aoMudarInternet).mockImplementation((f) => { avisar = f; return () => undefined; });
+    vi.mocked(ponte.redeLer).mockResolvedValue(FORA);
+    await abrir("rede");
+    await waitFor(() => expect(titulo()).toHaveTextContent("Sem internet"));
+    vi.mocked(ponte.redeLer).mockResolvedValue(REDE);
+    act(() => avisar());
+    await waitFor(() => expect(titulo()).toHaveTextContent("A sua rede"));
+    expect(screen.queryByText("Espera a volta")).toBeNull();
+  });
+
+  it("quem não troca a rede fica sabendo quem troca", async () => {
+    vi.mocked(ponte.redeLer).mockResolvedValue({ ...REDE, podeTrocar: false });
+    const tela = await abrir("rede");
+    expect(await within(pe()).findByText(/quem administra a máquina/)).toBeInTheDocument();
+    tela.unmount();
+    vi.mocked(ponte.redeLer).mockResolvedValue({ ...FORA, podeTrocar: false, daSala: true });
+    await abrir("rede");
+    expect(await within(pe()).findByText(/uma pessoa, na conta dela/)).toBeInTheDocument();
+    expect(screen.queryByText("A cópia na nuvem")).toBeNull();
   });
 
   it("Wi-Fi desligado oferece ligar; computador sem placa, não", async () => {

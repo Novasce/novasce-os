@@ -29,6 +29,10 @@ impl ErroVisao {
 
 impl From<Falha> for ErroVisao {
     fn from(f: Falha) -> Self {
+        if f.tipo == "sem-internet" {
+            // O sistema confere na hora: assim ele fica sabendo da queda e avisa a volta à tela.
+            novasce_internet::conferir();
+        }
         ErroVisao { tipo: f.tipo, mensagem: f.frase }
     }
 }
@@ -132,9 +136,15 @@ fn carregar_comecar(s: &Estado) -> Result<(), ErroVisao> {
 }
 
 #[tauri::command(async)]
+pub fn internet() -> Option<novasce_internet::Estado> {
+    novasce_internet::ler()
+}
+
+#[tauri::command(async)]
 pub fn estado_tela(s: State<Estado>) -> EstadoTela {
     let precisa = s.comecar.lock().unwrap().tenancy && s.espacos.lock().unwrap().is_empty();
-    if precisa {
+    // A tela relê o estado muitas vezes: sem rede nenhuma, não tenta a cada uma.
+    if precisa && !novasce_internet::sem_rede() {
         let _ = carregar_comecar(&s);
     }
     let e = s.comecar.lock().unwrap().clone();
@@ -205,7 +215,7 @@ pub fn ia_escolher(s: State<Estado>, ias_marcadas: Vec<String>) {
 #[tauri::command(async)]
 pub fn ia_instalar(s: State<Estado>, ia_id: String) -> Result<(), ErroVisao> {
     let i = ia(&ia_id)?;
-    ias::instalar(i, &s.caminhos.casa).map_err(|m| falhas::da_instalacao(i, &m).into())
+    ias::instalar(i, &s.caminhos.casa).map_err(|m| falhas::da_instalacao(i, &m, novasce_internet::sem_rede()).into())
 }
 
 #[tauri::command(async)]

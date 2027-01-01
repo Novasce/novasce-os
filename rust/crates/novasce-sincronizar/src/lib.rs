@@ -2,3 +2,6 @@
 pub mod brain;
 pub mod documentos;
 pub mod estado;
+pub mod git;
+pub mod pastas;
+pub mod versoes;

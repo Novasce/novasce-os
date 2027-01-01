@@ -23,10 +23,19 @@
 </header>
 <main>
   <div class="cartao">
-    <h1>A Sala chega com o Tenancy</h1>
-    <p>Esta tela abre a Sala sozinha assim que o Tenancy estiver pronto. Ninguém precisa fazer nada.</p>
-    <p class="pe">A sede confere o Tenancy a cada minuto.</p>
+    <h1 id="titulo">A Sala chega com o Tenancy</h1>
+    <p id="texto">Esta tela abre a Sala sozinha assim que o Tenancy estiver pronto. Ninguém precisa fazer nada.</p>
+    <p class="pe" id="pe">A sede confere o Tenancy a cada minuto.</p>
   </div>
 </main>
+<script>
+  // Quem diz que falta internet, e desde quando, é o script da Sala, pelo endereço. Aqui nada usa a rede.
+  const desde = new URLSearchParams(location.search).get("sem-internet");
+  if (desde !== null) {
+    titulo.textContent = "Sem internet";
+    texto.textContent = (desde ? "Desde " + (desde.includes("/") ? "" : Number(desde.slice(0, 2)) < 2 ? "a " : "as ") + desde + ". " : "") + "A Sala abre sozinha quando a internet voltar. Ninguém precisa fazer nada.";
+    pe.textContent = "O computador da sede continua ligado, e nada do que está nele se perdeu.";
+  }
+</script>
 </body>
 </html>

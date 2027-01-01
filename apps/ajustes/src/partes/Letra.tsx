@@ -23,7 +23,7 @@ export function Letra({ semRede }: { semRede: boolean }) {
   };
   return (
     <Moldura parte="letra" titulo="O tamanho da letra" palavra="letra" resumo="Vale para o sistema inteiro: letras, ícones e janelas crescem juntos." leitura={leitura} pedido={pedido} semRede={semRede ? "Sem internet. O tamanho da letra muda do mesmo jeito." : null} esqueleto={3}>
-      {l && l.telas === 0 ? <Aviso texto="Nenhuma tela apareceu para mudar." /> : null}
+      {l && l.telas === 0 ? <Aviso texto="Nenhuma tela respondeu, e a letra está como estava. Os três tamanhos aparecem aqui quando ela responder." /> : null}
       {l && l.telas > 0 ? (
         <div className="letra">
           <div className="tamanhos" role="radiogroup" aria-label="Tamanho da letra">

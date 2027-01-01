@@ -1,7 +1,7 @@
 //! Leituras do sistema para o sinal e para o Preparar. Cada função recebe o texto
 //! que a ferramenta imprime; quem chama a ferramenta é o binário.
 use crate::contrato::{Papel, Variante};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::fs::{self, File};
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
@@ -128,73 +128,6 @@ pub fn nvidia_antiga(lspci: &str) -> bool {
         .is_some_and(|id| id < 0x1e00)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RedeWifi {
-    pub ssid: String,
-    pub sinal: u8,
-    pub protegida: bool,
-    pub em_uso: bool,
-}
-
-/// Entrada: `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list`.
-pub fn redes_do_nmcli(saida: &str) -> Vec<RedeWifi> {
-    let mut redes: Vec<RedeWifi> = Vec::new();
-    for linha in saida.lines() {
-        let campos = campos_do_nmcli(linha);
-        if campos.len() < 4 || campos[1].is_empty() {
-            continue;
-        }
-        let seguranca = campos[3].trim();
-        let nova = RedeWifi {
-            ssid: campos[1].clone(),
-            sinal: campos[2].trim().parse().unwrap_or(0),
-            protegida: !seguranca.is_empty() && seguranca != "--",
-            em_uso: campos[0].trim() == "*",
-        };
-        match redes.iter_mut().find(|r| r.ssid == nova.ssid) {
-            Some(rede) => {
-                rede.sinal = rede.sinal.max(nova.sinal);
-                rede.em_uso |= nova.em_uso;
-                rede.protegida |= nova.protegida;
-            }
-            None => redes.push(nova),
-        }
-    }
-    redes.sort_by(|a, b| b.em_uso.cmp(&a.em_uso).then(b.sinal.cmp(&a.sinal)));
-    redes
-}
-
-/// O modo `-t` do nmcli separa por `:` e escapa `:` e `\` com `\`.
-pub(crate) fn campos_do_nmcli(linha: &str) -> Vec<String> {
-    let mut campos = vec![String::new()];
-    let mut letras = linha.chars();
-    while let Some(letra) = letras.next() {
-        match letra {
-            '\\' => {
-                if let Some(proxima) = letras.next() {
-                    campos.last_mut().expect("sempre há um campo").push(proxima);
-                }
-            }
-            ':' => campos.push(String::new()),
-            outra => campos.last_mut().expect("sempre há um campo").push(outra),
-        }
-    }
-    campos
-}
-
-/// Entrada: `nmcli -t -f CONNECTIVITY general`.
-pub fn conectividade_plena(saida: &str) -> bool {
-    saida.trim() == "full"
-}
-
-/// Entrada: `nmcli -t -f TYPE,STATE device`.
-pub fn cabo_conectado(saida: &str) -> bool {
-    saida
-        .lines()
-        .any(|linha| linha.trim() == "ethernet:connected")
-}
-
 pub fn ler_papel(caminho: &Path) -> Option<Papel> {
     fs::read_to_string(caminho).ok()?.parse().ok()
 }
@@ -263,14 +196,6 @@ mod testes {
 00:02.0 VGA compatible controller [0300]: Intel Corporation CometLake-S GT2 [UHD Graphics 630] [8086:3e92] (rev 05)
 01:00.0 VGA compatible controller [0300]: NVIDIA Corporation TU106 [GeForce RTX 2060] [10de:1f08] (rev a1)
 01:00.1 Audio device [0403]: NVIDIA Corporation TU106 High Definition Audio Controller [10de:10f9] (rev a1)
-";
-
-    const NMCLI_WIFI: &str = "\
-*:Novasce Sede:82:WPA2
- :Vizinho\\:5G:64:WPA1 WPA2
- :Café Aberto:40:
- ::30:WPA2
- :Novasce Sede:50:WPA2
 ";
 
     #[test]
@@ -342,42 +267,6 @@ mod testes {
         assert!(!nvidia_antiga(LSPCI.lines().next().unwrap()));
         let ampere = "01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GA106 [GeForce RTX 3060] [10de:2503] (rev a1)\n";
         assert!(!nvidia_antiga(ampere));
-    }
-
-    #[test]
-    fn redes_wifi_sem_repetir_e_por_sinal() {
-        let redes = redes_do_nmcli(NMCLI_WIFI);
-        assert_eq!(
-            redes,
-            vec![
-                RedeWifi {
-                    ssid: "Novasce Sede".into(),
-                    sinal: 82,
-                    protegida: true,
-                    em_uso: true
-                },
-                RedeWifi {
-                    ssid: "Vizinho:5G".into(),
-                    sinal: 64,
-                    protegida: true,
-                    em_uso: false
-                },
-                RedeWifi {
-                    ssid: "Café Aberto".into(),
-                    sinal: 40,
-                    protegida: false,
-                    em_uso: false
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn conectividade_e_cabo() {
-        assert!(conectividade_plena("full\n"));
-        assert!(!conectividade_plena("limited\n"));
-        assert!(cabo_conectado("ethernet:connected\nwifi:disconnected\n"));
-        assert!(!cabo_conectado("ethernet:unavailable\nwifi:connected\n"));
     }
 
     #[test]

@@ -19,10 +19,11 @@ install -Dm0644 ajuda/saida/indice.json /out/usr/share/novasce/ajuda/indice.json
 
 # Binários Rust sem tela.
 cargo build --release --locked --manifest-path rust/Cargo.toml \
-  -p novasce-sinal-local -p novasce-sincronizar -p novasce-barra -p novasce-sede -p novasce-comecar -p novasce-voz -p novasce-chamados
+  -p novasce-sinal-local -p novasce-sincronizar -p novasce-barra -p novasce-sede -p novasce-comecar -p novasce-voz -p novasce-chamados -p novasce-internet
 R=rust/target/release
 install -Dm0755 "$R/novasce-sinal-local" /out/usr/libexec/novasce/novasce-sinal-local
 install -Dm0755 "$R/novasce-login-qr" /out/usr/libexec/novasce/novasce-login-qr
+install -Dm0755 "$R/novasce-internet" /out/usr/libexec/novasce/novasce-internet
 install -Dm0755 "$R/novasce-git-credencial" /out/usr/libexec/novasce/git-credencial
 install -Dm0755 "$R/novasce-sede-guarda" /out/usr/libexec/novasce/novasce-sede-guarda
 for b in novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede novasce-navegador-sede novasce-voz-medir; do
@@ -30,7 +31,7 @@ for b in novasce-sincronizar novasce-barra novasce-tranca novasce-voltar-a-sede 
 done
 
 # Apps Tauri, como o Preparar: sem pacote, só o binário.
-for app in comecar ajuda voz sede ajustes; do
+for app in comecar ajuda voz sede ajustes nuvem; do
   (cd "apps/$app" && npx tauri build --no-bundle -- --locked)
   install -Dm0755 "apps/$app/src-tauri/target/release/novasce-$app" "/out/usr/bin/novasce-$app"
 done

@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 novasce-core.workspace = true
+novasce-internet = { path = "../novasce-internet" }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

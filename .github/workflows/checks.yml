@@ -85,9 +85,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-layer-shell-dev libdbus-1-dev
       - run: npm ci
-      - name: os cinco apps compilam e testam
+      - name: os seis apps compilam e testam
         run: |
-          for a in comecar ajuda voz sede ajustes; do
+          for a in comecar ajuda voz sede ajustes nuvem; do
             npm run build -w "apps/$a"
             cargo test --locked --manifest-path "apps/$a/src-tauri/Cargo.toml"
           done

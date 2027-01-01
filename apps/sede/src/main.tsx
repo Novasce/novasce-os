@@ -24,7 +24,7 @@ function App() {
     return () => { void a.then((f) => f()); void b.then((f) => f()); };
   }, []);
   if (janela === "volta" && volta !== null) return <VoltaSala segundos={volta} voltar={() => void invoke("voltar_agora")} continuar={() => void invoke("continuar_usando")} />;
-  if (janela === "canto" && canto) return <Canto versao={canto.versao} motivo={canto.motivo} reiniciar={() => void invoke("reiniciar")} />;
+  if (janela === "canto" && canto) return <Canto versao={canto.versao} motivo={canto.motivo} reiniciar={() => void invoke("reiniciar").catch(() => setCanto({ ...canto, motivo: "Não reiniciou, e nada fechou. O botão volta em um minuto." }))} />;
   return null;
 }
 

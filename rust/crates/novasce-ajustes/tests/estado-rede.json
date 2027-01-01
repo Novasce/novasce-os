@@ -1,0 +1,9 @@
+{
+  "internet": { "tem": true, "porque": null, "desde": null, "desdeQueLigou": false },
+  "cabo": false,
+  "wifi": "ligado",
+  "redes": [{ "id": "52656465", "nome": "Rede Exemplo", "sinal": 82, "seguranca": "senha", "conectada": true, "guardada": true }],
+  "soDaConta": false,
+  "podeTrocar": true,
+  "daSala": false
+}
