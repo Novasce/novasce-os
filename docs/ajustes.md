@@ -1,6 +1,6 @@
 # Os Ajustes da casa
 
-Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem senha de administrador e sem serviço ligado: lê quando a janela está aberta.
+Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa e sem serviço ligado: lê quando a janela está aberta. Só voltar de versão pede a senha de administrador.
 
 - `novasce-ajustes` abre na Rede; `novasce-ajustes som` abre direto na parte (`rede`, `som`, `letra`, `conta`, `atualizacao`, `completos`). Com a janela aberta, ela vem para a frente naquela parte.
 - O que funciona está em `rust/crates/novasce-ajustes` e em `apps/ajustes/src/leitura.ts`; a aparência, só em `apps/ajustes/src/estilo.css`.
@@ -14,7 +14,7 @@ Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem
 | Som | `pactl`, que fala com o PipeWire | o WirePlumber guarda volume e aparelho |
 | Letra | `kscreen-doctor`: a escala de cada tela | o KWin guarda a escala |
 | Conta | `id`, `getent` e `preferencias.json` | é a mesma preferência que o Começar grava |
-| Atualização | `rpm-ostree status` e as notas, como a barra | só lê; reiniciar é o mesmo pedido da barra |
+| Atualização | `rpm-ostree status` e as notas, como a barra; voltar de versão, pelo `novasce-helper` (`docs/voltar-versao.md`) | reiniciar é o mesmo pedido da barra; a troca de versão fica na ordem do bootc |
 
 ## A rede
 

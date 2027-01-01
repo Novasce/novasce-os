@@ -79,7 +79,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 - **Pedido de ajuda não repete nem some:** o `POST /os/tickets` não reconhece pedido repetido. Todo pedido entra na fila antes de sair, e resposta perdida se confere em `/os/tickets/mine` antes de mandar de novo (`novasce-chamados/src/pedido.rs`, testes em `entrega.rs`). Só o `ticketId` confirma. O que vai junto (`dados_maquina.rs`) é o que a tela diz: campo novo muda também a frase.
 - **Ninguém confere a internet por conta própria:** a hora da queda e o aviso da volta vêm do `novasce-internet`. Só se para de tentar sem rede nenhuma (`sem_rede`); com rede ligada e sem resposta o trabalho segue, porque o sistema confere um endereço só e a rede pode barrar esse (`docs/sem-internet.md`).
 - `systemctl reboot` pelo terminal recusa com outra conta logada: `systemctl reboot -i`.
-- `sudo bootc rollback` duas vezes sem reiniciar no meio desfaz o pedido ("Reverting queued rollback state"): uma vez, e reiniciar.
+- `sudo bootc rollback` duas vezes sem reiniciar no meio desfaz o pedido ("Reverting queued rollback state"): uma vez, e reiniciar. Pela tela quem pede é o `novasce-helper versao`, que lê a ordem antes; conta, senha, rede ou papel que passe a morar em outro arquivo do `/etc` entra na lista dele (`docs/voltar-versao.md`).
 - Script servido por `curl | bash` chega pela entrada padrão: comando que lê a entrada dentro dele leva `</dev/null`, senão come o resto do script. Script que pergunta (o `gravar-pendrive.sh`) roda com `bash <(curl ...)`.
 
 ### Instalador e testes

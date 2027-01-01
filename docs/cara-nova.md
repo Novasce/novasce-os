@@ -184,7 +184,7 @@ sudo novasce-cara entrada desligar
 sudo systemctl reboot -i
 ```
 
-**Antes de voltar a uma versão que não tem a cara nova** (`bootc rollback` ou outra imagem), desligue as duas: `sudo novasce-cara entrada desligar` e, em cada conta que ligou, `novasce-cara desligar`. O que o `ligar` grava mora no `/etc` e nas contas, e a versão antiga não tem as peças nem o comando para desfazer.
+**Antes de voltar a uma versão que não tem a cara nova** (`bootc rollback` ou outra imagem), desligue as duas: `sudo novasce-cara entrada desligar` e, em cada conta que ligou, `novasce-cara desligar`. O que o `ligar` grava mora no `/etc` e nas contas, e a versão antiga não tem as peças nem o comando para desfazer. Voltar pelos Ajustes faz isso sozinho (`docs/voltar-versao.md`).
 
 - Quem ligou a tela de entrar numa imagem anterior a esta não faz nada: o `novasce-login-qr.service` passa o `/etc/plasmalogin.conf` para o fundo novo quando a máquina liga. Na primeira vez a tela ainda pode abrir sem o cartão "Esqueceu a senha?"; na seguinte ele está lá. Para não esperar: `sudo systemctl start novasce-login-qr.service` e sair da conta.
 - O comando recusa, sem mudar nada, se houver atalho simbólico na pasta da conta da tela de entrar.
