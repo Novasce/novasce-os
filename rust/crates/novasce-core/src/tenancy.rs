@@ -1,7 +1,7 @@
 //! Cliente do Tenancy para as rotas da máquina (contrato v2, seção 3).
 //! A base já traz o prefixo global da API (`.../api/v1`); as rotas são `/os/...`.
 use crate::contrato::{
-    ErroNest, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
+    ErroNest, Foto, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
     RespostaDeRegistro, Sinal,
 };
 use serde::de::DeserializeOwned;
@@ -100,6 +100,13 @@ impl ClienteTenancy {
         Ok(())
     }
 
+    pub fn enviar_foto(&self, token: &str, foto: &Foto) -> Result<(), ErroTenancy> {
+        tratar(
+            com_token(self.agente.post(&self.url("/os/machine/sessoes")), token).send_json(foto),
+        )?;
+        Ok(())
+    }
+
     fn url(&self, caminho: &str) -> String {
         format!("{}{}", self.base, caminho)
     }
@@ -167,7 +174,9 @@ fn validar_segmento(texto: &str) -> Result<(), ErroTenancy> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::contrato::{EstadoDoRegistro, Papel, Variante};
+    use crate::contrato::{
+        EstadoDaSessao, EstadoDoRegistro, Papel, Pressao, Saude, SessaoNaFoto, Variante,
+    };
     use mockito::Matcher;
     use serde_json::json;
 
@@ -297,6 +306,58 @@ mod testes {
         };
         ClienteTenancy::novo(&servidor.url())
             .enviar_sinal("nvos_m_abc", &sinal)
+            .unwrap();
+        rota.assert();
+    }
+
+    /// Os nomes e os nulos, um por um: é o que o Tenancy confere, e nome errado some sem erro.
+    #[test]
+    fn a_foto_vai_com_os_nomes_do_contrato_e_os_nulos() {
+        let mut servidor = mockito::Server::new();
+        let rota = servidor
+            .mock("POST", "/os/machine/sessoes")
+            .match_header("authorization", "Bearer nvos_m_abc")
+            .match_body(Matcher::Json(json!({
+                "sessoes": [{"id": "agentes", "titulo": "Agentes", "estado": "trabalhando"}],
+                "memoriaUsadaPct": 41,
+                "carga": 0.52,
+                "saude": {
+                    "nucleos": 8, "memTotalMb": 32000, "memDisponivelMb": 19000,
+                    "swapTotalMb": 8191, "swapUsadoMb": 0, "zram": true,
+                    "pressao": {"cpu": 0.1, "memoria": 0.0, "io": null},
+                    "tempCpu": 47.0, "tempGpu": null, "discoLivrePct": 71, "discoLivreGb": 330.4
+                }
+            })))
+            .with_status(204)
+            .create();
+        let foto = Foto {
+            sessoes: vec![SessaoNaFoto {
+                id: "agentes",
+                titulo: "Agentes",
+                estado: EstadoDaSessao::Trabalhando,
+            }],
+            memoria_usada_pct: Some(41),
+            carga: Some(0.52),
+            saude: Saude {
+                nucleos: Some(8),
+                mem_total_mb: Some(32000),
+                mem_disponivel_mb: Some(19000),
+                swap_total_mb: Some(8191),
+                swap_usado_mb: Some(0),
+                zram: Some(true),
+                pressao: Some(Pressao {
+                    cpu: Some(0.1),
+                    memoria: Some(0.0),
+                    io: None,
+                }),
+                temp_cpu: Some(47.0),
+                temp_gpu: None,
+                disco_livre_pct: Some(71),
+                disco_livre_gb: Some(330.4),
+            },
+        };
+        ClienteTenancy::novo(&servidor.url())
+            .enviar_foto("nvos_m_abc", &foto)
             .unwrap();
         rota.assert();
     }

@@ -6,6 +6,7 @@ pub mod contrato;
 pub mod gravar;
 pub mod notas;
 pub mod registro;
+pub mod saude;
 pub mod sistema;
 pub mod tenancy;
 pub mod token;

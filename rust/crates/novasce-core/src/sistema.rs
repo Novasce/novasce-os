@@ -3,6 +3,7 @@
 use crate::contrato::{Papel, Variante};
 use serde::Deserialize;
 use std::fs::{self, File};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
@@ -158,6 +159,29 @@ pub fn agentes_ociosos(trava: &Path) -> bool {
     pegou
 }
 
+/// Há uma rodada dos agentes agora? Lê a lista de travas do sistema, sem pegar a trava: quem olha de minuto
+/// em minuto com `agentes_ociosos` poderia segurá-la bem na hora de uma rodada começar, e ela não rodaria.
+pub fn rodada_em_andamento(trava: &Path) -> bool {
+    let (Ok(meta), Ok(travas)) = (fs::metadata(trava), fs::read_to_string("/proc/locks")) else {
+        return false;
+    };
+    // `/proc/locks` escreve o disco como maior:menor em hexadecimal, e o número do arquivo em decimal.
+    let d = meta.dev();
+    let (maior, menor) = (
+        ((d >> 8) & 0xfff) | ((d >> 32) & !0xfff),
+        (d & 0xff) | ((d >> 12) & !0xff),
+    );
+    trava_segurada(&travas, &format!("{maior:02x}:{menor:02x}:{}", meta.ino()))
+}
+
+/// Entrada: `/proc/locks`. Quem só espera a vez (`->`) não segura nada.
+fn trava_segurada(travas: &str, arquivo: &str) -> bool {
+    travas.lines().any(|l| {
+        let campos: Vec<&str> = l.split_whitespace().collect();
+        campos.get(1) == Some(&"FLOCK") && campos.get(5) == Some(&arquivo)
+    })
+}
+
 pub fn nome_da_maquina() -> String {
     ["/etc/hostname", "/proc/sys/kernel/hostname"]
         .iter()
@@ -294,6 +318,30 @@ mod testes {
         assert!(!agentes_ociosos(trava.path()));
         drop(segurando);
         assert!(agentes_ociosos(trava.path()));
+    }
+
+    #[test]
+    fn a_rodada_se_ve_na_lista_de_travas() {
+        let travas = "1: POSIX  ADVISORY  WRITE 10 00:19:77 0 EOF\n2: FLOCK  ADVISORY  WRITE 11 00:19:78 0 EOF\n2: -> FLOCK  ADVISORY  WRITE 12 00:19:79 0 EOF\n";
+        assert!(trava_segurada(travas, "00:19:78"));
+        assert!(!trava_segurada(travas, "00:19:77"), "não é flock");
+        assert!(!trava_segurada(travas, "00:19:79"), "só espera a vez");
+    }
+
+    /// Com uma trava de verdade, na memória, como a da rodada em `/run`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn olhar_a_rodada_nao_pega_a_trava() {
+        let trava = tempfile::NamedTempFile::new_in("/dev/shm").unwrap();
+        assert!(!rodada_em_andamento(trava.path()));
+        let segurando = std::fs::File::open(trava.path()).unwrap();
+        // SAFETY: fd de um File aberto que vive até o fim do teste.
+        let pegou = unsafe { libc::flock(segurando.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        assert_eq!(pegou, 0);
+        assert!(rodada_em_andamento(trava.path()));
+        drop(segurando);
+        assert!(!rodada_em_andamento(trava.path()));
+        assert!(!rodada_em_andamento(Path::new("/nao/existe/rodada.lock")));
     }
 
     #[test]

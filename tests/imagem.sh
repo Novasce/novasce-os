@@ -156,6 +156,11 @@ conferir "ajudante sabe trocar o papel" /usr/libexec/novasce/novasce-helper troc
 conferir "ajudante recusa papel que não existe" sh -c "/usr/libexec/novasce/novasce-helper papel servidor 2>/dev/null | grep 'Não conheço o papel' >/dev/null"
 conferir "executor marca a rodada" grep -q 'rodada.lock' /usr/lib/systemd/system/novasce-assistente.service
 conferir "sinal ligado" test "$(systemctl --root=/ is-enabled novasce-sinal.timer 2>/dev/null)" = enabled
+conferir "sinal de minuto em minuto ligado" test "$(systemctl --root=/ is-enabled novasce-sinal-minuto.service 2>/dev/null)" = enabled
+conferir "sinal de minuto em minuto só na sede e na que trabalha sozinha" grep -qx 'ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel' /usr/lib/systemd/system/novasce-sinal-minuto.service
+conferir "a unidade do sinal de minuto em minuto é válida" systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/novasce-sinal-minuto.service
+conferir "o sinal de minuto em minuto sai sem mandar nada onde não há papel" /usr/bin/novasce-sinal minuto
+conferir "a máquina não nasce com o sem-coletor" test ! -e /etc/novasce/sem-coletor
 conferir "executor desligado até o doctor" test "$(systemctl --root=/ is-enabled novasce-assistente.timer 2>/dev/null)" != enabled
 conferir "Sala com página de reserva" grep -q 'A Sala chega com o Tenancy' /usr/share/novasce/sala-reserva/index.html
 conferir "reserva da Sala numa pasta que o Chrome do Flatpak enxerga" sh -c "grep -q 'RESERVA_PASTA=\"\$HOME/.var/app/' /usr/libexec/novasce/sala && ! grep -q 'file:///usr/share' /usr/libexec/novasce/sala"
