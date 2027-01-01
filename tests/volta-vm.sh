@@ -278,7 +278,8 @@ na 'echo sede >/etc/novasce/papel; mkdir -p -m 700 /var/lib/novasce
   printf "tenancy_api = \"http://127.0.0.1:8099\"\n" >/etc/novasce/config.toml
   (umask 077; echo "{\"machineId\":\"m1\",\"machineToken\":\"nvos_m_teste\"}" >/var/lib/novasce/maquina.json)
   systemd-run -q --unit=tenancy-falso python3 /run/tenancy.py; sleep 2; systemctl start novasce-sinal-minuto.service; sleep 10
-  systemctl --no-pager status novasce-sinal-minuto.service | head -15' || true
+  systemctl --no-pager status novasce-sinal-minuto.service | head -15; journalctl -b --no-pager | grep -i "avc.*denied" | tail -5
+  cat /run/novasce-sinal-minuto/estado.json' || true
 confere_na "a foto chega, com a saúde da máquina" "grep '^/os/machine/sessoes ' /run/chegou | sed 's/^[^ ]* //' | jq -es '.[0].saude | .memTotalMb > 0 and .discoLivreGb > 0'"
 # Daqui de fora, a máquina inteira como o serviço a vê.
 VE="/proc/\$(systemctl show novasce-sinal-minuto.service -p MainPID --value)/root"
@@ -286,17 +287,23 @@ confere_na "ele lê o token" "test -s $VE/var/lib/novasce/maquina.json"
 confere_na "fora da caixa, o /sysroot tem as versões" "ls /sysroot/ostree/deploy /ostree/deploy"
 confere_na "na caixa, o /sysroot está vazio" "test -d $VE/sysroot && test -z \"\$(ls -A $VE/sysroot)\""
 confere_na "e o /ostree não leva a lugar nenhum" "! ls $VE/ostree/deploy"
-confere_na "nem senha de Wi-Fi, nem chave de SSH, nem shadow" "! ls $VE/etc/NetworkManager/system-connections && ! ls $VE/etc/ssh/sshd_config && ! grep -q . $VE/etc/shadow"
+# A mesma caixa, com outro programa dentro: o que ele consegue ler de verdade, com os poderes que tem.
+# shellcheck disable=SC2016 # os $$ são do systemd, lá dentro
+na 'sed -e "/^ExecCondition=/d; /^Restart/d; /^WatchdogSec=/d; s/^Type=.*/Type=oneshot/; s/^RuntimeDirectory=.*/RuntimeDirectory=caixa/" \
+  -e "s#^ExecStart=.*#ExecStart=/usr/bin/bash -c \"for f in /var/lib/novasce/maquina.json /etc/shadow /etc/gshadow /etc/ssh/sshd_config /etc/NetworkManager/system-connections/casa.nmconnection; do test -s \$\$f \&\& head -c1 \$\$f >/dev/null \&\& echo \$\$f; done >/run/caixa/le; chmod 644 /etc/shadow \&\& echo chmod >>/run/caixa/le; true\"#" \
+  /usr/lib/systemd/system/novasce-sinal-minuto.service >/run/systemd/system/caixa.service
+  systemctl daemon-reload; systemctl start caixa.service; cat /run/caixa/le' || true
+confere_na "dentro da caixa só o token se lê: nem shadow, nem chave de SSH, nem senha de Wi-Fi" "grep -qx /var/lib/novasce/maquina.json /run/caixa/le && test \$(wc -l </run/caixa/le) = 1"
 na 'systemctl stop novasce-sinal-minuto.service tenancy-falso.service; rm /etc/novasce/config.toml /var/lib/novasce/maquina.json; echo notebook >/etc/novasce/papel' || true
 
 passo "Soltar sem trocar de versão, e o prazo: na que tem esta tela, só onde ninguém vê o lembrete, e na que não tem"
 pede voltar
 reiniciar
 ligada $V1
-VELHA='jq ".desde -= 15 * 86400" /var/lib/novasce-versao/segura.json >/tmp/s && cat /tmp/s >/var/lib/novasce-versao/segura.json; systemctl start uupd.service'
+VELHA='jq ".desde -= 15 * 86400" /var/lib/novasce-versao/segura.json >/tmp/s && cat /tmp/s >/var/lib/novasce-versao/segura.json; systemctl reset-failed uupd.service; systemctl start uupd.service'
 na "$VELHA" || true
 confere_na "na de uma pessoa, a busca espera alguém decidir" "$SEGURADA"
-na "echo sede >/etc/novasce/papel; systemctl start uupd.service" || true
+na "echo sede >/etc/novasce/papel; systemctl reset-failed uupd.service; systemctl start uupd.service" || true
 confere_na "na Sala, passados 14 dias, a busca se solta sozinha" "test ! -e /etc/uupd/novasce-segura.json && test ! -e /var/lib/novasce-versao/segura.json"
 pede ir
 pede deixar
@@ -304,9 +311,9 @@ confere_na "segurada de novo" "$SEGURADA"
 # Daqui em diante, como a versão que não tem esta tela: sem a conferência antes da busca.
 na 'echo notebook >/etc/novasce/papel; mkdir -p /etc/systemd/system/uupd.service.d && ln -s /dev/null /etc/systemd/system/uupd.service.d/50-novasce-versao.conf'
 na "mkdir -p /etc/systemd/system/uupd.service.d && cat > /etc/systemd/system/uupd.service.d/50-novasce-segura.conf" <<<"$(sed -n '/^const PRAZO_TEXTO/,/^";/p' "$REPO/rust/crates/novasce-helper/src/versao.rs" | sed '1s/.*"//;$d')"
-na 'systemctl daemon-reload; touch -d "-13 days" /etc/uupd/config.json; systemctl start uupd.service' || true
+na 'systemctl daemon-reload; touch -d "-13 days" /etc/uupd/config.json; systemctl reset-failed uupd.service; systemctl start uupd.service' || true
 confere_na "antes do prazo segue segurada" "test -e /etc/uupd/config.json"
-na 'touch -d "-15 days" /etc/uupd/config.json; systemctl start uupd.service' || true
+na 'touch -d "-15 days" /etc/uupd/config.json; systemctl reset-failed uupd.service; systemctl start uupd.service' || true
 confere_na "passado o prazo, solta" "test ! -e /etc/uupd/config.json"
 pede soltar
 busca

@@ -82,16 +82,14 @@ fn as_senhas_ficam_fora_do_alcance_por_todos_os_caminhos() {
         .flat_map(str::split_whitespace)
         .map(|p| p.trim_start_matches('-'))
         .collect();
-    for p in [
-        "/etc/NetworkManager",
-        "/etc/ssh",
-        "/etc/shadow",
-        "/etc/gshadow",
-        "/sysroot",
-        "/ostree",
-    ] {
+    for p in ["/etc/NetworkManager", "/etc/ssh", "/sysroot", "/ostree"] {
         assert!(fechados.contains(&p), "{p} aberto");
     }
+    // O SELinux não deixa o systemd cobrir estes dois, e com eles na lista o serviço nem ligava (medido numa
+    // máquina virtual). Quem os fecha é a permissão 0000, com um root sem poder nenhum e o /etc só de leitura.
+    assert!(!fechados.iter().any(|p| p.ends_with("shadow")));
+    assert!(texto.contains("\nCapabilityBoundingSet=\n"));
+    assert!(texto.contains("\nProtectSystem=strict\n"));
 }
 
 /// O pior minuto cabe com folga no prazo do systemd: a pergunta da rede (5 s), a busca do nome (10 s), o

@@ -83,6 +83,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 - `systemctl reboot` pelo terminal recusa com outra conta logada: `systemctl reboot -i`.
 - `sudo bootc rollback` duas vezes sem reiniciar no meio desfaz o pedido ("Reverting queued rollback state"): uma vez, e reiniciar. Pela tela quem pede é o `novasce-helper versao`, que lê a ordem antes; conta, senha, rede ou papel que passe a morar em outro arquivo do `/etc` entra na lista dele (`docs/voltar-versao.md`). Só a versão com as contas em dia (`/var/lib/novasce-versao/contas.json`) leva as dela para a outra: nada novo copia `/etc` sem olhar essa marca.
 - Script servido por `curl | bash` chega pela entrada padrão: comando que lê a entrada dentro dele leva `</dev/null`, senão come o resto do script. Script que pergunta (o `gravar-pendrive.sh`) roda com `bash <(curl ...)`.
+- Unidade do systemd com `InaccessiblePaths` no `/etc/shadow` ou no `/etc/gshadow` não liga: o SELinux nega, e o registro só diz "skipped". Caixa nova se prova no `tests/volta-vm.sh`, que tem SELinux; no CI e no contêiner ela passa.
 
 ### Instalador e testes
 - O `anaconda-iso` do bootc-image-builder, sem kickstart próprio, apaga todos os discos (`clearpart --all` e `autopart`, sem cifra). O kickstart da casa vai sempre e não tem linha de disco; `tests/instalador.test.sh` recusa `clearpart`, `autopart`, `part`, `zerombr` e `ignoredisk`.
