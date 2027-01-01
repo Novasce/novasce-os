@@ -58,7 +58,7 @@ Depois da volta, a busca por versão nova do **sistema** para até alguém que a
 ## Provar
 
 - `cargo test -p novasce-helper versao` roda os casos com um bootc de mentira que se comporta como o de verdade, inclusive desfazendo a volta pedida de novo.
-- `sudo bash tests/volta-vm.sh` vai e volta duas vezes numa máquina virtual, com a imagem publicada.
+- `sudo bash tests/volta-vm.sh` vai e volta duas vezes numa máquina virtual, com a imagem publicada, o bootc, o uupd e o SELinux de verdade. Leva uns 35 minutos num runner do GitHub e não roda sozinho no CI.
 - Ver no navegador: `?parte=atualizacao&volta=antes` e as outras cenas do alto de `ponte-falsa.ts`.
 
 ## Na máquina de verdade
