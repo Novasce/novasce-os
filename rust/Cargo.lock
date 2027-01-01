@@ -1825,6 +1825,10 @@ dependencies = [
  "clap 4.6.7",
  "libc",
  "novasce-core",
+ "novasce-internet",
+ "serde_json",
+ "tempfile",
+ "zbus 4.4.0",
 ]
 
 [[package]]

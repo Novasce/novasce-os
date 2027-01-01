@@ -168,6 +168,59 @@ pub struct Sinal {
     pub agents_idle: Option<bool>,
 }
 
+/// O estado de uma sessão, com o nome que o Tenancy conhece: nome fora da lista dele some sem erro. A lista
+/// de lá tem outros (pergunta, aprovacao, parada, fechada), que este sistema não sabe ler ainda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EstadoDaSessao {
+    Trabalhando,
+}
+
+/// Uma sessão na foto. Só tem campo para o que pode sair: o título é sempre um nome genérico, escrito no
+/// código. Nada aqui recebe texto de conversa, comando, caminho ou nome de projeto.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessaoNaFoto {
+    pub id: &'static str,
+    pub titulo: &'static str,
+    pub estado: EstadoDaSessao,
+}
+
+/// Quanto tempo algo esperou por cada coisa no último minuto, em %.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Pressao {
+    pub cpu: Option<f64>,
+    pub memoria: Option<f64>,
+    pub io: Option<f64>,
+}
+
+/// A saúde da máquina. `None` é "não sei", e vai como `null`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Saude {
+    pub nucleos: Option<u32>,
+    pub mem_total_mb: Option<u64>,
+    pub mem_disponivel_mb: Option<u64>,
+    pub swap_total_mb: Option<u64>,
+    pub swap_usado_mb: Option<u64>,
+    pub zram: Option<bool>,
+    pub pressao: Option<Pressao>,
+    pub temp_cpu: Option<f64>,
+    pub temp_gpu: Option<f64>,
+    pub disco_livre_pct: Option<u8>,
+    pub disco_livre_gb: Option<f64>,
+}
+
+/// `POST /os/machine/sessoes`: a foto de minuto em minuto. O Tenancy recusa a foto inteira se vier um
+/// campo que ele não conhece neste nível.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Foto {
+    pub sessoes: Vec<SessaoNaFoto>,
+    pub memoria_usada_pct: Option<u8>,
+    pub carga: Option<f64>,
+    pub saude: Saude,
+}
+
 // ---------- Pessoa (Começar e chamados, usados pelo M3) ----------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

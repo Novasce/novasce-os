@@ -1,5 +1,6 @@
 //! novasce-sinal: o serviço da máquina. Manda o sinal do dia ao Tenancy, registra
-//! a máquina pelo terminal e responde as URLs da casa para os atalhos e a Sala.
+//! a máquina pelo terminal e responde as URLs da casa para os atalhos e a Sala. Na sede e na
+//! máquina que trabalha sozinha, manda também o sinal de minuto em minuto (`minuto.rs`).
 use clap::{Parser, Subcommand};
 use novasce_core::config::Config;
 use novasce_core::contrato::{Papel, PedidoDeRegistro, Sinal};
@@ -10,7 +11,8 @@ use novasce_core::sistema::{
 };
 use novasce_core::tenancy::{responde, ClienteTenancy, ErroTenancy};
 use novasce_core::token::GuardaDoToken;
-use std::path::Path;
+use novasce_sinal::minuto;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
 
@@ -26,6 +28,12 @@ struct Cli {
 enum Comando {
     /// Envia o sinal do dia: versão, atualização pronta, disco, Secure Boot e agentes.
     Heartbeat,
+    /// Manda o sinal de minuto em minuto, sem parar. É o serviço novasce-sinal-minuto.
+    Minuto {
+        /// Só para o teste: outra pasta no lugar de `/`.
+        #[arg(long, hide = true, default_value = "/")]
+        raiz: PathBuf,
+    },
     /// Registra esta máquina no Tenancy pelo terminal (precisa de sudo).
     Pair,
     /// Imprime uma URL da casa: tenancy, material, sala, claude, chatgpt, gemini ou whatsapp.
@@ -36,6 +44,9 @@ enum Comando {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Comando::Minuto { raiz } = &cli.comando {
+        return de_minuto_em_minuto(raiz);
+    }
     let config = match Config::carregar() {
         Ok(config) => config,
         Err(erro) => {
@@ -63,6 +74,24 @@ fn main() -> ExitCode {
         }
         Comando::Heartbeat => heartbeat(&config),
         Comando::Pair => pair(&config),
+        Comando::Minuto { .. } => unreachable!("já saiu lá em cima"),
+    }
+}
+
+fn de_minuto_em_minuto(raiz: &Path) -> ExitCode {
+    match minuto::Maquina::nova(raiz) {
+        Ok(mut maquina) => {
+            minuto::avisar_o_systemd("READY=1");
+            minuto::rodar(&mut maquina);
+            println!(
+                "O papel ou o sem-coletor mudou: o sinal de minuto em minuto não sai mais daqui."
+            );
+            ExitCode::SUCCESS
+        }
+        Err(erro) => {
+            eprintln!("{erro}");
+            ExitCode::from(2)
+        }
     }
 }
 
