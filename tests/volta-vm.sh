@@ -186,8 +186,14 @@ for volta in 1 2; do
 done
 
 em_dia() { confere "contas em dia: $1" test "$(na 'jq -r .versao /var/lib/novasce-versao/contas.json')" = "$1"; }
-# O menu de ligar: a segunda da lista, só desta vez, sem trocar a ordem.
-pelo_menu() { na 'grub2-reboot 1 && grub2-editenv list' && reiniciar; }
+# O menu de ligar: a segunda da lista, só desta vez, sem trocar a ordem. Aqui ninguém aperta tecla: o GRUB lê a
+# escolha do grubenv, e ela sai dele logo depois.
+GRUBENV=/boot/grub2/grubenv
+pelo_menu() {
+  na "mount -o remount,rw /boot; test -s $GRUBENV || grub2-editenv $GRUBENV create; grub2-editenv $GRUBENV set default=1; grub2-editenv $GRUBENV list" || true
+  reiniciar
+  na "mount -o remount,rw /boot; grub2-editenv $GRUBENV unset default" || true
+}
 SEGURADA='test -e /etc/uupd/novasce-segura.json && jq -e .modules.system.disable /etc/uupd/config.json'
 
 passo "Por fora dos Ajustes, pelo terminal: conta criada e senha trocada na nova não somem"
