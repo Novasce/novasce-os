@@ -35,6 +35,7 @@ beforeEach(() => {
   vi.mocked(ponte.contaLer).mockResolvedValue({ nome: "Ana Exemplo", usuario: "ana", administra: false, daSala: false, meuDia: true });
   vi.mocked(ponte.atualizacaoLer).mockResolvedValue(VERSAO);
   vi.mocked(ponte.abrirCompletos).mockResolvedValue();
+  vi.mocked(ponte.trabalhaSozinha).mockResolvedValue(false);
 });
 
 const abrir = async (parte: Parte) => {

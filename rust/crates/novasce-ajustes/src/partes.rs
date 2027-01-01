@@ -9,6 +9,8 @@ pub enum Parte {
     Som,
     Letra,
     Conta,
+    /// Só na máquina que trabalha sozinha.
+    Maquina,
     Atualizacao,
     Completos,
 }
@@ -25,6 +27,7 @@ impl Parte {
             "som" => Parte::Som,
             "letra" => Parte::Letra,
             "conta" => Parte::Conta,
+            "maquina" | "máquina" => Parte::Maquina,
             "atualizacao" => Parte::Atualizacao,
             "completos" => Parte::Completos,
             _ => return None,
@@ -38,7 +41,7 @@ impl Parte {
             Parte::Som => Some("kcm_pulseaudio"),
             Parte::Letra => Some("kcm_kscreen"),
             Parte::Conta => Some("kcm_users"),
-            Parte::Atualizacao | Parte::Completos => None,
+            Parte::Maquina | Parte::Atualizacao | Parte::Completos => None,
         }
     }
 }

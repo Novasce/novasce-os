@@ -1,6 +1,6 @@
 //! A conversa com o `novasce-helper`, que roda como administrador pelo pkexec e responde uma linha JSON
 //! por evento.
-use novasce_casa::sinal_local::Senha;
+use crate::sinal_local::Senha;
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};

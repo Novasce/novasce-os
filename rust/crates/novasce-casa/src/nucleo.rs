@@ -1,6 +1,8 @@
 //! A única porta do M3 para o novasce-core (M1). Os nomes do M3 nascem aqui.
 pub use crate::cliente::{ErroTenancy, Tenancy};
 pub use novasce_core::config::Config;
+pub use novasce_core::conta_da_maquina;
+pub use novasce_core::contrato::Papel;
 pub use novasce_core::contrato::{
     Area, ChamadoAberto as ChamadoCriado, Comecar, DispositivoIniciado as DeviceInicio, Espaco,
     Kit, Maquina, Pessoa as DonoMaquina, PessoaComPapel as UsuarioResumo, PrimeiraTarefa,
@@ -8,6 +10,7 @@ pub use novasce_core::contrato::{
     TokenDaPessoa as DeviceToken,
 };
 pub use novasce_core::gravar::{ao_lado, de_uma_vez, por_no_lugar};
+pub use novasce_core::sistema::{ler_papel, nome_da_maquina, CAMINHO_PAPEL};
 pub use novasce_core::token::{
     MaquinaSalva as TokenMaquina, CAMINHO_DA_MAQUINA as CAMINHO_MAQUINA,
 };

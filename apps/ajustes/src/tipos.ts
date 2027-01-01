@@ -1,6 +1,6 @@
 import type { Internet } from "@novasce/ui";
 
-export const PARTES = ["rede", "som", "letra", "conta", "atualizacao", "completos"] as const;
+export const PARTES = ["rede", "som", "letra", "conta", "maquina", "atualizacao", "completos"] as const;
 export type Parte = (typeof PARTES)[number];
 
 export type Falha = { tipo: "sem-permissao" | "sem-servico" | "senha" | "nao-deu"; mensagem: string };
@@ -33,6 +33,13 @@ export type Nivel = "normal" | "maior" | "bem-maior";
 export type EstadoLetra = { nivel: Nivel; telas: number; atrasadas: number };
 
 export type EstadoConta = { nome: string; usuario: string; administra: boolean; daSala: boolean; meuDia: boolean };
+
+/** A máquina que trabalha sozinha. `nome` nulo: ninguém deu um ainda. */
+export type EstadoMaquina = { nome: string | null; email: string | null; numero: string; administra: boolean };
+export type Qual = "registro" | "git" | "github-brain" | "github-agentes" | "claude" | "codex" | "email" | "drive" | "bitwarden" | "tailscale";
+/** `ninguem`: não há nada guardado nesta máquina. */
+export type De = "maquina" | "pessoa" | "nao-sei" | "ninguem";
+export type Acesso = { qual: Qual; de: De; conta: string | null; sai: boolean; abre: boolean };
 
 export type EstadoAtualizacao = {
   atual: string | null;

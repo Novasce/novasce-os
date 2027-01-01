@@ -6,11 +6,14 @@ use novasce_ajustes::partes::{args_completos, Parte, ARGS_ATALHO};
 use novasce_ajustes::rede::{EstadoRede, Troca};
 use novasce_ajustes::rede_nm::{guardar_na_maquina, Redes};
 use novasce_ajustes::som::{self, EstadoSom, Lado};
-use novasce_ajustes::{atalho, atualizacao, conta};
-use novasce_casa::sinal_local::Senha;
+use novasce_ajustes::{atalho, atualizacao, conta, maquina};
+use novasce_casa::nucleo::conta_da_maquina::{Fato, Qual};
+use novasce_casa::nucleo::{nome_da_maquina, Config};
+use novasce_casa::sinal_local::{Senha, SinalLocal};
 use novasce_casa::sistema::{agora_unix, status_ostree};
 use novasce_casa::{abrir, movimento as mov, versoes};
 use serde::Serialize;
+use std::path::Path;
 use tauri::State;
 
 type R<T> = Result<T, Falha>;
@@ -116,6 +119,55 @@ pub fn conta_ler(s: State<Estado>) -> R<conta::EstadoConta> {
 #[tauri::command(async)]
 pub fn conta_meu_dia(s: State<Estado>, ligado: bool) -> R<()> {
     conta::meu_dia(&s.caminhos, ligado)
+}
+
+/// A parte "A conta da máquina" só existe na que trabalha sozinha.
+#[tauri::command]
+pub fn trabalha_sozinha() -> bool {
+    maquina::trabalha_sozinha(Path::new("/"))
+}
+
+#[tauri::command(async)]
+pub fn maquina_ler(s: State<Estado>) -> R<maquina::EstadoMaquina> {
+    maquina::ler(&SistemaReal, Path::new("/"), &s.conta, nome_da_maquina())
+}
+
+#[tauri::command(async)]
+pub fn maquina_cuida() -> maquina::QuemCuida {
+    maquina::quem_cuida(SinalLocal::padrao().maquina())
+}
+
+/// `true`: a máquina virou a autora do git. `false`: falta o e-mail, e o autor ficou como estava.
+#[tauri::command(async)]
+pub fn maquina_gravar(s: State<Estado>, nome: String, email: String) -> R<bool> {
+    maquina::gravar(&s.ajudante, &nome, &email)
+}
+
+fn lista(s: &Estado, fatos: Vec<Fato>) -> Vec<maquina::Acesso> {
+    let dela = maquina::guardada(Path::new("/")).and_then(|c| c.email);
+    let linhas = maquina::montar(&fatos, dela.as_deref(), &maquina_cuida().cuida);
+    *s.acessos.lock().unwrap() = fatos;
+    linhas
+}
+
+#[tauri::command(async)]
+pub fn maquina_acessos(s: State<Estado>) -> R<Vec<maquina::Acesso>> {
+    Ok(lista(&s, maquina::conferir(&s.ajudante)?))
+}
+
+#[tauri::command(async)]
+pub fn maquina_tirar(s: State<Estado>, qual: Qual) -> R<Vec<maquina::Acesso>> {
+    Ok(lista(&s, maquina::tirar(&s.ajudante, qual)?))
+}
+
+/// A tela diz qual; o endereço sai daqui.
+#[tauri::command(async)]
+pub fn maquina_abrir(s: State<Estado>, qual: Qual) -> R<()> {
+    let falhou = || Falha::nova(Tipo::NaoDeu, "A página não abriu. Tente de novo.");
+    let fato = s.acessos.lock().unwrap().iter().find(|f| f.qual == qual).cloned().ok_or_else(falhou)?;
+    let web = Config::carregar().map_err(|_| falhou())?.tenancy_web;
+    let url = maquina::pagina(&fato, &web).ok_or_else(falhou)?;
+    abrir::abrir_url(&url).map_err(|_| falhou())
 }
 
 #[tauri::command(async)]

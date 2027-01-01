@@ -3,8 +3,10 @@
 //! dos Ajustes (novasce-ajustes).
 use crate::Estado;
 use novasce_ajustes::falha::Falha;
+use novasce_ajustes::maquina as conta_da_maquina;
 use novasce_ajustes::rede::{EstadoRede, Troca};
 use novasce_ajustes::rede_nm::{guardar_na_maquina, Redes};
+use novasce_casa::nucleo::conta_da_maquina::ContaDaMaquina;
 use novasce_casa::sinal_local::{Senha, SinalLocal};
 use novasce_core::contrato::Papel;
 use novasce_core::sistema::{nome_da_maquina, nvidia_antiga, placa_nvidia, CAMINHO_VARIANTE};
@@ -23,6 +25,8 @@ pub struct Inicio {
     papel: Option<Papel>,
     contas: Vec<String>,
     nome: String,
+    /// O nome e o e-mail que a que trabalha sozinha já tem: a pergunta 4 volta preenchida.
+    conta: Option<ContaDaMaquina>,
 }
 
 /// Em que pergunta a pessoa estava.
@@ -41,6 +45,7 @@ pub fn comecar(s: State<Estado>) -> Inicio {
         papel: fatos.papel,
         contas: fatos.contas,
         nome: nome_da_maquina(),
+        conta: conta_da_maquina::guardada(Path::new("/")),
     }
 }
 
@@ -149,6 +154,18 @@ pub fn criar_conta(s: State<Estado>, pessoa: Pessoa, senha: Senha) -> Result<Str
     let conta = s.ajudante.pedir(&args, Some(&senha), "conta")?;
     s.preparo.anotar_pessoa(None);
     Ok(conta["login"].as_str().unwrap_or_default().to_string())
+}
+
+/// Quem cuida da que trabalha sozinha, pelo que o Tenancy diz.
+#[tauri::command(async)]
+pub fn quem_cuida() -> conta_da_maquina::QuemCuida {
+    conta_da_maquina::quem_cuida(SinalLocal::padrao().maquina())
+}
+
+/// O nome e o e-mail da máquina, e a autoria do git. Repetir dá no mesmo.
+#[tauri::command(async)]
+pub fn guardar_nome(s: State<Estado>, nome: String, email: String) -> Result<(), Falha> {
+    conta_da_maquina::gravar(&s.ajudante, &nome, &email).map(|_| ())
 }
 
 #[tauri::command(async)]

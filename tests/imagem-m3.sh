@@ -56,6 +56,10 @@ comandos "o que os Ajustes usam do sistema" pactl kscreen-doctor systemsettings 
 for k in kcm_networkmanagement kcm_pulseaudio kcm_kscreen kcm_users kcm_keys; do
   confere "página $k do KDE" "test -n \"\$(find /usr/lib64/qt6/plugins/plasma/kcms /usr/share/applications -name '$k.*' -print -quit)\""
 done
+# O ajudante chama pelo caminho inteiro, na conta dos agentes (docs/conta-da-maquina.md).
+for c in /usr/sbin/runuser /usr/bin/env /usr/bin/timeout /usr/bin/git /usr/bin/rclone; do
+  confere "a conta da máquina usa $c" "test -x $c"
+done
 comandos "ferramentas" gitleaks rclone ydotool ydotoold wl-copy wl-paste parecord spectacle rsvg-convert
 
 tmp=$(mktemp -d)

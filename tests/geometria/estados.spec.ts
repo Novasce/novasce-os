@@ -98,7 +98,7 @@ for (const [nome, busca, pronto] of [
     await estadosNaoMovem(page);
   });
 
-for (const parte of ["rede", "som", "letra&atrasada", "conta", "atualizacao", "completos"])
+for (const parte of ["rede", "som", "letra&atrasada", "conta", "maquina", "atualizacao", "completos"])
   test(`Ajustes, ${parte}: estado não move nada`, async ({ page }) => {
     await page.goto(`http://localhost:4314/?parte=${parte}`);
     await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
@@ -154,6 +154,27 @@ test("Preparar: estado e escolha não movem nada, pergunta a pergunta", async ({
 
   await expect(page.getByRole("button", { name: "Reiniciar agora" })).toBeEnabled();
   await estadosNaoMovem(page);
+});
+
+test("Preparar, a que trabalha sozinha: o nome, a falha e a resposta do Tenancy não movem nada", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const naPergunta = { ...PREPARAR.respostas, comecar: { ...(PREPARAR.respostas.comecar as object), passo: "dono", papel: "autonoma", registro: "aprovado", nome: "novasce-autonoma-3f2a", conta: null } };
+  const lugares = () => page.evaluate(() => [".campos", ".sobre-ela", ".aviso-erro", ".acoes", ".acoes .nv-botao"].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [s, r.x, r.y, r.width, r.height]; }));
+  const visto: unknown[] = [];
+  for (const [cuida, frase] of [
+    [{ tipo: "pessoa", nome: "Ana Exemplo" }, "Ana Exemplo. Recebe o aviso se ela sumir."],
+    [{ tipo: "ninguem" }, "ninguém ainda"],
+    [{ tipo: "sem-rede" }, "sem internet"],
+  ] as const) {
+    await page.addInitScript(tauri, { rotulo: "main", respostas: { ...naPergunta, quem_cuida: { cuida, noTenancy: null } } });
+    await page.goto("http://localhost:4312/");
+    await expect(page.getByText(frase)).toBeVisible();
+    visto.push(await lugares());
+  }
+  for (const v of visto) expect(v).toEqual(visto[0]);
+  await page.getByLabel("Nome dela").fill("Oficina");
+  await estadosNaoMovem(page);
+  expect(await lugares()).toEqual(visto[0]);
 });
 
 /** O tamanho da janela da voz vem do app: mudou lá, o teste mede no tamanho novo. */

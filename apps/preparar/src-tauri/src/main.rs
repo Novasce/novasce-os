@@ -1,7 +1,7 @@
 mod comandos;
 
-use novasce_casa::{caminhos::Caminhos, sistema::conta_atual};
-use novasce_preparo::{ajudante::Ajudante, andamento::Preparo};
+use novasce_casa::{ajudante::Ajudante, caminhos::Caminhos, sistema::conta_atual};
+use novasce_preparo::andamento::Preparo;
 
 pub struct Estado {
     conta: String,
@@ -32,6 +32,8 @@ fn main() {
             comandos::ja_registrada,
             comandos::listar_time,
             comandos::criar_conta,
+            comandos::quem_cuida,
+            comandos::guardar_nome,
             comandos::preparar_sede,
             comandos::concluir,
             comandos::reiniciar,
