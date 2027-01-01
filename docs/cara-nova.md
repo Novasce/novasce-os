@@ -169,7 +169,7 @@ A frequência só fica viva uns 6 segundos depois que a pessoa chega; o resto do
 
 ## A tela de entrar
 
-O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo é o `com.novasce.entrada`: a linha da tela de ligar vira a frequência, com a hora e a data sem sombra (o relógio do KDE sai pelo `ShowClock=false`). O cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima; as cores e a letra entram no `kdeglobals` da conta do greeter. A caixa de senha, a senha errada, o Caps Lock e o teclado são do Plasma.
+O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo é o `com.novasce.entrada`: a linha da tela de ligar vira a frequência, com a hora e a data sem sombra (o relógio do KDE sai pelo `ShowClock=false`). O cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima, em pé e estreito, no canto direito: a fileira de botões do KDE vai até uns 316 pontos do meio da tela, e o "Other..." caía em cima do código; as cores e a letra entram no `kdeglobals` da conta do greeter. A caixa de senha, a senha errada, o Caps Lock e o teclado são do Plasma.
 
 Quando a pessoa começa a entrar, o KDE desfoca o fundo e muda as cores dele. O desenho fica por cima desse filtro e clareia para 30%.
 

@@ -24,6 +24,11 @@ pub fn quebrar(texto: &str, largura: usize) -> Vec<String> {
     linhas
 }
 
+/// A largura do cartão numa tela de 1280. Em pé, e estreito: a fileira de botões do KDE, embaixo da senha, vai
+/// até uns 316 pontos do meio da tela, e por cima do código nenhum celular lê.
+const LARGURA: f64 = 250.0;
+const MARGEM: f64 = 40.0;
+
 /// Cartão branco no canto inferior direito, com QR, título e linha. Medidas proporcionais à tela.
 pub fn svg_fundo(
     papel: &str,
@@ -52,8 +57,10 @@ fn desenha(
 ) -> Result<String, String> {
     let m = modulos(url)?;
     let u = w as f64 / 1280.0;
-    let (cw, ch) = (520.0 * u, 200.0 * u);
-    let (cx, cy) = (w as f64 - cw - 40.0 * u, h as f64 - ch - 40.0 * u);
+    let (titulo, linha) = (quebrar(titulo, 20), quebrar(linha, 28));
+    let altura = 218.0 + 24.0 * titulo.len() as f64 + 20.0 * linha.len() as f64;
+    let (cw, ch) = (LARGURA * u, altura * u);
+    let (cx, cy) = (w as f64 - cw - MARGEM * u, h as f64 - ch - MARGEM * u);
     let lado_qr = 156.0 * u;
     let modulo = lado_qr / (m.lado as f64 + 8.0);
     // Hoje: Inter sobre o papel teal. Cara nova: um peso só da Inter Tight, preto e chumbo da marca.
@@ -81,10 +88,14 @@ fn desenha(
             s.push_str(&format!(r##"<rect x="{:.2}" y="{:.2}" width="{modulo:.2}" height="{modulo:.2}" fill="{tinta}"/>"##, qx + x * modulo, qy + y * modulo));
         }
     }
-    let tx = qx + lado_qr + 22.0 * u;
-    s.push_str(&format!(r##"<text x="{tx:.1}" y="{:.1}" font-family="{letra}" font-weight="{peso}" font-size="{:.1}" fill="{tinta}">{}</text>"##, cy + 52.0 * u, 20.0 * u, esc(titulo)));
-    for (n, l) in quebrar(linha, 34).iter().enumerate() {
-        s.push_str(&format!(r##"<text x="{tx:.1}" y="{:.1}" font-family="{letra}" font-size="{:.1}" fill="{apoio}">{}</text>"##, cy + (84.0 + 20.0 * n as f64) * u, 14.0 * u, esc(l)));
+    let mut y = qy + lado_qr + 32.0 * u;
+    for l in &titulo {
+        s.push_str(&format!(r##"<text x="{qx:.1}" y="{y:.1}" font-family="{letra}" font-weight="{peso}" font-size="{:.1}" fill="{tinta}">{}</text>"##, 20.0 * u, esc(l)));
+        y += 24.0 * u;
+    }
+    for l in &linha {
+        s.push_str(&format!(r##"<text x="{qx:.1}" y="{y:.1}" font-family="{letra}" font-size="{:.1}" fill="{apoio}">{}</text>"##, 14.0 * u, esc(l)));
+        y += 20.0 * u;
     }
     s.push_str("</svg>");
     Ok(s)
@@ -156,7 +167,8 @@ mod testes {
         assert!(svg.contains(
             r#"href="file:///usr/share/wallpapers/Novasce/contents/images/3840x2160.png""#
         ));
-        assert!(svg.contains("Esqueceu a senha, Luan?"));
+        // Em duas linhas: o cartão é estreito.
+        assert!(svg.contains(">Esqueceu a senha,<") && svg.contains(">Luan?<"));
         assert!(svg.contains("Aponte o celular &amp; veja."));
         assert!(svg.matches("<rect").count() > 100);
         assert!(!svg.contains('\u{2014}'));
@@ -178,6 +190,47 @@ mod testes {
         assert!(svg.contains("Esqueceu a senha?"));
         assert!(svg.matches("<rect").count() > 100);
         assert!(!svg.contains('\u{2014}'));
+    }
+
+    /// As medidas da fileira de botões saem do código do KDE (`ActionButton.qml` e `SessionManagementScreen.qml`):
+    /// 120 por botão, 8 entre eles e até cinco botões, no meio da tela, sem crescer com ela.
+    #[test]
+    fn o_cartao_fica_fora_da_fileira_de_botoes_do_kde() {
+        let (_, linha) = crate::esqueci::textos("Notebook da oficina de exemplo", Some("Ana"));
+        for (w, h) in [(1366, 768), (1920, 1080), (2560, 1440)] {
+            let svg = svg_cartao(
+                "https://t/os/esqueci?m=m-1",
+                "Esqueceu a senha, Ana?",
+                &linha,
+                w,
+                h,
+            )
+            .unwrap();
+            let cartao = svg.split_once("<rect ").unwrap().1;
+            let medida = |nome: &str| -> f64 {
+                let resto = cartao.split_once(&format!("{nome}=\"")).unwrap().1;
+                resto.split_once('"').unwrap().0.parse().unwrap()
+            };
+            let botoes = w as f64 / 2.0 + (5.0 * 120.0 + 4.0 * 8.0) / 2.0;
+            assert!(
+                medida("x") > botoes + 40.0,
+                "{w}x{h}: {} e {botoes}",
+                medida("x")
+            );
+            assert!(medida("y") > 0.0 && medida("y") + medida("height") < h as f64);
+            // O texto inteiro cabe na altura do cartão.
+            let ultima = svg.rsplit_once("<text ").unwrap().1;
+            let y: f64 = ultima
+                .split_once("y=\"")
+                .unwrap()
+                .1
+                .split_once('"')
+                .unwrap()
+                .0
+                .parse()
+                .unwrap();
+            assert!(y < medida("y") + medida("height") - 8.0);
+        }
     }
 
     #[test]
