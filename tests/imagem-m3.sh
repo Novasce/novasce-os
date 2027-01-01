@@ -62,11 +62,15 @@ for c in /usr/sbin/runuser /usr/bin/env /usr/bin/timeout /usr/bin/git /usr/bin/r
 done
 # Voltar à versão de antes (docs/voltar-versao.md).
 comandos "o que a volta de versão usa do sistema" bootc rpm-ostree runuser pgrep uupd find
-for acao in voltar ir deixar soltar conferir; do
+for acao in voltar ir deixar soltar conferir desligar; do
   confere "o ajudante sabe: versao $acao" "/usr/libexec/novasce/novasce-helper versao $acao --help"
 done
 confere "a volta não aceita dizer para qual versão" "! /usr/libexec/novasce/novasce-helper versao voltar 2026.01.01.1"
-confere "a busca segurada se confere ao ligar" "systemctl is-enabled novasce-versao.service | grep -qx enabled"
+for u in novasce-versao novasce-versao-desligar; do
+  confere "$u ligado" "systemctl is-enabled $u.service | grep -qx enabled"
+done
+confere "a busca segurada se confere antes de cada busca" "systemd-analyze cat-config systemd/system/uupd.service.d/50-novasce-versao.conf | grep -q 'versao conferir'"
+confere "as unidades da volta não têm erro" "systemd-analyze verify /usr/lib/systemd/system/novasce-versao.service /usr/lib/systemd/system/novasce-versao-desligar.service"
 confere "pasta do registro da volta" "grep -qx 'd /var/lib/novasce-versao 0755 root root -' /usr/lib/tmpfiles.d/novasce-versao.conf"
 # O uupd de verdade lendo o que o ajudante grava: a parte do sistema para, e o resto continua.
 echo '{"modules":{"system":{"disable":true}}}' >/tmp/uupd.json

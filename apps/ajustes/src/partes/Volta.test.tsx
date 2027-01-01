@@ -7,7 +7,7 @@ import { Atualizacao } from "./Atualizacao";
 
 vi.mock("../ponte");
 
-const ANTES: Volta = { situacao: "antes", outra: "2026.11.21.1", pedida: false, segurada: null, lembrar: false, administra: true, avisos: [] };
+const ANTES: Volta = { situacao: "antes", outra: "2026.11.21.1", pedida: false, segurada: null, lembrar: false, prazo: false, contas: null, administra: true, avisos: [] };
 const DE_VOLTA: Volta = { ...ANTES, situacao: "nova", outra: "2026.11.28.1", segurada: 3 };
 const estado = (volta: Volta): EstadoAtualizacao => ({ atual: "2026.11.28.1", dias: 2, antiga: false, pronta: null, volta });
 
@@ -143,8 +143,23 @@ describe("depois de voltar", () => {
     expect(screen.getByText(/A busca automática pode trazê-la de volta/)).toBeInTheDocument();
   });
 
+  it("na máquina sem ninguém para lembrar, diz que a busca volta sozinha no prazo", async () => {
+    await abrir({ ...DE_VOLTA, prazo: true });
+    expect(screen.getByText(/No 14º dia, a busca por versão nova volta sozinha\./)).toBeInTheDocument();
+    expect(screen.queryByText(/não volta sozinha/)).toBeNull();
+  });
+
+  it("ligada por fora dos Ajustes, diz o que houve e que contas valem, antes e depois do primeiro toque", async () => {
+    const contas = "Ela ligou sem trazer as contas e as senhas. Valem as da 2026.11.28.1, e nada daqui vai por cima delas.";
+    await abrir({ ...DE_VOLTA, contas });
+    expect(screen.getByText(contas)).toBeInTheDocument();
+    expect(screen.getByText(/com as contas e as senhas daqui/)).toBeInTheDocument();
+    await userEvent.click(botao("Ir para a nova"));
+    expect(screen.getByText(contas)).toBeInTheDocument();
+  });
+
   it("nenhum texto usa travessão nem ponto do meio", async () => {
-    for (const v of [ANTES, DE_VOLTA, { ...DE_VOLTA, lembrar: true }, { ...ANTES, pedida: true }]) {
+    for (const v of [ANTES, DE_VOLTA, { ...DE_VOLTA, lembrar: true }, { ...DE_VOLTA, prazo: true, contas: "x" }, { ...ANTES, pedida: true }]) {
       const tela = await abrir(v);
       expect(tela.container.textContent).not.toMatch(/[\u2014\u2013\u00b7]/);
       tela.unmount();

@@ -414,7 +414,7 @@ sudo novasce-sinal heartbeat
 
 ## 15. Voltar de versão
 
-Pela tela: [docs/voltar-versao.md](voltar-versao.md#na-máquina-de-verdade). Pelo terminal, que não leva contas nem redes criadas depois da atualização e não segura a busca de domingo:
+Pela tela: [docs/voltar-versao.md](voltar-versao.md#na-máquina-de-verdade). Pelo terminal, que não leva contas nem redes criadas depois da atualização (elas ficam na versão nova, e nada vai por cima delas):
 
 ```bash
 sudo bootc rollback

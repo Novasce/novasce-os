@@ -67,3 +67,26 @@ fn o_sinal_do_dia_nao_depende_de_ninguem_ter_entrado() {
     let servico = unidade("system/novasce-sinal.service");
     assert!(!servico.contains("ExecCondition") && !servico.contains("graphical"));
 }
+
+/// Sem isto, uma falha ao ligar deixaria a versão nova segurada, sem aviso, até o próximo boot.
+#[test]
+fn a_conferencia_da_volta_tenta_de_novo_com_limite_e_roda_antes_de_cada_busca() {
+    let t = unidade("system/novasce-versao.service");
+    for linha in ["Restart=on-failure", "RestartSec=30", "StartLimitBurst=5"] {
+        assert!(t.contains(&format!("\n{linha}\n")), "{linha}");
+    }
+    // Roda sempre: é ela que anota que versão está com as contas em dia.
+    assert!(!t.contains("Condition"));
+    let busca = unidade("system/uupd.service.d/50-novasce-versao.conf");
+    assert!(busca.contains("ExecStartPre=-/usr/libexec/novasce/novasce-helper versao conferir"));
+}
+
+/// Ao desligar, a ordem se inverte: as contas vão de novo depois que todo mundo saiu.
+#[test]
+fn as_contas_vao_de_novo_ao_desligar_depois_que_todos_sairam() {
+    let t = unidade("system/novasce-versao-desligar.service");
+    assert!(t.contains("\nExecStop=/usr/libexec/novasce/novasce-helper versao desligar\n"));
+    assert!(t.contains("\nRemainAfterExit=yes\n"));
+    let antes = t.lines().find(|l| l.starts_with("Before=")).unwrap();
+    assert!(antes.contains("systemd-user-sessions.service"));
+}

@@ -204,7 +204,10 @@ fn executar(comando: Comando) -> Result<(), String> {
             emitir(json!({"evento": "concluido"}));
         }
         Comando::Versao { acao } => {
-            if matches!(acao, versao::Acao::Voltar | versao::Acao::Ir) {
+            if matches!(
+                acao,
+                versao::Acao::Voltar | versao::Acao::Ir | versao::Acao::Desligar
+            ) {
                 versao::abrir_o_disco().map_err(|_| versao::ErroVersao::Recusado.to_string())?;
             }
             let feito = versao::fazer(&amb, acao, versao::quem_pediu(), versao::agora())
@@ -399,7 +402,7 @@ mod testes {
 
     #[test]
     fn trocar_de_versao_nao_aceita_nada_de_fora() {
-        for acao in ["voltar", "ir", "deixar", "soltar", "conferir"] {
+        for acao in ["voltar", "ir", "deixar", "soltar", "conferir", "desligar"] {
             assert!(Cli::try_parse_from(["novasce-helper", "versao", acao]).is_ok());
             assert!(
                 Cli::try_parse_from(["novasce-helper", "versao", acao, "2026.11.21.1"]).is_err()

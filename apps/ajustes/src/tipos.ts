@@ -58,6 +58,10 @@ export type Volta = {
   /** Há quantos dias a busca por versão nova está segurada. */
   segurada: number | null;
   lembrar: boolean;
+  /** A busca volta sozinha no 14º dia: na Sala e na que trabalha sozinha ninguém veria o lembrete. */
+  prazo: boolean;
+  /** As contas e as senhas em dia estão na outra versão: a frase que diz o que houve e o que vale. */
+  contas: string | null;
   administra: boolean;
   avisos: string[];
 };

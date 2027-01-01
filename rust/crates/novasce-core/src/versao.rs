@@ -1,10 +1,13 @@
 //! As versões guardadas nesta máquina, e o registro da busca automática segurada depois de uma volta.
 //! Quem muda é o `novasce-helper`; as telas só leem. Ler `docs/voltar-versao.md`.
+use crate::contrato::Papel;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// No `/var`, que é um só para todas as versões: a de antes e a nova leem o mesmo registro.
 pub const SEGURA: &str = "/var/lib/novasce-versao/segura.json";
+/// Qual versão está com as contas e as senhas em dia. Também no `/var`, e não some quando a busca se solta.
+pub const CONTAS: &str = "/var/lib/novasce-versao/contas.json";
 /// Existe só na versão que tem esta tela. É por ela que se sabe o que a versão de antes entende.
 pub const SERVICO: &str = "usr/lib/systemd/system/novasce-versao.service";
 /// A partir daqui a tela e o aviso lembram que a máquina está sem atualização do sistema.
@@ -19,6 +22,11 @@ pub struct Guardada {
 }
 
 impl Guardada {
+    /// O que a distingue até de outra cópia da mesma versão.
+    pub fn id(&self) -> String {
+        self.pasta.to_string_lossy().into_owned()
+    }
+
     /// O número da versão; sem ele, o nome da pasta, que também só serve a ela.
     pub fn nome(&self) -> String {
         self.versao.clone().unwrap_or_else(|| {
@@ -37,6 +45,8 @@ pub struct Versoes {
     pub preparada: Option<Guardada>,
     /// A outra já está na frente: ela entra no próximo reinício. Pedir de novo desfaz.
     pub pedida: bool,
+    /// O `id` de todas as que têm `/etc` próprio: a preparada só ganha o dela quando a máquina desliga.
+    pub guardadas: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +105,11 @@ pub fn ler(json: &str) -> Result<Versoes, String> {
             .find(|(_, d)| d.staged)
             .map(|(_, d)| d.guardada()),
         pedida: outra.is_some_and(|(lugar, _)| *lugar < ligada),
+        guardadas: todas
+            .iter()
+            .filter(|(_, d)| !d.staged && d.osname == atual.osname)
+            .map(|(_, d)| d.guardada().id())
+            .collect(),
     })
 }
 
@@ -159,6 +174,62 @@ impl Segura {
     }
 }
 
+/// Na Sala e na máquina que trabalha sozinha ninguém vê o lembrete: lá a busca se solta sozinha no prazo.
+pub fn tem_prazo(papel: Option<Papel>) -> bool {
+    papel.is_some_and(Papel::roda_agentes)
+}
+
+/// Quem entra na máquina: nem serviço, nem conta do sistema. Entrada: um `passwd`.
+pub fn contas_de_gente(passwd: &str) -> Vec<String> {
+    passwd
+        .lines()
+        .filter_map(|l| {
+            let mut campos = l.split(':');
+            let login = campos.next()?;
+            let uid: u32 = campos.nth(1)?.parse().ok()?;
+            (1000..=60_000).contains(&uid).then(|| login.to_string())
+        })
+        .collect()
+}
+
+/// Cada versão tem o seu `/etc`. Só a que está em dia leva as contas e as senhas para a outra: a que ligou
+/// por fora dos Ajustes (`bootc rollback`, menu de ligar) está com as da última vez, e apagaria as novas.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Contas {
+    /// O `id` da versão em dia, e o número dela para a tela.
+    pub em_dia: String,
+    pub versao: String,
+    /// As versões que já existiam: a que não está aqui nasceu de uma atualização, com as contas da que estava ligada.
+    pub vistas: Vec<String>,
+    /// As contas já foram para a outra, e vão de novo ao desligar.
+    pub levou: Option<Levou>,
+    /// A versão ligada não está em dia, e há conta ou senha que só existe na outra.
+    pub falta: bool,
+    /// Em que versão alguém mandou voltar a buscar: nela a busca não se segura de novo sozinha.
+    pub soltou_em: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Levou {
+    pub para: String,
+    /// De que partida da máquina foi o pedido (`boot_id`).
+    pub partida: String,
+}
+
+impl Contas {
+    pub fn ler(caminho: &Path) -> Option<Contas> {
+        let c: Contas = serde_json::from_str(&std::fs::read_to_string(caminho).ok()?).ok()?;
+        (!c.em_dia.is_empty()).then_some(c)
+    }
+
+    /// As contas em dia estão em outra versão guardada: qual.
+    pub fn em_outra(&self, v: &Versoes) -> Option<&str> {
+        (self.em_dia != v.atual.id() && v.guardadas.contains(&self.em_dia))
+            .then_some(self.versao.as_str())
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -198,6 +269,11 @@ mod testes {
         assert_eq!(tres.preparada.as_ref().unwrap().nome(), "2026.12.5.1");
         assert_eq!(tres.outra.as_ref().unwrap().nome(), "2026.11.21.1");
         assert!(!tres.pedida);
+        // A preparada ainda não tem contas.
+        assert_eq!(
+            tres.guardadas,
+            [tres.atual.id(), tres.outra.as_ref().unwrap().id()]
+        );
 
         let pedida = lista(&[d("2026.11.21.1", ""), d("2026.11.28.1", LIGADA)]);
         assert_eq!((pedida.pedida, pedida.lado()), (true, Some(Lado::Antes)));
@@ -250,5 +326,40 @@ mod testes {
         assert_eq!(Segura::ler(&p), None);
         std::fs::write(&p, "{").unwrap();
         assert_eq!(Segura::ler(&p), None);
+    }
+
+    #[test]
+    fn diz_que_versao_esta_com_as_contas_em_dia() {
+        let v = lista(&[d("2026.11.28.1", ""), d("2026.11.21.1", LIGADA)]);
+        let mut c = Contas {
+            em_dia: v.outra.as_ref().unwrap().id(),
+            versao: "2026.11.28.1".into(),
+            ..Contas::default()
+        };
+        assert_eq!(c.em_outra(&v), Some("2026.11.28.1"));
+        c.em_dia = v.atual.id();
+        assert_eq!(c.em_outra(&v), None);
+        // A que estava em dia não existe mais: não há o que proteger.
+        c.em_dia = "sumiu".into();
+        assert_eq!(c.em_outra(&v), None);
+
+        let pasta = tempfile::tempdir().unwrap();
+        let p = pasta.path().join("contas.json");
+        std::fs::write(&p, serde_json::to_vec(&c).unwrap()).unwrap();
+        assert_eq!(Contas::ler(&p), Some(c));
+        std::fs::write(&p, "{}").unwrap();
+        assert_eq!(Contas::ler(&p), None);
+    }
+
+    #[test]
+    fn conta_de_gente_nao_e_a_do_sistema() {
+        let p = "root:x:0:0::/root:/bin/bash\nana:x:1000:1000::/home/ana:/bin/bash\nnobody:x:65534:65534::/:/sbin/nologin\nlixo\n";
+        assert_eq!(contas_de_gente(p), ["ana"]);
+    }
+
+    #[test]
+    fn so_onde_ninguem_ve_o_lembrete_a_busca_tem_prazo() {
+        assert!(tem_prazo(Some(Papel::Sede)) && tem_prazo(Some(Papel::Autonoma)));
+        assert!(!tem_prazo(Some(Papel::Notebook)) && !tem_prazo(None));
     }
 }

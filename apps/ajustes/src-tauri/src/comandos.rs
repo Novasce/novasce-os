@@ -6,11 +6,11 @@ use novasce_ajustes::partes::{args_completos, Parte, ARGS_ATALHO};
 use novasce_ajustes::rede::{EstadoRede, Troca};
 use novasce_ajustes::rede_nm::{guardar_na_maquina, Redes};
 use novasce_ajustes::som::{self, EstadoSom, Lado};
-use novasce_ajustes::versao::{self, Pedido};
+use novasce_ajustes::versao::{self, Anotado, Pedido};
 use novasce_ajustes::{atalho, atualizacao, conta, maquina};
 use novasce_casa::nucleo::conta_da_maquina::{Fato, Qual};
-use novasce_casa::nucleo::versao::{self as guardadas, Segura, SEGURA};
-use novasce_casa::nucleo::{nome_da_maquina, Config};
+use novasce_casa::nucleo::versao::{self as guardadas, tem_prazo, Contas, Segura, CONTAS, SEGURA};
+use novasce_casa::nucleo::{ler_papel, nome_da_maquina, Config, CAMINHO_PAPEL};
 use novasce_casa::sinal_local::{Senha, SinalLocal};
 use novasce_casa::sistema::{agora_unix, ler_status_ostree, status_ostree_json};
 use novasce_casa::{abrir, movimento as mov, versoes};
@@ -177,8 +177,13 @@ pub fn atualizacao_ler(s: State<Estado>) -> R<atualizacao::EstadoAtualizacao> {
     let sem_resposta = |_| Falha::nova(Tipo::SemServico, "O serviço de atualização não respondeu. A sua versão não mudou. Tente de novo.");
     let json = status_ostree_json().map_err(sem_resposta)?;
     let (status, lista) = (ler_status_ostree(&json).map_err(sem_resposta)?, guardadas::ler(&json).map_err(sem_resposta)?);
-    let administra = versao::administra(&SistemaReal, &s.conta);
-    let volta = versao::montar(&lista, Segura::ler(Path::new(SEGURA)).as_ref(), agora_unix(), administra, Path::new("/"));
+    let anotado = Anotado {
+        segura: Segura::ler(Path::new(SEGURA)),
+        contas: Contas::ler(Path::new(CONTAS)),
+        prazo: tem_prazo(ler_papel(Path::new(CAMINHO_PAPEL))),
+        administra: versao::administra(&SistemaReal, &s.conta),
+    };
+    let volta = versao::montar(&lista, &anotado, agora_unix(), Path::new("/"));
     let a = &s.casa.atualizacao;
     Ok(atualizacao::montar(&status, volta, agora_unix(), || {
         versoes::buscar_remota(&a.notas_url).unwrap_or_else(|_| versoes::ler_local(&a.notas_local))

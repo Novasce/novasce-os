@@ -3,6 +3,9 @@
 //!
 //! O `bootc rollback` troca a ordem das versões, e pedido de novo desfaz a troca. Por isso todo pedido lê a
 //! ordem antes, e só chama o bootc quando falta.
+//!
+//! As contas só vão de uma versão para a outra a partir da que está em dia (`Contas`). A que ligou por fora
+//! dos Ajustes está com as da última vez, e por cima das novas apagaria conta e traria senha velha.
 use crate::acoes::{
     Ambiente, ErroHelper, CAMINHO_CONTA_NASCENDO, CAMINHO_PREPARADO, DESTINO_SONO,
     DESTINO_SYSUSERS, DESTINO_TMPFILES, SYSTEMCTL,
@@ -10,8 +13,10 @@ use crate::acoes::{
 use crate::troca::{CONFIG_DO_LOGIN, DESTINO_SEM_TRANCA, PASTA_DO_LOGIN};
 use novasce_core::conta_da_maquina::CAMINHO_DA_CONTA;
 use novasce_core::gravar::{ao_lado, por_no_lugar};
-use novasce_core::sistema::{CAMINHO_PAPEL, SEM_COLETOR};
-use novasce_core::versao::{self, Guardada, Lado, Segura, Versoes, SEGURA, SERVICO};
+use novasce_core::sistema::{ler_papel, CAMINHO_PAPEL, SEM_COLETOR};
+use novasce_core::versao::{
+    self, Contas, Guardada, Lado, Levou, Segura, Versoes, CONTAS, SEGURA, SERVICO,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
@@ -38,6 +43,9 @@ const PRAZO_TEXTO: &str =
 [Service]
 ExecStartPre=-/usr/bin/find /etc/uupd -maxdepth 1 -name config.json -mtime +13 -delete
 ";
+
+/// Muda a cada vez que a máquina liga.
+const PARTIDA: &str = "/proc/sys/kernel/random/boot_id";
 
 const ENTRADA_LIGADA: &str = "/etc/novasce/entrada-cara-nova";
 const ENTRADA_PECA: &str = "usr/share/plasma/wallpapers/com.novasce.entrada";
@@ -123,8 +131,11 @@ pub enum Acao {
     Deixar,
     /// Solta a busca automática sem trocar de versão.
     Soltar,
-    /// Ao ligar: mantém a busca segurada só na versão para onde se voltou.
+    /// Ao ligar e antes de cada busca: diz que versão está com as contas em dia, e mantém a busca segurada só
+    /// onde ela deve ficar.
     Conferir,
+    /// Ao desligar com a troca pedida: leva de novo as contas, com o que mudou desde o pedido.
+    Desligar,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -147,9 +158,10 @@ pub fn fazer(amb: &Ambiente, acao: Acao, quem: Option<u32>, agora: i64) -> R<Fei
     match acao {
         Acao::Voltar => trocar(amb, Lado::Antes, quem, agora),
         Acao::Ir => trocar(amb, Lado::Nova, quem, agora),
-        Acao::Deixar => deixar(amb),
-        Acao::Soltar => soltar(amb).map(|()| Feito::default()),
-        Acao::Conferir => conferir(amb).map(|()| Feito::default()),
+        Acao::Deixar => deixar(amb, agora),
+        Acao::Soltar => soltar_a_pedido(amb).map(|()| Feito::default()),
+        Acao::Conferir => conferir(amb, agora).map(|()| Feito::default()),
+        Acao::Desligar => ao_desligar(amb).map(|()| Feito::default()),
     }
 }
 
@@ -211,7 +223,16 @@ fn trocar(amb: &Ambiente, para: Lado, quem: Option<u32>, agora: i64) -> R<Feito>
     if busca.is_ok_and(|s| s.lines().any(rodando)) {
         return Err(ErroVersao::Buscando);
     }
-    levar(amb, &raiz).map_err(|e| ErroVersao::de_arquivo(&e))?;
+    let arquivo = |e: io::Error| ErroVersao::de_arquivo(&e);
+    let mut contas = acertar(amb, &v).map_err(arquivo)?;
+    if contas.em_dia == v.atual.id() {
+        levar(amb, &raiz).map_err(arquivo)?;
+        contas.levou = Some(Levou {
+            para: outra.id(),
+            partida: partida(amb),
+        });
+        gravar_contas(amb, &contas).map_err(arquivo)?;
+    }
     if para == Lado::Antes {
         segurar(amb, &v, outra, &raiz, agora).map_err(|e| {
             let _ = soltar(amb);
@@ -252,12 +273,19 @@ fn pedir(amb: &Ambiente, quero: bool) -> R<()> {
     }
 }
 
-fn deixar(amb: &Ambiente) -> R<Feito> {
+fn deixar(amb: &Ambiente, agora: i64) -> R<Feito> {
     let v = ler(amb)?;
     let ja_estava = !v.pedida;
     pedir(amb, false)?;
-    // Na versão de antes, desistir de ir para a nova mantém a busca segurada.
-    if v.lado() != Some(Lado::Nova) {
+    let arquivo = |e: io::Error| ErroVersao::de_arquivo(&e);
+    let mut contas = acertar(amb, &v).map_err(arquivo)?;
+    contas.levou = None;
+    gravar_contas(amb, &contas).map_err(arquivo)?;
+    let soltou = contas.soltou_em == Some(v.atual.id());
+    if (v.lado() == Some(Lado::Nova) || contas.falta) && !soltou {
+        // Ficar na versão de antes é não querer a nova: sem segurar, a busca de domingo a traria de volta.
+        segurar_aqui(amb, &v, agora).map_err(arquivo)?;
+    } else {
         soltar(amb)?;
     }
     Ok(Feito {
@@ -266,20 +294,134 @@ fn deixar(amb: &Ambiente) -> R<Feito> {
     })
 }
 
-fn conferir(amb: &Ambiente) -> R<()> {
+fn conferir(amb: &Ambiente, agora: i64) -> R<()> {
     let v = ler(amb)?;
-    let Some(s) = Segura::ler(&amb.caminho(SEGURA)) else {
-        return soltar(amb);
-    };
+    let arquivo = |e: io::Error| ErroVersao::de_arquivo(&e);
+    let contas = acertar(amb, &v).map_err(arquivo)?;
+    let segura = Segura::ler(&amb.caminho(SEGURA));
     // Pedida e ainda não atendida (alguém escolheu esta versão no menu de ligar): o pedido continua de pé.
-    let espera = v.pedida && v.outra.as_ref().is_some_and(|o| o.nome() == s.antes);
-    if s.vale_em(&v) {
-        segurar_busca(&amb.raiz).map_err(|e| ErroVersao::de_arquivo(&e))
-    } else if espera {
-        Ok(())
-    } else {
-        soltar(amb)
+    let espera = |s: &Segura| v.pedida && v.outra.as_ref().is_some_and(|o| o.nome() == s.antes);
+    match &segura {
+        Some(s) if s.vale_em(&v) => {
+            let prazo = versao::tem_prazo(ler_papel(&amb.caminho(CAMINHO_PAPEL)));
+            // A versão que a busca traria tomaria o lugar da outra, com a conta que só existe nela.
+            if prazo && s.hora_de_lembrar(agora) && !contas.falta {
+                return soltar(amb);
+            }
+            return segurar_busca(&amb.raiz).map_err(arquivo);
+        }
+        Some(s) if espera(s) => return Ok(()),
+        _ => soltar(amb)?,
     }
+    if contas.falta && contas.soltou_em != Some(v.atual.id()) {
+        segurar_aqui(amb, &v, agora).map_err(arquivo)?;
+    }
+    Ok(())
+}
+
+// --- que versão está com as contas em dia ------------------------------------------------------------
+
+fn partida(amb: &Ambiente) -> String {
+    let texto = fs::read_to_string(amb.caminho(PARTIDA)).unwrap_or_default();
+    texto.trim().to_string()
+}
+
+fn gravar_contas(amb: &Ambiente, contas: &Contas) -> io::Result<()> {
+    let caminho = amb.caminho(CONTAS);
+    if Contas::ler(&caminho).as_ref() == Some(contas) {
+        return Ok(());
+    }
+    gravar(&caminho, &serde_json::to_vec(contas)?)
+}
+
+/// Põe a marca em dia com a versão que ligou. Na dúvida, a ligada não está em dia: aí nada se copia.
+fn acertar(amb: &Ambiente, v: &Versoes) -> io::Result<Contas> {
+    let aqui = v.atual.id();
+    let outra = v.outra.as_ref();
+    let falta_algo = || {
+        outra.is_some_and(|o| ha_conta_so_la(&amb.raiz, &amb.caminho(&o.pasta.to_string_lossy())))
+    };
+    let na_outra = |c: &Contas| outra.is_some_and(|o| o.id() == c.em_dia);
+    let antes = Contas::ler(&amb.caminho(CONTAS));
+    let dona = match (&antes, outra) {
+        // Sem marca (o primeiro uso): a mais nova nasceu da outra. Se a outra tem conta que aqui falta, não.
+        (None, Some(o)) if v.lado() == Some(Lado::Nova) || falta_algo() => o,
+        (None, _) => &v.atual,
+        (Some(c), _) if c.em_dia == aqui || !v.guardadas.contains(&c.em_dia) => &v.atual,
+        (Some(c), Some(_)) if na_outra(c) => {
+            let nasceu_dela = !c.vistas.contains(&aqui);
+            // As contas vieram no pedido. Se a luz caiu antes de irem de novo, pode faltar uma: confere.
+            let trouxe = c.levou.as_ref().is_some_and(|l| l.para == aqui) && !falta_algo();
+            if nasceu_dela || trouxe {
+                &v.atual
+            } else {
+                outra.unwrap_or(&v.atual)
+            }
+        }
+        // Em dia está uma terceira, que só existe se alguém a prendeu à mão. Continua valendo.
+        (Some(c), _) => {
+            let mut c = c.clone();
+            c.vistas.clone_from(&v.guardadas);
+            (c.levou, c.falta) = (None, false);
+            gravar_contas(amb, &c)?;
+            return Ok(c);
+        }
+    };
+    let em_dia = dona.id() == aqui;
+    let antes = antes.unwrap_or_default();
+    let contas = Contas {
+        em_dia: dona.id(),
+        versao: dona.nome(),
+        vistas: v.guardadas.clone(),
+        // O pedido segue de pé, mesmo se alguém ligou aqui pelo menu no meio do caminho.
+        levou: antes
+            .levou
+            .filter(|l| em_dia && v.pedida && outra.is_some_and(|o| o.id() == l.para))
+            .map(|l| Levou {
+                partida: partida(amb),
+                ..l
+            }),
+        falta: !em_dia && falta_algo(),
+        soltou_em: antes.soltou_em.filter(|s| *s == aqui),
+    };
+    gravar_contas(amb, &contas)?;
+    Ok(contas)
+}
+
+/// Existe do outro lado conta de gente que aqui não há, ou com outra senha?
+fn ha_conta_so_la(aqui: &Path, la: &Path) -> bool {
+    let ler =
+        |raiz: &Path, arquivo: &str| fs::read_to_string(raiz.join(arquivo)).unwrap_or_default();
+    let linha = |texto: &str, login: &str| {
+        let comeco = format!("{login}:");
+        texto
+            .lines()
+            .find(|l| l.starts_with(&comeco))
+            .map(str::to_string)
+    };
+    let (daqui, senhas, senhas_de_la) = (
+        ler(aqui, "etc/passwd"),
+        ler(aqui, "etc/shadow"),
+        ler(la, "etc/shadow"),
+    );
+    let gente_de_la = versao::contas_de_gente(&ler(la, "etc/passwd"));
+    gente_de_la.iter().any(|login| {
+        linha(&daqui, login).is_none() || linha(&senhas, login) != linha(&senhas_de_la, login)
+    })
+}
+
+/// A conta criada ou a senha trocada entre o pedido e o reinício ficaria para trás. Aqui não se pergunta nada
+/// ao rpm-ostree, que com a máquina desligando já não responde: vale o que o pedido anotou.
+fn ao_desligar(amb: &Ambiente) -> R<()> {
+    let contas = Contas::ler(&amb.caminho(CONTAS)).unwrap_or_default();
+    let Some(l) = contas.levou.filter(|l| l.partida == partida(amb)) else {
+        return Ok(());
+    };
+    let raiz = amb.caminho(&l.para);
+    if !raiz.join("etc").is_dir() {
+        return Ok(());
+    }
+    levar(amb, &raiz).map_err(|e| ErroVersao::de_arquivo(&e))
 }
 
 // --- a busca por versão nova ------------------------------------------------------------------------
@@ -323,6 +465,29 @@ fn segurar(
         gravar(&raiz.join(PRAZO), PRAZO_TEXTO.as_bytes())?;
     }
     Ok(())
+}
+
+/// Segura a busca na versão ligada. Já segurada aqui, a conta dos dias continua.
+fn segurar_aqui(amb: &Ambiente, v: &Versoes, agora: i64) -> io::Result<()> {
+    let registro = Segura::ler(&amb.caminho(SEGURA))
+        .filter(|s| s.vale_em(v))
+        .unwrap_or_else(|| Segura {
+            antes: v.atual.nome(),
+            nova: v.outra.as_ref().map(Guardada::nome).unwrap_or_default(),
+            desde: agora,
+        });
+    gravar(&amb.caminho(SEGURA), &serde_json::to_vec(&registro)?)?;
+    segurar_busca(&amb.raiz)
+}
+
+/// Alguém mandou voltar a buscar. A marca das contas não muda: o que ligou por fora continua sem levar nada.
+fn soltar_a_pedido(amb: &Ambiente) -> R<()> {
+    let v = ler(amb)?;
+    let arquivo = |e: io::Error| ErroVersao::de_arquivo(&e);
+    let mut contas = acertar(amb, &v).map_err(arquivo)?;
+    contas.soltou_em = Some(v.atual.id());
+    gravar_contas(amb, &contas).map_err(arquivo)?;
+    soltar(amb)
 }
 
 fn dentro<'a>(v: &'a mut Value, chave: &str) -> &'a mut Value {
@@ -626,6 +791,7 @@ mod testes {
         /// O começo do comando que falha, e com que frase.
         falha: RefCell<Option<(&'static str, &'static str)>>,
         busca: Cell<&'static str>,
+        partidas: Cell<u32>,
         surdo: Cell<bool>,
         /// Troca a ordem e falha depois.
         tropeca: Cell<bool>,
@@ -677,6 +843,7 @@ mod testes {
                 pedidos: RefCell::default(),
                 falha: RefCell::new(None),
                 busca: Cell::new("inactive"),
+                partidas: Cell::new(0),
                 surdo: Cell::new(false),
                 tropeca: Cell::new(false),
             };
@@ -718,9 +885,22 @@ mod testes {
             }).collect();
             json!({ "deployments": itens }).to_string()
         }
-        /// O `/etc` de cada versão troca de lugar; o resto do disco é um só.
+        /// Liga na primeira da lista.
         fn reiniciar(&self) {
-            let (sai, entra) = (self.ligada.get(), self.lista.borrow()[0]);
+            let primeira = self.lista.borrow()[0];
+            self.ligar(primeira);
+        }
+        /// O `/etc` de cada versão troca de lugar; o resto do disco é um só.
+        fn ligar(&self, entra: &'static str) {
+            self.fazer(Acao::Desligar).unwrap();
+            self.ligar_sem_desligar(entra);
+        }
+        /// Faltou luz: nada roda antes.
+        fn ligar_sem_desligar(&self, entra: &'static str) {
+            let sai = self.ligada.get();
+            self.partidas.set(self.partidas.get() + 1);
+            let partida = self.partidas.get().to_string();
+            self.por(&self.pasta.path().join(&PARTIDA[1..]), &partida);
             if sai != entra {
                 for p in ["etc", "usr"] {
                     fs::create_dir_all(self.guardada(sai)).unwrap();
@@ -732,11 +912,14 @@ mod testes {
             }
         }
         fn fazer(&self, acao: Acao) -> R<Feito> {
+            self.fazer_em(acao, AGORA)
+        }
+        fn fazer_em(&self, acao: Acao, agora: i64) -> R<Feito> {
             let amb = Ambiente {
                 raiz: self.pasta.path().to_path_buf(),
                 executor: self,
             };
-            fazer(&amb, acao, Some(1000), AGORA)
+            fazer(&amb, acao, Some(1000), agora)
         }
         fn voltas(&self) -> usize {
             let p = self.pedidos.borrow();
@@ -750,6 +933,271 @@ mod testes {
                 serde_json::from_str::<Value>(&t).unwrap()["modules"]["system"]["disable"] == true
             })
         }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Jeito {
+        Tela,
+        Terminal,
+        Menu,
+    }
+    const JEITOS: [Jeito; 3] = [Jeito::Tela, Jeito::Terminal, Jeito::Menu];
+
+    /// Liga na outra versão e confere, como a máquina faz.
+    fn passar(m: &Maquina, jeito: Jeito) {
+        let para = if m.ligada.get() == NOVA { ANTES } else { NOVA };
+        match jeito {
+            Jeito::Tela => {
+                let acao = if para == ANTES {
+                    Acao::Voltar
+                } else {
+                    Acao::Ir
+                };
+                m.fazer(acao).unwrap();
+                m.reiniciar();
+            }
+            Jeito::Terminal => {
+                if m.lista.borrow()[0] != para {
+                    m.rodar(BOOTC, &["rollback"]).unwrap();
+                }
+                m.reiniciar();
+            }
+            Jeito::Menu => m.ligar(para),
+        }
+        assert_eq!(m.ligada.get(), para);
+        m.fazer(Acao::Conferir).unwrap();
+    }
+
+    fn conta(m: &Maquina, login: &str, uid: u32, senha: &str) {
+        let etc = m.da(m.ligada.get()).join("etc");
+        let mais = |arquivo: &str, linha: String| {
+            let p = etc.join(arquivo);
+            let havia = fs::read_to_string(&p).unwrap_or_default();
+            let fica: String = havia
+                .lines()
+                .filter(|l| !l.starts_with(&format!("{login}:")))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            fs::write(p, fica + &linha).unwrap();
+        };
+        mais(
+            "passwd",
+            format!("{login}:x:{uid}:{uid}::/home/{login}:/bin/bash\n"),
+        );
+        mais("shadow", format!("{login}:{senha}:20000::::::\n"));
+    }
+
+    /// A conta criada e a senha trocada na nova não somem em nenhuma ida e volta, pela tela ou por fora.
+    #[test]
+    fn nenhuma_ida_e_volta_apaga_conta_nem_traz_senha_velha() {
+        for volta in JEITOS {
+            for ida in JEITOS {
+                let caso = format!("volta {volta:?}, ida {ida:?}");
+                let m = Maquina::com(&[NOVA, ANTES]);
+                for v in [ANTES, NOVA] {
+                    fs::write(m.da(v).join("etc/shadow"), "bia:velha:1::::::\n").unwrap();
+                }
+                m.fazer(Acao::Conferir).unwrap();
+                conta(&m, "bia", 1000, "trocada");
+                conta(&m, "ana", 1001, "dela");
+                passar(&m, volta);
+                // Na volta pela tela, a de antes está em dia: o que mudar nela também não se perde.
+                if volta == Jeito::Tela {
+                    assert!(
+                        m.le(ANTES, "etc/shadow").unwrap().contains("ana:dela"),
+                        "{caso}"
+                    );
+                    conta(&m, "cris", 1002, "dela");
+                }
+                passar(&m, ida);
+                let (em_dia, outra) = match (volta, ida) {
+                    (Jeito::Tela, Jeito::Terminal | Jeito::Menu) => (ANTES, NOVA),
+                    _ => (NOVA, ANTES),
+                };
+                // Daqui em diante, mais um toque na tela: também não apaga.
+                if m.ligada.get() != em_dia {
+                    passar(&m, Jeito::Tela);
+                }
+                let (passwd, shadow) = (
+                    m.le(em_dia, "etc/passwd").unwrap(),
+                    m.le(em_dia, "etc/shadow").unwrap(),
+                );
+                assert!(
+                    passwd.contains("ana:") && shadow.contains("bia:trocada"),
+                    "{caso}"
+                );
+                assert_eq!(passwd.contains("cris:"), volta == Jeito::Tela, "{caso}");
+                // E a que está em dia volta a levar tudo para a outra.
+                passar(&m, Jeito::Tela);
+                assert_eq!(m.le(outra, "etc/passwd").unwrap(), passwd, "{caso}");
+            }
+        }
+    }
+
+    fn contas(m: &Maquina) -> Contas {
+        Contas::ler(&m.pasta.path().join(CONTAS.trim_start_matches('/'))).unwrap()
+    }
+    const DIA: i64 = 86_400;
+
+    #[test]
+    fn sem_marca_nenhuma_so_leva_se_nao_apagar_conta() {
+        // Acabou de atualizar: a mais nova nasceu da outra, e leva.
+        let m = Maquina::com(&[NOVA, ANTES]);
+        conta(&m, "ana", 1000, "dela");
+        m.fazer(Acao::Voltar).unwrap();
+        assert!(m.le(ANTES, "etc/passwd").unwrap().contains("ana:"));
+        // A outra tem uma conta que aqui não há: não vai nada por cima dela.
+        let m = Maquina::com(&[NOVA, ANTES]);
+        let la = m.da(ANTES).join("etc/passwd");
+        m.por(&la, "cris:x:1000:1000::/home/cris:/bin/bash\n");
+        m.fazer(Acao::Voltar).unwrap();
+        assert!(m.le(ANTES, "etc/passwd").unwrap().contains("cris:"));
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(!contas(&m).falta && contas(&m).versao == ANTES);
+        // Na de antes, a nova pode ter mais do que aqui.
+        let m = Maquina::com(&[ANTES, NOVA]);
+        m.ligar(ANTES);
+        m.fazer(Acao::Conferir).unwrap();
+        assert_eq!(contas(&m).versao, NOVA);
+        conta(&m, "ana", 1000, "dela");
+        m.fazer(Acao::Ir).unwrap();
+        assert!(!m.le(NOVA, "etc/passwd").unwrap().contains("ana:"));
+    }
+
+    #[test]
+    fn a_marca_segue_a_atualizacao_e_vale_depois_de_voltar_a_buscar() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        conta(&m, "ana", 1000, "dela");
+        passar(&m, Jeito::Terminal);
+        m.fazer(Acao::Soltar).unwrap();
+        assert_eq!((contas(&m).versao.as_str(), contas(&m).falta), (NOVA, true));
+        // Ligar de novo aqui não segura o que alguém soltou.
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(!m.parada(ANTES));
+        m.fazer(Acao::Ir).unwrap();
+        assert!(m.le(NOVA, "etc/passwd").unwrap().contains("ana:"));
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+
+        // Uma versão que nasce desta traz as contas desta.
+        const OUTRA: &str = "2026.12.12.1";
+        for p in ["etc", "usr"] {
+            let de = m.pasta.path().join(p);
+            let para = m.guardada(OUTRA).join(p);
+            fs::create_dir_all(para.parent().unwrap()).unwrap();
+            let copiou = std::process::Command::new("cp")
+                .arg("-r")
+                .args([de, para])
+                .status();
+            assert!(copiou.unwrap().success());
+        }
+        *m.lista.borrow_mut() = vec![OUTRA, NOVA];
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert_eq!(
+            (contas(&m).versao.as_str(), contas(&m).falta),
+            (OUTRA, false)
+        );
+    }
+
+    #[test]
+    fn ligada_por_fora_com_conta_faltando_segura_a_busca_que_apagaria_a_outra() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        conta(&m, "ana", 1000, "dela");
+        passar(&m, Jeito::Menu);
+        assert!(m.parada(ANTES) && contas(&m).falta);
+        // De volta à nova, nada segurado.
+        passar(&m, Jeito::Menu);
+        assert!(!m.parada(NOVA) && m.segura().is_none());
+        // Com as contas iguais dos dois lados não há o que proteger.
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        passar(&m, Jeito::Menu);
+        assert!(!m.parada(ANTES) && !contas(&m).falta);
+    }
+
+    #[test]
+    fn depois_do_menu_de_ligar_deixar_como_esta_segura_a_busca() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        passar(&m, Jeito::Menu);
+        m.fazer(Acao::Deixar).unwrap();
+        assert_eq!(*m.lista.borrow(), [ANTES, NOVA]);
+        assert!(m.parada(ANTES));
+        assert_eq!(m.segura().unwrap().antes, ANTES);
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(m.parada(ANTES));
+        // Quem mandou voltar a buscar e desistiu de ir não ganha a busca segurada de novo.
+        m.fazer(Acao::Soltar).unwrap();
+        m.fazer(Acao::Ir).unwrap();
+        m.fazer(Acao::Deixar).unwrap();
+        assert!(!m.parada(ANTES));
+    }
+
+    #[test]
+    fn o_que_muda_entre_o_pedido_e_o_reinicio_vai_junto() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        conta(&m, "ana", 1000, "velha");
+        m.fazer(Acao::Voltar).unwrap();
+        conta(&m, "ana", 1000, "trocada");
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(m.le(ANTES, "etc/shadow").unwrap().contains("ana:trocada"));
+        assert_eq!(contas(&m).versao, ANTES);
+    }
+
+    #[test]
+    fn quem_desiste_da_troca_nao_leva_mais_nada_ao_desligar() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        m.fazer(Acao::Voltar).unwrap();
+        m.fazer(Acao::Deixar).unwrap();
+        conta(&m, "ana", 1000, "dela");
+        m.fazer(Acao::Desligar).unwrap();
+        assert!(!m.le(ANTES, "etc/passwd").unwrap().contains("ana:"));
+    }
+
+    #[test]
+    fn se_a_luz_cai_antes_de_levar_de_novo_a_nova_continua_em_dia() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        m.fazer(Acao::Voltar).unwrap();
+        conta(&m, "ana", 1000, "dela");
+        m.ligar_sem_desligar(ANTES);
+        m.fazer(Acao::Conferir).unwrap();
+        assert_eq!((contas(&m).versao.as_str(), contas(&m).falta), (NOVA, true));
+        passar(&m, Jeito::Tela);
+        assert!(m.le(NOVA, "etc/passwd").unwrap().contains("ana:"));
+    }
+
+    #[test]
+    fn onde_ninguem_ve_o_lembrete_a_busca_se_solta_em_14_dias() {
+        for (papel, solta) in [("sede", true), ("autonoma", true), ("notebook", false)] {
+            let m = Maquina::com(&[NOVA, ANTES]);
+            m.por(&m.da(NOVA).join("etc/novasce/papel"), papel);
+            passar(&m, Jeito::Tela);
+            m.fazer_em(Acao::Conferir, AGORA + 14 * DIA - 1).unwrap();
+            assert!(m.parada(ANTES), "{papel}");
+            m.fazer_em(Acao::Conferir, AGORA + 14 * DIA).unwrap();
+            assert_eq!(m.parada(ANTES), !solta, "{papel}");
+            assert_eq!(m.segura().is_none(), solta, "{papel}");
+        }
+        // Com conta que só existe na nova, soltar a busca a apagaria.
+        let m = Maquina::com(&[NOVA, ANTES]);
+        for v in [NOVA, ANTES] {
+            m.por(&m.da(v).join("etc/novasce/papel"), "sede");
+        }
+        m.fazer(Acao::Conferir).unwrap();
+        conta(&m, "ana", 1000, "dela");
+        passar(&m, Jeito::Terminal);
+        m.fazer_em(Acao::Conferir, AGORA + 30 * DIA).unwrap();
+        assert!(m.parada(ANTES));
     }
 
     #[test]
@@ -886,6 +1334,8 @@ mod testes {
         fs::set_permissions(aqui.join("etc/shadow"), fs::Permissions::from_mode(0o400)).unwrap();
         m.por(&la.join("etc/shadow"), "ana:velha\n");
         m.por(&aqui.join("etc/novasce/papel"), "autonoma\n");
+        m.por(&aqui.join("etc/novasce/conta-da-maquina.json"), "oficina");
+        m.por(&la.join("etc/novasce/sem-coletor"), "");
         m.por(&aqui.join("etc/novasce/config.toml"), "chave_nova = 1\n");
         m.por(
             &aqui.join("etc/NetworkManager/system-connections/casa.nmconnection"),
@@ -911,6 +1361,9 @@ mod testes {
             .mode();
         assert_eq!(modo & 0o777, 0o400);
         assert_eq!(m.le(ANTES, "etc/novasce/papel").unwrap(), "autonoma\n");
+        let nome = m.le(ANTES, "etc/novasce/conta-da-maquina.json");
+        assert_eq!(nome.as_deref(), Some("oficina"));
+        assert_eq!(m.le(ANTES, "etc/novasce/sem-coletor"), None);
         let rede = la.join("etc/NetworkManager/system-connections");
         assert!(rede.join("casa.nmconnection").exists());
         // Rede esquecida e entrada automática desligada não voltam sozinhas.

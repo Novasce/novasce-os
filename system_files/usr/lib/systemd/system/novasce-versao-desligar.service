@@ -1,0 +1,16 @@
+# Com a troca de versão pedida, leva de novo as contas e as senhas quando a máquina desliga: o que mudou entre
+# o pedido e o reinício também vai (docs/voltar-versao.md). Sem pedido, não faz nada.
+[Unit]
+Description=Novasce OS: as contas vão para a outra versão ao desligar
+# Ao desligar, a ordem se inverte: roda depois de todo mundo sair e de a rede parar de gravar.
+Before=systemd-user-sessions.service NetworkManager.service accounts-daemon.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/usr/libexec/novasce/novasce-helper versao desligar
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

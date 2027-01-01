@@ -95,6 +95,8 @@ mod testes {
             pedida: false,
             segurada,
             lembrar: false,
+            prazo: false,
+            contas: None,
             administra: false,
             avisos: vec![],
         }

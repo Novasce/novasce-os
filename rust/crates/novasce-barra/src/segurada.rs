@@ -2,7 +2,8 @@
 //! dias, a barra lembra, e de novo a cada 7, para a máquina não ficar antiga sem ninguém saber.
 use novasce_casa::caminhos::Caminhos;
 use novasce_casa::json_atomico;
-use novasce_casa::nucleo::versao::{self, Segura, SEGURA};
+use novasce_casa::nucleo::versao::{self, Contas, Segura, CONTAS, SEGURA};
+use novasce_casa::nucleo::{ler_papel, CAMINHO_PAPEL};
 use novasce_casa::sistema::status_ostree_json;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -33,6 +34,12 @@ fn decidir(s: &Segura, l: &Lembrado, agora: i64) -> Option<String> {
     })
 }
 
+/// Com prazo, a busca volta sozinha e não há o que lembrar. Menos quando há conta que só existe na outra
+/// versão: aí ela espera alguém decidir, em qualquer papel.
+fn solta_sozinha(prazo: bool, falta: bool) -> bool {
+    prazo && !falta
+}
+
 /// O texto do lembrete, se for a hora, e a marca de que ele apareceu (`marcar`). Na conta da Sala, que não
 /// é de ninguém, não aparece.
 pub fn lembrar(c: &Caminhos, conta_sede: bool, agora: i64) -> Option<(String, Lembrado)> {
@@ -42,7 +49,9 @@ pub fn lembrar(c: &Caminhos, conta_sede: bool, agora: i64) -> Option<(String, Le
     // O registro é um arquivo pequeno, e quase nunca existe: só com ele se pergunta ao sistema.
     let s = Segura::ler(Path::new(SEGURA))?;
     let v = versao::ler(&status_ostree_json().ok()?).ok()?;
-    if !s.vale_em(&v) {
+    let falta = Contas::ler(Path::new(CONTAS)).is_some_and(|c| c.falta);
+    let prazo = versao::tem_prazo(ler_papel(Path::new(CAMINHO_PAPEL)));
+    if !s.vale_em(&v) || solta_sozinha(prazo, falta) {
         return None;
     }
     let texto = decidir(&s, &json_atomico::ler(&caminho(c)), agora)?;
@@ -63,6 +72,12 @@ mod testes {
     use super::*;
 
     const DIA: i64 = 86_400;
+
+    #[test]
+    fn so_lembra_onde_a_busca_espera_alguem() {
+        assert!(solta_sozinha(true, false));
+        assert!(!solta_sozinha(true, true) && !solta_sozinha(false, false));
+    }
 
     #[test]
     fn lembra_no_14o_dia_e_de_novo_a_cada_7() {

@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # Vai e volta de versão duas vezes numa máquina virtual, com o bootc, o rpm-ostree, o uupd e o SELinux de
-# verdade, e o novasce-helper deste repositório por cima da imagem publicada (docs/voltar-versao.md).
+# verdade, e o novasce-helper deste repositório por cima da imagem publicada (docs/voltar-versao.md). Também liga
+# na outra versão por fora dos Ajustes, pelo terminal e pelo menu de ligar, e confere que nenhuma conta some.
 # Precisa de root, podman, buildah, qemu com KVM, OVMF e uns 60 GB livres. Não publica nada: o registro é local.
 #   sudo bash tests/volta-vm.sh
 set -euo pipefail
@@ -44,9 +45,10 @@ for v in $V1 $V2 $V3; do
   podman build -q -t "volta:$v" --label org.opencontainers.image.version="$v" -f - "$REPO" <<EOF
 FROM $BASE
 COPY --from=volta-apps /out/novasce-helper /usr/libexec/novasce/novasce-helper
-COPY system_files/usr/lib/systemd/system/novasce-versao.service /usr/lib/systemd/system/
+COPY system_files/usr/lib/systemd/system/novasce-versao.service system_files/usr/lib/systemd/system/novasce-versao-desligar.service /usr/lib/systemd/system/
+COPY system_files/usr/lib/systemd/system/uupd.service.d/50-novasce-versao.conf /usr/lib/systemd/system/uupd.service.d/
 COPY system_files/usr/lib/tmpfiles.d/novasce-versao.conf /usr/lib/tmpfiles.d/
-RUN systemctl enable sshd.service novasce-versao.service && systemctl set-default multi-user.target \
+RUN systemctl enable sshd.service novasce-versao.service novasce-versao-desligar.service && systemctl set-default multi-user.target \
  && systemctl disable uupd.timer && $extra \
  && jq '.transports.docker["10.0.2.2:5000"] = $LIVRE | .transports["containers-storage"][""] = $LIVRE' /etc/containers/policy.json >/tmp/p \
  && cat /tmp/p >/etc/containers/policy.json \
@@ -181,10 +183,90 @@ for volta in 1 2; do
   confere "contas de volta do outro lado" test "$(na 'getent shadow bia')" = "$SENHA"
 done
 
-passo "Soltar sem trocar de versão, e o prazo da versão que não tem esta tela"
+em_dia() { confere "contas em dia: $1" test "$(na 'jq -r .versao /var/lib/novasce-versao/contas.json')" = "$1"; }
+# O menu de ligar: a segunda da lista, só desta vez, sem trocar a ordem.
+pelo_menu() { na 'grub2-reboot 1 && grub2-editenv list' && reiniciar; }
+SEGURADA='test -e /etc/uupd/novasce-segura.json && jq -e .modules.system.disable /etc/uupd/config.json'
+
+passo "Por fora dos Ajustes, pelo terminal: conta criada e senha trocada na nova não somem"
+na 'useradd -m cris && echo "bia:outra-senha-8" | chpasswd'
+SENHA=$(na "getent shadow bia")
+na 'bootc rollback'
+reiniciar
+ligada $V1
+confere_na "a de antes ligou com as contas da última vez" "! id cris"
+em_dia $V2
+confere_na "a busca se segura, para não levar a conta embora" "$SEGURADA"
+pede ir
+reiniciar
+ligada $V2
+confere_na "a conta criada na nova continua lá" "id cris"
+confere "a senha trocada na nova continua valendo" test "$(na 'getent shadow bia')" = "$SENHA"
+confere_na "e a busca se soltou" "test ! -e /etc/uupd/novasce-segura.json"
+
+passo "Por fora dos Ajustes, pelo menu de ligar: Deixar como está segura a busca, e nada some"
+pelo_menu
+ligada $V1
+confere_ordem "escolhida no menu, sem trocar a ordem" "$V2 $V1"
+em_dia $V2
+pede deixar
+confere_ordem "deixar como está" "$V1 $V2"
+confere_na "a busca ficou segurada" "$SEGURADA"
+pelo_menu
+ligada $V2
+em_dia $V2
+confere_na "contas da nova no lugar" "id cris"
+pede deixar
+confere_ordem "fica na nova" "$V2 $V1"
+confere_na "na nova a busca vale" "test ! -e /etc/uupd/novasce-segura.json"
+
+passo "Pelos Ajustes, com uma conta criada depois do pedido; e a volta à nova por fora"
+pede voltar
+na 'useradd -m dora && echo "bia:terceira-senha-9" | chpasswd'
+SENHA=$(na "getent shadow bia")
+reiniciar
+ligada $V1
+em_dia $V1
+confere_na "a conta criada entre o pedido e o reinício foi junto" "id cris && id dora"
+confere "a senha trocada entre o pedido e o reinício foi junto" test "$(na 'getent shadow bia')" = "$SENHA"
+confere_na "a marca do SELinux no shadow levado ao desligar" "ls -Z /etc/shadow | grep -q :shadow_t:"
+na 'useradd -m eva'
+na 'bootc rollback'
+reiniciar
+ligada $V2
+em_dia $V1
+confere_na "a nova ligou sem a conta criada na de antes" "! id eva"
 pede voltar
 reiniciar
 ligada $V1
+confere_na "a conta criada na de antes continua lá" "id eva && id dora && id cris"
+pede ir
+reiniciar
+ligada $V2
+em_dia $V2
+confere_na "e pelos Ajustes ela vai junto" "id eva && id dora && id cris"
+
+passo "A conferência que falha ao ligar tenta de novo sozinha"
+na 'mkdir -p /run/systemd/system/novasce-versao.service.d
+  printf "[Service]\nExecStartPre=/usr/bin/mkdir /run/falhou-uma-vez\nExecStartPre=/usr/bin/rmdir /run/nao-existe\nRestartSec=2\n" > /run/systemd/system/novasce-versao.service.d/teste.conf
+  systemctl daemon-reload; systemctl restart --no-block novasce-versao.service; sleep 1
+  rm -r /run/systemd/system/novasce-versao.service.d; systemctl daemon-reload; sleep 40'
+confere_na "falhou e se acertou" "test -d /run/falhou-uma-vez && systemctl show novasce-versao.service -p Result --value | grep -qx success && test \$(systemctl show novasce-versao.service -p NRestarts --value) -ge 1"
+
+passo "Soltar sem trocar de versão, e o prazo: na que tem esta tela, só onde ninguém vê o lembrete, e na que não tem"
+pede voltar
+reiniciar
+ligada $V1
+VELHA='jq ".desde -= 15 * 86400" /var/lib/novasce-versao/segura.json >/tmp/s && cat /tmp/s >/var/lib/novasce-versao/segura.json; systemctl start uupd.service'
+na "$VELHA" || true
+confere_na "na de uma pessoa, a busca espera alguém decidir" "$SEGURADA"
+na "echo sede >/etc/novasce/papel; systemctl start uupd.service" || true
+confere_na "na Sala, passados 14 dias, a busca se solta sozinha" "test ! -e /etc/uupd/novasce-segura.json && test ! -e /var/lib/novasce-versao/segura.json"
+pede ir
+pede deixar
+confere_na "segurada de novo" "$SEGURADA"
+# Daqui em diante, como a versão que não tem esta tela: sem a conferência antes da busca.
+na 'echo notebook >/etc/novasce/papel; mkdir -p /etc/systemd/system/uupd.service.d && ln -s /dev/null /etc/systemd/system/uupd.service.d/50-novasce-versao.conf'
 na "mkdir -p /etc/systemd/system/uupd.service.d && cat > /etc/systemd/system/uupd.service.d/50-novasce-segura.conf" <<<"$(sed -n '/^const PRAZO_TEXTO/,/^";/p' "$REPO/rust/crates/novasce-helper/src/versao.rs" | sed '1s/.*"//;$d')"
 na 'systemctl daemon-reload; touch -d "-13 days" /etc/uupd/config.json; systemctl start uupd.service' || true
 confere_na "antes do prazo segue segurada" "test -e /etc/uupd/config.json"

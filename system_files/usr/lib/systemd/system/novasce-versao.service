@@ -1,14 +1,17 @@
-# Depois de uma volta de versão, a busca por versão nova do sistema fica segurada (docs/voltar-versao.md).
-# Só roda quando há o que conferir: solta a busca se a máquina ligou em outra versão.
+# Que versão está com as contas em dia, e onde a busca por versão nova segue segurada (docs/voltar-versao.md).
+# Roda sempre que a máquina liga, e também antes de cada busca (uupd.service.d/50-novasce-versao.conf).
 [Unit]
-Description=Novasce OS: confere se a busca por versão nova segue segurada
-ConditionPathExists=|/var/lib/novasce-versao/segura.json
-ConditionPathExists=|/etc/uupd/novasce-segura.json
+Description=Novasce OS: confere as contas e a busca depois de uma troca de versão
 Before=uupd.service
+StartLimitIntervalSec=10min
+StartLimitBurst=5
 
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/novasce/novasce-helper versao conferir
+# Se o sistema ainda não respondeu, tenta de novo: sem isto, a nova ficaria segurada até o próximo boot.
+Restart=on-failure
+RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

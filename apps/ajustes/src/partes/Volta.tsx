@@ -59,7 +59,7 @@ export function OutraVersao({ volta, pedido }: Props) {
   else if (decidindo && aberto?.length) texto = "A máquina só reinicia quando isto acabar:";
   else if (volta.pedida) texto = `A troca já está pedida: a ${volta.outra} entra quando a máquina reiniciar.`;
   else if (confirma) texto = nova ? "A máquina reinicia na versão nova. Leva alguns minutos." : "A máquina reinicia na versão de antes. Leva alguns minutos.";
-  else if (nova) texto = `${volta.outra}, guardada nesta máquina. ${volta.segurada === null ? "A busca automática pode trazê-la de volta." : "A nova não volta sozinha. Quem administra decide quando."}`;
+  else if (nova) texto = `${volta.outra}, guardada nesta máquina. ${daNova(volta)}`;
   else texto = `${volta.outra}, guardada nesta máquina. Os seus arquivos não mudam.`;
 
   const impede = aberto === null ? "Conferindo o que está aberto" : aberto[0];
@@ -69,11 +69,12 @@ export function OutraVersao({ volta, pedido }: Props) {
       <dd>
         <p>{texto}</p>
         {volta.situacao === "antes" && !volta.administra ? <p className="junto">Só quem administra a máquina vê o botão Voltar.</p> : null}
+        {volta.contas && !decidindo ? <p className="junto">{volta.contas}</p> : null}
         {decidindo && !trocando ? (
           aberto?.length ? (
             <ul className="junto alerta" role="status">{aberto.map((a) => <li key={a}>{a}</li>)}</ul>
           ) : (
-            <ul className="junto">{volta.avisos.map((a) => <li key={a}>{a}</li>)}</ul>
+            <ul className="junto">{[volta.contas, ...volta.avisos].filter((a) => a !== null).map((a) => <li key={a}>{a}</li>)}</ul>
           )
         ) : null}
       </dd>
@@ -94,7 +95,19 @@ export function OutraVersao({ volta, pedido }: Props) {
   );
 }
 
+function daNova(v: Volta): string {
+  if (v.segurada === null) return "A busca automática pode trazê-la de volta.";
+  return v.prazo ? "No 14º dia, a busca por versão nova volta sozinha." : "A nova não volta sozinha. Quem administra decide quando.";
+}
+
 const haQuanto = (d: number) => (d === 0 ? "Desde hoje" : d === 1 ? "Há 1 dia" : `Há ${d} dias`);
+
+function custo(v: Volta): string {
+  if (!v.administra) return "Quem administra a máquina decide quando ela volta a buscar.";
+  // A versão que a busca traz nasce desta, e a outra sai.
+  if (v.contas) return "Voltar a buscar traz a mais nova de todas, com as contas e as senhas daqui.";
+  return "Voltar a buscar traz a mais nova de todas, que pode já vir consertada.";
+}
 
 /** No lugar da versão pronta, enquanto a busca está segurada. */
 export function BuscaSegurada({ volta, pedido }: Props) {
@@ -112,7 +125,7 @@ export function BuscaSegurada({ volta, pedido }: Props) {
           ? "O sistema está há muito tempo sem atualização de segurança."
           : "O sistema fica nesta versão. Os aplicativos seguem se atualizando."}
       </p>
-      <p className="custo">{volta.administra ? "Voltar a buscar traz a mais nova de todas, que pode já vir consertada." : "Quem administra a máquina decide quando ela volta a buscar."}</p>
+      <p className="custo">{custo(volta)}</p>
       {volta.administra ? (
         <div className="botoes">
           <Botao desligado={pedido.fazendo ? "Um pedido já está a caminho" : undefined} onClick={soltar}>Voltar a buscar</Botao>

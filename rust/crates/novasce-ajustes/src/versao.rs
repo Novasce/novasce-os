@@ -1,7 +1,7 @@
 //! Voltar à versão de antes, e dela para a nova: o que a tela diz e a ordem dos pedidos. Quem decide se
 //! pode é o `novasce-helper`, como administrador. Ler `docs/voltar-versao.md`.
 use crate::falha::{Falha, Sistema, Tipo};
-use novasce_casa::nucleo::versao::{Lado, Segura, Versoes, SERVICO};
+use novasce_casa::nucleo::versao::{contas_de_gente, Contas, Lado, Segura, Versoes, SERVICO};
 use novasce_casa::{caminhos::Caminhos, sistema::args_reiniciar};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -35,21 +35,50 @@ pub struct Volta {
     /// Há quantos dias a busca por versão nova está segurada.
     pub segurada: Option<i64>,
     pub lembrar: bool,
+    /// A busca volta sozinha no 14º dia: na Sala e na que trabalha sozinha ninguém veria o lembrete.
+    pub prazo: bool,
+    /// As contas e as senhas em dia estão na outra versão: o que houve e o que vale.
+    pub contas: Option<String>,
     pub administra: bool,
     /// O que muda junto, para dizer antes do segundo toque.
     pub avisos: Vec<String>,
 }
 
+/// O que está anotado no `/var` sobre a última troca, e o que se sabe desta conta e desta máquina.
+#[derive(Default)]
+pub struct Anotado {
+    pub segura: Option<Segura>,
+    pub contas: Option<Contas>,
+    /// Este papel tem prazo (`tem_prazo`).
+    pub prazo: bool,
+    pub administra: bool,
+}
+
 /// `raiz` é a do disco: `/` na máquina.
-pub fn montar(v: &Versoes, s: Option<&Segura>, agora: i64, administra: bool, raiz: &Path) -> Volta {
+pub fn montar(v: &Versoes, a: &Anotado, agora: i64, raiz: &Path) -> Volta {
     let situacao = match v.lado() {
         Some(Lado::Antes) => Situacao::Antes,
         Some(Lado::Nova) => Situacao::Nova,
         Some(Lado::Igual) | None => Situacao::Nenhuma,
     };
-    let s = s.filter(|s| s.vale_em(v));
+    let s = a.segura.as_ref().filter(|s| s.vale_em(v));
+    let em_dia = a.contas.as_ref().and_then(|c| c.em_outra(v));
     let outra = v.outra.as_ref().filter(|_| situacao != Situacao::Nenhuma);
     let mut avisos = vec![];
+    if let (None, Some(o)) = (em_dia, outra) {
+        let gente = |raiz: &Path| {
+            contas_de_gente(&std::fs::read_to_string(raiz.join("etc/passwd")).unwrap_or_default())
+        };
+        let daqui = gente(raiz);
+        let la = gente(&raiz.join(o.pasta.strip_prefix("/").unwrap_or(&o.pasta)));
+        for conta in la.iter().filter(|c| !daqui.contains(c)) {
+            avisos.push(format!("A conta {conta} só existe nela, e sai."));
+        }
+    }
+    let soltou = a.contas.as_ref().and_then(|c| c.soltou_em.clone()) == Some(v.atual.id());
+    if situacao == Situacao::Nova && v.pedida && s.is_none() && !soltou {
+        avisos.push("Deixar como está também segura a busca.".into());
+    }
     if let (Situacao::Antes, Some(o)) = (situacao, outra) {
         let tem = |caminho: &str| {
             let pasta = o.pasta.strip_prefix("/").unwrap_or(&o.pasta);
@@ -63,6 +92,8 @@ pub fn montar(v: &Versoes, s: Option<&Segura>, agora: i64, administra: bool, rai
         }
         if !tem(SERVICO) {
             avisos.push("Ela não tem esta tela: a busca volta em 14 dias.".into());
+        } else if a.prazo && em_dia.is_none() {
+            avisos.push("A busca por versão nova volta em 14 dias.".into());
         }
     }
     Volta {
@@ -71,7 +102,11 @@ pub fn montar(v: &Versoes, s: Option<&Segura>, agora: i64, administra: bool, rai
         pedida: v.pedida && situacao != Situacao::Nenhuma,
         segurada: s.map(|s| s.dias(agora)),
         lembrar: s.is_some_and(|s| s.hora_de_lembrar(agora)),
-        administra,
+        prazo: a.prazo && !a.contas.as_ref().is_some_and(|c| c.falta),
+        contas: em_dia.map(|versao| {
+            format!("Ela ligou sem trazer as contas e as senhas. Valem as da {versao}, e nada daqui vai por cima delas.")
+        }),
+        administra: a.administra,
         avisos,
     }
 }
@@ -234,7 +269,9 @@ mod testes {
     #[test]
     fn cada_caso_da_lista_vira_uma_situacao() {
         let d = disco(&[CARA, SERVICO]);
-        let ver = |itens: &[&str], ligada| montar(&lista(itens, ligada), None, 0, true, d.path());
+        let ver = |itens: &[&str], ligada| {
+            montar(&lista(itens, ligada), &Anotado::default(), 0, d.path())
+        };
         let so = ver(&[NOVA], NOVA);
         assert_eq!(
             (so.situacao, so.outra, so.pedida),
@@ -263,7 +300,7 @@ mod testes {
     #[test]
     fn versao_sem_a_cara_nova_e_sem_esta_tela_avisa_antes() {
         let v = lista(&[NOVA, ANTES], NOVA);
-        let l = montar(&v, None, 0, true, disco(&[]).path()).avisos;
+        let l = montar(&v, &Anotado::default(), 0, disco(&[]).path()).avisos;
         assert!(
             l[0].contains("cara nova") && l[1].contains("14 dias"),
             "{l:?}"
@@ -281,19 +318,78 @@ mod testes {
             desde: 0,
         };
         let d = disco(&[]);
+        let a = Anotado {
+            segura: Some(s),
+            ..Anotado::default()
+        };
         let ver = |ligada, dias: i64| {
-            let v = montar(
-                &lista(&[ANTES, NOVA], ligada),
-                Some(&s),
-                dias * 86_400,
-                false,
-                d.path(),
-            );
+            let v = montar(&lista(&[ANTES, NOVA], ligada), &a, dias * 86_400, d.path());
             (v.segurada, v.lembrar)
         };
         assert_eq!(ver(ANTES, 13), (Some(13), false));
         assert_eq!(ver(ANTES, 14), (Some(14), true));
         assert_eq!(ver(NOVA, 14), (None, false));
+    }
+
+    #[test]
+    fn ligada_por_fora_diz_o_que_houve_e_que_contas_valem() {
+        let d = disco(&[CARA, SERVICO]);
+        let v = lista(&[NOVA, ANTES], ANTES);
+        let mut c = Contas {
+            em_dia: v.outra.as_ref().unwrap().id(),
+            versao: "2026.11.28.1".into(),
+            falta: true,
+            ..Contas::default()
+        };
+        let ver = |c: &Contas| {
+            let a = Anotado {
+                contas: Some(c.clone()),
+                prazo: true,
+                ..Anotado::default()
+            };
+            montar(&v, &a, 0, d.path())
+        };
+        let volta = ver(&c);
+        let frase = volta.contas.unwrap();
+        assert!(
+            frase.contains("sem trazer as contas") && frase.contains("Valem as da 2026.11.28.1")
+        );
+        assert!(!frase.contains(['\u{2014}', '\u{00b7}']));
+        // Com conta que só existe lá, a busca não se solta sozinha: ela levaria a outra versão embora.
+        assert!(!volta.prazo);
+        // Veio do menu de ligar: a tela avisa antes que desistir da nova também segura a busca.
+        assert_eq!(volta.avisos.len(), 1);
+        assert!(volta.avisos[0].contains("também segura a busca"));
+        c.soltou_em = Some(v.atual.id());
+        assert!(ver(&c).avisos.is_empty());
+        c.em_dia = v.atual.id();
+        c.falta = false;
+        assert_eq!((ver(&c).contas, ver(&c).prazo), (None, true));
+    }
+
+    #[test]
+    fn conta_que_so_existe_na_outra_aparece_antes_do_segundo_toque() {
+        let d = disco(&[CARA, SERVICO]);
+        let conta = |login: &str| format!("{login}:x:1000:1000::/home/{login}:/bin/bash\n");
+        let la = d.path().join("sysroot/ostree/deploy/d/deploy/a.0/etc");
+        std::fs::create_dir_all(&la).unwrap();
+        std::fs::create_dir_all(d.path().join("etc")).unwrap();
+        std::fs::write(la.join("passwd"), conta("ana") + &conta("cris")).unwrap();
+        std::fs::write(d.path().join("etc/passwd"), conta("ana")).unwrap();
+        let v = montar(
+            &lista(&[NOVA, ANTES], NOVA),
+            &Anotado::default(),
+            0,
+            d.path(),
+        );
+        assert_eq!(v.avisos, ["A conta cris só existe nela, e sai."]);
+        // Na Sala e na que trabalha sozinha, o prazo se diz antes.
+        let a = Anotado {
+            prazo: true,
+            ..Anotado::default()
+        };
+        let v = montar(&lista(&[NOVA, ANTES], NOVA), &a, 0, d.path());
+        assert!(v.avisos[1].contains("14 dias"));
     }
 
     #[test]

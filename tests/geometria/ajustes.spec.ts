@@ -120,6 +120,7 @@ for (const [caso, busca, primeiro, segundo] of [
   ["voltar, com tudo o que muda junto", "volta=antes&avisos", "Voltar", "Voltar e reiniciar"],
   ["voltar, com o sistema recusando", "volta=antes&recusa", "Voltar", "Voltar e reiniciar"],
   ["ir para a nova", "volta=nova&dias=3", "Ir para a nova", "Ir e reiniciar"],
+  ["ir para a nova, com as contas lá", "volta=nova&dias=3&fora", "Ir para a nova", "Ir e reiniciar"],
 ] as const)
   test(`Ajustes: ${caso} em dois toques não move nada`, async ({ page }) => {
     await page.goto(`${ABRE}?parte=atualizacao&${busca}`);
@@ -145,7 +146,7 @@ for (const [caso, busca, primeiro, segundo] of [
 
 test("Ajustes: a volta ocupa o mesmo lugar em todo estado", async ({ page }) => {
   const visto: unknown[] = [];
-  for (const busca of ["volta=antes", "volta=antes&time", "volta=antes&aberto", "volta=nova&dias=0", "volta=nova&dias=16", "volta=nova&dias=16&time", "volta=pedida", "volta=nenhuma"]) {
+  for (const busca of ["volta=antes", "volta=antes&time", "volta=antes&aberto", "volta=nova&dias=0", "volta=nova&dias=16", "volta=nova&dias=16&time", "volta=pedida", "volta=nenhuma", "volta=nova&fora", "volta=nova&fora&pedida", "volta=antes&fora&pedida", "volta=nova&dias=3&prazo"]) {
     await page.goto(`${ABRE}?parte=atualizacao&${busca}`);
     await expect(page.locator(".outra")).toBeVisible();
     if (busca.includes("aberto")) {
