@@ -40,6 +40,7 @@ O passo a passo, com o resultado esperado em cada passo, está em [docs/roteiro-
 | Registrar a máquina no Tenancy pelo terminal | `sudo novasce-sinal pair` |
 | Mandar o sinal agora | `sudo systemctl start novasce-sinal` |
 | Log do sinal | `journalctl -u novasce-sinal` |
+| Ver se o sinal de minuto em minuto está saindo (sede e a que trabalha sozinha) | `cat /run/novasce-sinal-minuto/estado.json` |
 | Preparar os agentes (na sede ou na máquina que trabalha sozinha) | `sudo novasce-primeiro-uso` |
 | Fazer uma máquina trabalhar sozinha, sem TV: só mostra o que muda; com `--fazer`, faz; com `--voltar --fazer`, desfaz | `sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma` |
 | Pôr a cara nova da mesa, só na sua conta | `novasce-cara ligar` |

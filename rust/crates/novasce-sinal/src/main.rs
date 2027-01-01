@@ -84,7 +84,7 @@ fn de_minuto_em_minuto(raiz: &Path) -> ExitCode {
             minuto::avisar_o_systemd("READY=1");
             minuto::rodar(&mut maquina);
             println!(
-                "O papel ou o sem-coletor mudou: o sinal de minuto em minuto não sai mais daqui."
+                "Esta máquina não manda o sinal de minuto em minuto. Quem decide é o papel e o /etc/novasce/sem-coletor."
             );
             ExitCode::SUCCESS
         }

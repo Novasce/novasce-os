@@ -448,6 +448,8 @@ Depois de reiniciar, **sem entrar em conta nenhuma [só na máquina]:**
 
 - A tela de login fica parada: nenhuma conta entra sozinha e a Sala não abre. Esperar 5 minutos: a tela de login não reinicia.
 - Por SSH: `systemctl list-timers 'novasce-*'` mostra o sinal e o executor (se ele já foi ligado no passo 11), e `journalctl -u novasce-sinal -b` mostra "Sinal enviado" entre 3 e 23 minutos depois de ligar (o timer sorteia até 20 minutos a mais).
+- Por SSH: `journalctl -u novasce-sinal-minuto -b` diz "O Tenancy recebe o sinal de minuto em minuto." no minuto em que a rede chegou. Se a máquina ainda usa o programa instalado à mão, criar antes o `/etc/novasce/sem-coletor` ([sumiu ou travou](sumiu-ou-travou.md)).
+- Tirar da tomada por 15 minutos e ligar de novo: o Tenancy avisa em uns dez minutos que ela sumiu, e avisa a volta sem ninguém entrar em conta nenhuma.
 - `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` responde `no` ou `na`.
 - Entrar numa conta pessoal e não mexer por 10 minutos: a tela não tranca. `Meta+L` continua trancando.
 
