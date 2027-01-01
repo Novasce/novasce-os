@@ -33,7 +33,7 @@ podman build -q -t volta-apps -f - "$REPO" <<EOF
 FROM $BASE
 RUN dnf5 install -y --setopt=install_weak_deps=False rust cargo gcc && mkdir -p /var/roothome
 COPY rust /src
-RUN cd /src && cargo build --release --locked -p novasce-helper && install -D target/release/novasce-helper /out/novasce-helper
+RUN cd /src && cargo build --release --locked -p novasce-helper -p novasce-sinal && install -D -t /out target/release/novasce-helper target/release/novasce-sinal
 EOF
 
 passo "Três versões: a de antes ($V1), a nova ($V2) e uma que sai depois ($V3)"
@@ -45,6 +45,8 @@ for v in $V1 $V2 $V3; do
   podman build -q -t "volta:$v" --label org.opencontainers.image.version="$v" -f - "$REPO" <<EOF
 FROM $BASE
 COPY --from=volta-apps /out/novasce-helper /usr/libexec/novasce/novasce-helper
+COPY --from=volta-apps /out/novasce-sinal /usr/bin/novasce-sinal
+COPY system_files/usr/lib/systemd/system/novasce-sinal-minuto.service /usr/lib/systemd/system/
 COPY system_files/usr/lib/systemd/system/novasce-versao.service system_files/usr/lib/systemd/system/novasce-versao-desligar.service /usr/lib/systemd/system/
 COPY system_files/usr/lib/systemd/system/uupd.service.d/50-novasce-versao.conf /usr/lib/systemd/system/uupd.service.d/
 COPY system_files/usr/lib/tmpfiles.d/novasce-versao.conf /usr/lib/tmpfiles.d/
@@ -252,6 +254,32 @@ na 'mkdir -p /run/systemd/system/novasce-versao.service.d
   systemctl daemon-reload; systemctl restart --no-block novasce-versao.service; sleep 1
   rm -r /run/systemd/system/novasce-versao.service.d; systemctl daemon-reload; sleep 40'
 confere_na "falhou e se acertou" "test -d /run/falhou-uma-vez && systemctl show novasce-versao.service -p Result --value | grep -qx success && test \$(systemctl show novasce-versao.service -p NRestarts --value) -ge 1"
+
+passo "O sinal de minuto em minuto na caixa dele, sem o /sysroot e o /ostree, com um Tenancy de mentira"
+na 'cat > /run/tenancy.py' <<'EOF'
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class T(BaseHTTPRequestHandler):
+    def do_POST(self):
+        corpo = self.rfile.read(int(self.headers["Content-Length"]))
+        open("/run/chegou", "ab").write(self.path.encode() + b" " + corpo + b"\n")
+        self.send_response(204)
+        self.end_headers()
+HTTPServer(("127.0.0.1", 8099), T).serve_forever()
+EOF
+na 'echo sede >/etc/novasce/papel; mkdir -p -m 700 /var/lib/novasce
+  printf "tenancy_api = \"http://127.0.0.1:8099\"\n" >/etc/novasce/config.toml
+  (umask 077; echo "{\"machineId\":\"m1\",\"machineToken\":\"nvos_m_teste\"}" >/var/lib/novasce/maquina.json)
+  systemd-run -q --unit=tenancy-falso python3 /run/tenancy.py; sleep 2; systemctl start novasce-sinal-minuto.service; sleep 10
+  systemctl --no-pager status novasce-sinal-minuto.service | head -15' || true
+confere_na "a foto chega, com a saúde da máquina" "grep '^/os/machine/sessoes ' /run/chegou | sed 's/^[^ ]* //' | jq -es '.[0].saude | .memTotalMb > 0 and .discoLivreGb > 0'"
+# Daqui de fora, a máquina inteira como o serviço a vê.
+VE="/proc/\$(systemctl show novasce-sinal-minuto.service -p MainPID --value)/root"
+confere_na "ele lê o token" "test -s $VE/var/lib/novasce/maquina.json"
+confere_na "fora da caixa, o /sysroot tem as versões" "ls /sysroot/ostree/deploy /ostree/deploy"
+confere_na "na caixa, o /sysroot está vazio" "test -d $VE/sysroot && test -z \"\$(ls -A $VE/sysroot)\""
+confere_na "e o /ostree não leva a lugar nenhum" "! ls $VE/ostree/deploy"
+confere_na "nem senha de Wi-Fi, nem chave de SSH, nem shadow" "! ls $VE/etc/NetworkManager/system-connections && ! ls $VE/etc/ssh/sshd_config && ! grep -q . $VE/etc/shadow"
+na 'systemctl stop novasce-sinal-minuto.service tenancy-falso.service; rm /etc/novasce/config.toml /var/lib/novasce/maquina.json; echo notebook >/etc/novasce/papel' || true
 
 passo "Soltar sem trocar de versão, e o prazo: na que tem esta tela, só onde ninguém vê o lembrete, e na que não tem"
 pede voltar

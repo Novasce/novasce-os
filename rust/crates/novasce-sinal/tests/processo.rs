@@ -123,6 +123,16 @@ impl Drop for Maquina {
 /// O `novasce-internet` de mentira: diz o que o teste mandar.
 struct Internet(Connection, Arc<Mutex<Estado>>);
 struct Falso(Arc<Mutex<Estado>>);
+/// Congelado: está no barramento, recebe a pergunta e nunca responde.
+struct Congelado;
+#[zbus::interface(name = "com.novasce.Internet")]
+impl Congelado {
+    #[zbus(property)]
+    fn estado(&self) -> String {
+        std::thread::sleep(Duration::from_secs(600));
+        String::new()
+    }
+}
 #[zbus::interface(name = "com.novasce.Internet")]
 impl Falso {
     #[zbus(property)]
@@ -212,6 +222,22 @@ fn sem_quem_diga_da_rede_ele_tenta() {
     let mut m = Maquina::nova("sede", &t.api);
     m.ligar(None);
     ate("o sinal", || t.chegou().len() == 1);
+}
+
+/// O serviço da internet congelou: a resposta nunca vem, e o systemd mataria este por não dar sinal de vida.
+#[test]
+fn com_o_servico_da_internet_congelado_a_foto_sai() {
+    let t = Tenancy::novo();
+    let mut m = Maquina::nova("sede", &t.api);
+    let con = Builder::address(m.endereco.as_str())
+        .unwrap()
+        .build()
+        .unwrap();
+    con.object_server().at(CAMINHO, Congelado).unwrap();
+    con.request_name(NOME).unwrap();
+    m.ligar(None);
+    ate("o sinal", || t.chegou().len() == 1);
+    ate("o estado", || m.situacao() == "mandando");
 }
 
 /// Campo por campo: o que sai da máquina é número, sim ou não, e três palavras fixas. Mais nada.

@@ -223,26 +223,46 @@ fn token_recusado_para_ate_a_maquina_ser_registrada_de_novo() {
     );
 }
 
-/// 404 por dois minutos é uma publicação do Tenancy: a máquina não pode passar por sumida por causa dela.
+/// 404 ou 429 por alguns minutos é uma publicação do Tenancy, ou ele cheio: a máquina não pode passar por
+/// sumida por causa disso.
 #[test]
-fn recusa_passageira_nao_vira_sumico_e_a_que_fica_espaca_ate_uma_hora() {
+fn recusa_passageira_nao_vira_sumico_e_a_que_fica_espaca_ate_cinco_minutos() {
     let t = Tenancy::novo();
-    let curta = Mundo::novo(
-        &t,
-        0,
-        20 * MIN,
-        vec![(1, Responde(404)), (3 * MIN, Responde(204))],
-    )
-    .rodar();
-    assert_eq!(quedas(&curta.chegaram()), []);
+    for recusa in [404, 429, 403] {
+        for dura in 2..=8 {
+            t.passa_a_responder(204);
+            let roteiro = vec![(1, Responde(recusa)), (dura * MIN - 1, Responde(204))];
+            let m = Mundo::novo(&t, 0, 60 * MIN, roteiro).rodar();
+            assert_eq!(quedas(&m.chegaram()), [], "{recusa} por {dura} minutos");
+        }
+    }
 
     t.passa_a_responder(403);
     let longa = Mundo::novo(&t, 0, 24 * 60 * MIN, vec![]).rodar();
     let s = longa.tentou();
-    assert_eq!(s[..5], [0, MIN, 3 * MIN, 7 * MIN, 15 * MIN]);
-    assert!(s.windows(2).all(|j| j[1] - j[0] <= 60 * MIN));
-    assert!(s.len() < 32, "{}", s.len());
+    assert_eq!(s[..6], [0, MIN, 3 * MIN, 7 * MIN, 12 * MIN, 17 * MIN]);
+    assert!(s.windows(2).all(|j| j[1] - j[0] <= 5 * MIN));
+    assert!(s.len() < 24 * 60 / 5 + 5, "{}", s.len());
     assert_eq!(longa.registro, ["Recusado"]);
+}
+
+/// A API pode pedir mais do que o teto (`Retry-After`), e quem manda é ela. Menos que o nosso passo, não.
+#[test]
+fn espera_o_que_a_api_pedir() {
+    let t = Tenancy::novo();
+    for recusa in [429, 503] {
+        t.passa_a_responder(recusa);
+        t.pede_espera(8 * MIN);
+        let m = Mundo::novo(&t, 0, 30 * MIN, vec![]).rodar();
+        assert_eq!(m.tentou(), [0, 8 * MIN, 16 * MIN, 24 * MIN], "{recusa}");
+        t.pede_espera(3);
+        let m = Mundo::novo(&t, 0, 2 * MIN, vec![]).rodar();
+        assert_eq!(m.tentou(), [0, MIN], "{recusa}");
+        // Um pedido sem pé nem cabeça não cala a máquina para sempre.
+        t.pede_espera(u64::MAX);
+        let m = Mundo::novo(&t, 0, 90 * MIN, vec![]).rodar();
+        assert_eq!(m.tentou(), [0, 60 * MIN], "{recusa}");
+    }
 }
 
 #[test]

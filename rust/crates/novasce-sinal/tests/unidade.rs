@@ -70,3 +70,33 @@ fn liga_no_boot_sem_ninguem_entrar_e_o_systemd_vigia() {
     let servicos = std::fs::read_to_string(raiz().join("build_files/60-servicos.sh")).unwrap();
     assert!(servicos.contains("novasce-sinal-minuto.service"));
 }
+
+/// O `/etc` e o `/var` de cada versão também aparecem pelo `/sysroot` e pelo `/ostree`: fechar só o caminho
+/// de sempre deixava a senha de Wi-Fi e a chave de SSH a um caminho de distância.
+#[test]
+fn as_senhas_ficam_fora_do_alcance_por_todos_os_caminhos() {
+    let texto = unidade();
+    let fechados: Vec<&str> = texto
+        .lines()
+        .filter_map(|l| l.strip_prefix("InaccessiblePaths="))
+        .flat_map(str::split_whitespace)
+        .map(|p| p.trim_start_matches('-'))
+        .collect();
+    for p in [
+        "/etc/NetworkManager",
+        "/etc/ssh",
+        "/etc/shadow",
+        "/etc/gshadow",
+        "/sysroot",
+        "/ostree",
+    ] {
+        assert!(fechados.contains(&p), "{p} aberto");
+    }
+}
+
+/// O pior minuto cabe com folga no prazo do systemd: a pergunta da rede (5 s), a busca do nome (10 s), o
+/// pedido (20 s) e a espera até o seguinte (60 s).
+#[test]
+fn o_systemd_so_mata_quem_travou_mesmo() {
+    assert!(unidade().contains("\nWatchdogSec=3min\n"));
+}

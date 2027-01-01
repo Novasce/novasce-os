@@ -36,6 +36,8 @@ BindReadOnlyPaths=/var/lib/novasce
 # Sem /var não há /var/run, onde o programa procuraria o barramento que avisa da volta da rede.
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 InaccessiblePaths=-/etc/NetworkManager -/etc/ssh -/etc/shadow -/etc/gshadow
+# O /etc e o /var de cada versão também aparecem por aqui.
+InaccessiblePaths=-/sysroot -/ostree
 # Não vê os processos de ninguém.
 ProtectProc=invisible
 ProtectKernelTunables=yes

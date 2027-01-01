@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone)]
@@ -15,6 +15,8 @@ pub struct Pedido {
 pub struct Tenancy {
     pub api: String,
     responde: Arc<AtomicU16>,
+    /// Os segundos do `Retry-After`. Zero: não pede nada.
+    espera: Arc<AtomicU64>,
     chegou: Arc<Mutex<Vec<Pedido>>>,
 }
 
@@ -24,15 +26,17 @@ impl Tenancy {
         let api = format!("http://{}", porta.local_addr().unwrap());
         let responde = Arc::new(AtomicU16::new(204));
         let chegou = Arc::new(Mutex::new(Vec::new()));
-        let (r, c) = (responde.clone(), chegou.clone());
+        let espera = Arc::new(AtomicU64::new(0));
+        let (r, e, c) = (responde.clone(), espera.clone(), chegou.clone());
         std::thread::spawn(move || {
             for s in porta.incoming().flatten() {
-                atender(s, r.load(Ordering::SeqCst), &c);
+                atender(s, r.load(Ordering::SeqCst), e.load(Ordering::SeqCst), &c);
             }
         });
         Tenancy {
             api,
             responde,
+            espera,
             chegou,
         }
     }
@@ -41,12 +45,16 @@ impl Tenancy {
         self.responde.store(status, Ordering::SeqCst);
     }
 
+    pub fn pede_espera(&self, segundos: u64) {
+        self.espera.store(segundos, Ordering::SeqCst);
+    }
+
     pub fn chegou(&self) -> Vec<Pedido> {
         self.chegou.lock().unwrap().clone()
     }
 }
 
-fn atender(mut s: TcpStream, status: u16, chegou: &Mutex<Vec<Pedido>>) {
+fn atender(mut s: TcpStream, status: u16, espera: u64, chegou: &Mutex<Vec<Pedido>>) {
     let mut lido = Vec::new();
     let mut pedaco = [0u8; 4096];
     let (cabeca, tamanho, token) = loop {
@@ -82,8 +90,12 @@ fn atender(mut s: TcpStream, status: u16, chegou: &Mutex<Vec<Pedido>>) {
         token,
         corpo: serde_json::from_slice(&lido).unwrap(),
     });
+    let espera = match espera {
+        0 => String::new(),
+        s => format!("Retry-After: {s}\r\n"),
+    };
     let _ = write!(
         s,
-        "HTTP/1.1 {status} x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 {status} x\r\n{espera}Content-Length: 0\r\nConnection: close\r\n\r\n"
     );
 }

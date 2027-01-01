@@ -11,7 +11,7 @@ use novasce_core::tenancy::{ClienteTenancy, ErroTenancy};
 use novasce_core::token::{GuardaDoToken, CAMINHO_DA_MAQUINA};
 use novasce_core::{gravar, saude};
 use novasce_internet::Vigia;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
@@ -23,7 +23,12 @@ pub const ESTADO: &str = "/run/novasce-sinal-minuto/estado.json";
 pub const MINUTO: Duration = Duration::from_secs(60);
 /// A rede que pisca não vira um pedido por piscada.
 const RESPIRO: Duration = Duration::from_secs(15);
-const MAIOR_ESPERA: Duration = Duration::from_secs(60 * 60);
+/// Uma recusa que passou precisa caber nos dez minutos em que a casa dá a máquina por sumida.
+const MAIOR_ESPERA: Duration = Duration::from_secs(5 * 60);
+/// O máximo que se obedece ao `Retry-After`.
+const MAIOR_PEDIDO: Duration = Duration::from_secs(60 * 60);
+/// O `novasce-internet` responde em milissegundos. Passou disto, ele congelou.
+const PERGUNTA_DA_REDE: Duration = Duration::from_secs(5);
 
 /// Como está o sinal. O texto que vem junto é o motivo, para o registro.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,7 +66,7 @@ impl Situacao {
                 format!("O Tenancy não respondeu ({m}). Tento de novo a cada minuto.")
             }
             Situacao::Recusado(m) => {
-                format!("O Tenancy recusou o sinal ({m}). Tento de novo cada vez mais devagar, até uma vez por hora.")
+                format!("O Tenancy recusou o sinal ({m}). Tento de novo cada vez mais devagar, até de 5 em 5 minutos.")
             }
             Situacao::TokenRecusado => "O token desta máquina não vale mais. Parei de mandar o sinal. Ele volta quando a máquina for registrada de novo: sudo novasce-sinal pair".into(),
             Situacao::TokenIlegivel(m) => format!("Não li o token da máquina: {m}"),
@@ -90,6 +95,8 @@ struct Ritmo {
     proxima: Duration,
     ultima: Duration,
     recusas: u32,
+    /// A API disse quanto esperar: nem a volta da rede adianta.
+    pediu: bool,
     /// O token que o Tenancy não aceita mais. Com ele, nem se tenta.
     recusado: Option<String>,
 }
@@ -119,6 +126,10 @@ impl Ritmo {
         self.ultima = agora;
         let feito = casa.mandar(&token);
         let mut espera = MINUTO;
+        let pediu = match &feito {
+            Err(ErroTenancy::Http { espere, .. }) => espere.unwrap_or_default().min(MAIOR_PEDIDO),
+            _ => Duration::ZERO,
+        };
         let situacao = match feito {
             Ok(()) => Situacao::Mandando,
             Err(ErroTenancy::NaoAutorizado) => {
@@ -129,7 +140,7 @@ impl Ritmo {
             Err(e @ ErroTenancy::Http { status: 500.., .. }) => {
                 Situacao::SemResposta(e.to_string())
             }
-            // Recusa pode ser passageira (uma publicação do Tenancy no meio): 1, 2, 4 minutos, até 1 hora.
+            // Recusa pode ser passageira (uma publicação do Tenancy no meio): 1, 2, 4 e daí de 5 em 5 minutos.
             Err(e) => {
                 espera = (MINUTO * 2u32.pow(self.recusas.min(6))).min(MAIOR_ESPERA);
                 self.recusas += 1;
@@ -139,14 +150,15 @@ impl Ritmo {
         if !matches!(situacao, Situacao::Recusado(_)) {
             self.recusas = 0;
         }
+        self.pediu = !pediu.is_zero();
         // Conta do começo do pedido, para o minuto não escorregar; o que passou da hora não se repõe.
-        self.proxima = (self.ultima + espera).max(casa.agora() + RESPIRO);
+        self.proxima = (self.ultima + espera.max(pediu)).max(casa.agora() + RESPIRO);
         Some(situacao)
     }
 
     /// A rede voltou: o que falhou por falta dela não espera o minuto inteiro.
     fn rede_voltou(&mut self, situacao: Option<&Situacao>) {
-        if matches!(situacao, Some(Situacao::SemResposta(_))) {
+        if matches!(situacao, Some(Situacao::SemResposta(_))) && !self.pediu {
             self.proxima = self.proxima.min(self.ultima + RESPIRO);
         }
     }
@@ -192,6 +204,8 @@ pub struct Maquina {
     guarda: GuardaDoToken,
     comecou: Instant,
     volta: Receiver<()>,
+    /// A pergunta sobre a rede que ainda não teve resposta.
+    pergunta: RefCell<Option<Receiver<bool>>>,
     desde: i64,
     ultima_foto: Cell<Option<i64>>,
 }
@@ -211,6 +225,7 @@ impl Maquina {
             tenancy: config.tenancy_api,
             comecou: Instant::now(),
             volta,
+            pergunta: RefCell::default(),
             desde: 0,
             ultima_foto: Cell::new(None),
         })
@@ -263,14 +278,28 @@ impl Casa for Maquina {
 
     fn sem_rede(&self) -> bool {
         // Pergunta na hora, e não ao vigia: ele guarda a última resposta, e se o novasce-internet morresse
-        // sem rede este serviço ficaria calado para sempre. Sem resposta, tenta.
-        novasce_internet::sem_rede()
+        // sem rede este serviço ficaria calado para sempre. Sem resposta, ou sem ela a tempo, tenta.
+        let mut pergunta = self.pergunta.borrow_mut();
+        // A que ficou sem resposta ainda pode estar esperando: uma por vez, senão sobraria um fio por minuto.
+        let espera = pergunta.take().unwrap_or_else(|| {
+            let (tx, rx) = channel();
+            std::thread::spawn(move || tx.send(novasce_internet::sem_rede()));
+            rx
+        });
+        match espera.recv_timeout(PERGUNTA_DA_REDE) {
+            Ok(sem) => sem,
+            Err(RecvTimeoutError::Timeout) => {
+                *pergunta = Some(espera);
+                false
+            }
+            Err(RecvTimeoutError::Disconnected) => false,
+        }
     }
 
     /// Cliente novo a cada minuto: a conexão guardada já teria caído do outro lado.
     fn mandar(&self, token: &str) -> Result<(), ErroTenancy> {
         let foto = saude::foto(&self.onde.de("/var/lib/novasce"), self.sessoes());
-        ClienteTenancy::novo(&self.tenancy).enviar_foto(token, &foto)?;
+        ClienteTenancy::com_hora(&self.tenancy).enviar_foto(token, &foto)?;
         self.ultima_foto.set(Some(segundos_de_1970()));
         Ok(())
     }

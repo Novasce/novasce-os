@@ -7,7 +7,7 @@ A sede e a máquina que trabalha sozinha mandam um sinal por minuto ao Tenancy. 
 - O serviço é o `novasce-sinal-minuto` (`novasce-sinal minuto`, em `rust/crates/novasce-sinal/src/minuto.rs`). Liga no boot, sem ninguém entrar, e só nos papéis `sede` e `autonoma`. Na máquina de uma pessoa (`notebook`) ele não sobe.
 - **Quem avisa as pessoas é o Tenancy.** A máquina só manda a foto; a que sumiu não tem como avisar.
 - O sinal do dia (`novasce-sinal.timer`) continua igual, em todas as máquinas.
-- Um pedido por vez, com prazo de 20 segundos. O que atrasou não se repõe: o minuto seguinte manda a foto de agora.
+- Um pedido por vez, com prazo de 20 segundos, e mais 10 para achar o endereço do Tenancy. A pergunta sobre a rede tem 5: se o `novasce-internet` congelar, o serviço tenta mandar assim mesmo. O que atrasou não se repõe: o minuto seguinte manda a foto de agora.
 - O papel só muda com a máquina reiniciada, e é no boot que a unidade decide. Se o papel mudar com o serviço de pé, ele sai sozinho em até um minuto.
 
 | O que houve | O que o serviço faz | `situacao` |
@@ -15,7 +15,7 @@ A sede e a máquina que trabalha sozinha mandam um sinal por minuto ao Tenancy. 
 | Tudo certo | manda a cada minuto | `mandando` |
 | Nenhuma rede, ou o Wi-Fi desligado | não tenta; o `novasce-internet` avisa da volta, e o sinal sai na hora | `sem-rede` |
 | Há rede e o Tenancy não responde | tenta uma vez por minuto | `sem-resposta` |
-| O Tenancy recusa (403, 404 e outras) | espera 1, 2, 4 minutos, até uma vez por hora | `recusado` |
+| O Tenancy recusa (403, 404, 429 e outras) | espera 1, 2, 4 e daí de 5 em 5 minutos, para uma recusa que passou não virar aviso de sumiço. Se a API pedir mais (`Retry-After`), espera o que ela pediu, até uma hora | `recusado` |
 | O token não vale mais (401) | para. Volta em até um minuto depois de a máquina ser registrada de novo | `token-recusado` |
 | A máquina nunca foi registrada | espera o registro | `sem-registro` |
 | O arquivo do token não abre | diz por quê e confere de novo a cada minuto | `token-ilegivel` |
@@ -31,13 +31,15 @@ journalctl -u novasce-sinal-minuto -b
 
 ## Máquina com o programa instalado à mão
 
-Uma máquina que já manda a foto por um programa de fora da imagem mandaria em dobro. **Antes de atualizar**, crie o arquivo:
+Vale para a máquina que já manda a foto por um coletor de fora da imagem. Crie o arquivo nela **antes de o serviço entrar na `main`**: mesclar na `main` já publica a versão, e a máquina a prepara sozinha no domingo.
 
 ```bash
 sudo touch /etc/novasce/sem-coletor
 ```
 
-Com ele, o serviço não liga, e se estiver de pé sai em até um minuto. Para passar ao da imagem: desligar o programa antigo, apagar o arquivo e `sudo systemctl start novasce-sinal-minuto`.
+Sem o arquivo, os dois mandam. E se o coletor antigo morrer, ninguém é avisado: o da imagem continua mandando, e para o Tenancy a máquina está de pé. O que só o antigo contava some sem ninguém notar.
+
+Com o arquivo, o serviço não liga, e se estiver de pé sai em até um minuto. Para passar ao da imagem: desligar o programa antigo, apagar o arquivo e `sudo systemctl start novasce-sinal-minuto`.
 
 ## O que sai da máquina
 
@@ -64,4 +66,4 @@ O sinal da volta depende de a máquina chegar até a rede. Três coisas ficam fo
 
 ## O que ele alcança
 
-Roda como root só para ler o token (`/var/lib/novasce/maquina.json`, 0600), sem nenhum poder de root além desse (`CapabilityBoundingSet=` vazio). Lê `/etc/novasce`, a config da imagem e os números de `/proc` e `/sys`. De `/var`, só vê a pasta do token, e só para ler. Não vê as pastas das pessoas, os processos, as senhas de Wi-Fi nem as chaves de SSH. Só escreve em `/run/novasce-sinal-minuto`.
+Roda como root só para ler o token (`/var/lib/novasce/maquina.json`, 0600), sem nenhum poder de root além desse (`CapabilityBoundingSet=` vazio). Lê `/etc/novasce`, a config da imagem e os números de `/proc` e `/sys`. De `/var`, só vê a pasta do token, e só para ler. O `/sysroot` e o `/ostree`, por onde o `/etc` e o `/var` de cada versão também aparecem, ficam fechados. Não vê as pastas das pessoas, os processos, as senhas de Wi-Fi nem as chaves de SSH. Só escreve em `/run/novasce-sinal-minuto`.
