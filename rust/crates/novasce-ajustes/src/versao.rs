@@ -56,10 +56,7 @@ pub fn montar(v: &Versoes, s: Option<&Segura>, agora: i64, administra: bool, rai
             raiz.join(pasta).join(caminho).exists()
         };
         if let Some(p) = &v.preparada {
-            avisos.push(format!(
-                "A {}, que esperava para entrar, sai.",
-                p.nome()
-            ));
+            avisos.push(format!("A {}, que esperava para entrar, sai.", p.nome()));
         }
         if !tem(CARA) {
             avisos.push("Ela não tem a cara nova: a mesa volta à de antes.".into());

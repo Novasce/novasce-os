@@ -82,6 +82,8 @@ pub enum ErroVersao {
     SemEspaco,
     #[error("O sistema não aceitou o pedido. A máquina continua como estava.")]
     Recusado,
+    #[error("O sistema não confirmou o pedido. Antes de reiniciar, olhe em Ajustes, Atualização, em que versão a máquina entra.")]
+    SemConfirmar,
     #[error("A cara nova da mesa não desligou na conta {0}, e a versão de antes não a tem. A máquina continua na versão de agora.")]
     Cara(String),
 }
@@ -193,9 +195,17 @@ fn trocar(amb: &Ambiente, para: Lado, quem: Option<u32>, agora: i64) -> R<Feito>
     // No meio da busca a lista ainda vai mudar, e a versão preparada passaria na frente do pedido.
     let busca = amb.rodar(
         SYSTEMCTL,
-        &["show", "uupd.service", "-p", "ActiveState", "--value"],
+        &[
+            "show",
+            "uupd.service",
+            "uupd-manual.service",
+            "-p",
+            "ActiveState",
+            "--value",
+        ],
     );
-    if busca.is_ok_and(|s| matches!(s.trim(), "active" | "activating" | "reloading")) {
+    let rodando = |l: &str| matches!(l.trim(), "active" | "activating" | "reloading");
+    if busca.is_ok_and(|s| s.lines().any(rodando)) {
         return Err(ErroVersao::Buscando);
     }
     levar(amb, &raiz).map_err(|e| ErroVersao::de_arquivo(&e))?;
@@ -206,7 +216,8 @@ fn trocar(amb: &Ambiente, para: Lado, quem: Option<u32>, agora: i64) -> R<Feito>
         })?;
     }
     let desfazer = |erro: ErroVersao| {
-        if para == Lado::Antes {
+        // Sem saber se o pedido vale, a busca segue segurada: ao ligar, a conferência acerta.
+        if para == Lado::Antes && !matches!(erro, ErroVersao::SemConfirmar) {
             let _ = soltar(amb);
         }
         erro
@@ -218,7 +229,7 @@ fn trocar(amb: &Ambiente, para: Lado, quem: Option<u32>, agora: i64) -> R<Feito>
             mesa_aberta,
         }),
         Err(erro) => {
-            let _ = pedir(amb, false);
+            pedir(amb, false).map_err(|_| ErroVersao::SemConfirmar)?;
             Err(desfazer(erro))
         }
     }
@@ -229,12 +240,12 @@ fn pedir(amb: &Ambiente, quero: bool) -> R<()> {
     if ler(amb)?.pedida == quero {
         return Ok(());
     }
-    amb.rodar(BOOTC, &["rollback"])
-        .map_err(|e| ErroVersao::do_comando(&e))?;
-    if ler(amb)?.pedida == quero {
-        Ok(())
-    } else {
-        Err(ErroVersao::Recusado)
+    let pediu = amb.rodar(BOOTC, &["rollback"]);
+    // Quem diz se valeu é a ordem, e não o comando: ele ainda pode falhar depois de trocá-la.
+    match ler(amb) {
+        Ok(v) if v.pedida == quero => Ok(()),
+        Ok(_) => Err(pediu.map_or_else(|e| ErroVersao::do_comando(&e), |_| ErroVersao::Recusado)),
+        Err(_) => Err(ErroVersao::SemConfirmar),
     }
 }
 
@@ -376,7 +387,10 @@ fn levar(amb: &Ambiente, raiz: &Path) -> io::Result<()> {
             match fs::read_dir(lado) {
                 Ok(itens) => {
                     for item in itens {
-                        nomes.insert(item?.file_name());
+                        let item = item?;
+                        if !item.file_type()?.is_dir() {
+                            nomes.insert(item.file_name());
+                        }
                     }
                 }
                 Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -610,6 +624,8 @@ mod testes {
         falha: RefCell<Option<(&'static str, &'static str)>>,
         busca: Cell<&'static str>,
         surdo: Cell<bool>,
+        /// Troca a ordem e falha depois.
+        tropeca: Cell<bool>,
     }
 
     impl Executor for Maquina {
@@ -634,9 +650,12 @@ mod testes {
                         return Err(nao("error: Rolling back: No rollback available"));
                     }
                     lista.swap(0, 1);
-                    Ok(String::new())
+                    match self.tropeca.get() {
+                        true => Err(nao("error: Creating /run/reboot-required")),
+                        false => Ok(String::new()),
+                    }
                 }
-                SYSTEMCTL if args[0] == "show" => Ok(format!("{}\n", self.busca.get())),
+                SYSTEMCTL if args[0] == "show" => Ok(format!("inactive\n\n{}\n", self.busca.get())),
                 _ => Ok(String::new()),
             }
         }
@@ -656,6 +675,7 @@ mod testes {
                 falha: RefCell::new(None),
                 busca: Cell::new("inactive"),
                 surdo: Cell::new(false),
+                tropeca: Cell::new(false),
             };
             for v in [ANTES, NOVA] {
                 let etc = m.da(v).join("etc");
@@ -876,6 +896,7 @@ mod testes {
             &la.join("etc/plasmalogin.conf.d/50-novasce-sede.conf"),
             "[Autologin]\nUser=sede\n",
         );
+        fs::create_dir(la.join("etc/NetworkManager/system-connections/pasta")).unwrap();
         m.por(&la.join("etc/outro.conf"), "da versão de antes\n");
         m.fazer(Acao::Voltar).unwrap();
 
@@ -996,6 +1017,11 @@ mod testes {
         m.surdo.set(true);
         assert!(matches!(m.fazer(Acao::Voltar), Err(ErroVersao::Recusado)));
         assert_eq!(m.segura(), None);
+        // O comando falhou depois de trocar a ordem: o pedido vale, e dizer que não seria mentira.
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.tropeca.set(true);
+        m.fazer(Acao::Voltar).unwrap();
+        assert!(m.segura().is_some());
         // A pasta da versão de antes sumiu do disco.
         let m = Maquina::com(&[NOVA, ANTES]);
         fs::remove_dir_all(m.da(ANTES)).unwrap();
@@ -1042,6 +1068,7 @@ mod testes {
             ErroVersao::SemResposta,
             ErroVersao::SemEspaco,
             ErroVersao::Recusado,
+            ErroVersao::SemConfirmar,
             ErroVersao::Cara("ana".into()),
         ] {
             let t = e.to_string();
