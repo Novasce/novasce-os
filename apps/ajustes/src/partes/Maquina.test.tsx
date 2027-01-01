@@ -133,7 +133,7 @@ describe("A conta da máquina", () => {
     await userEvent.click(botao("Sim, tirar"));
     expect(ponte.maquinaTirar).not.toHaveBeenCalled();
     responde(true);
-    expect(await screen.findByText(/^Os agentes estão numa rodada agora, e ela pode parar no meio\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Os agentes estão numa rodada, e ela pode parar\./)).toBeInTheDocument();
     // É um aviso: quem administra ainda pode tirar.
     await waitFor(() => expect(botao("Sim, tirar")).not.toHaveAttribute("aria-disabled"));
   });

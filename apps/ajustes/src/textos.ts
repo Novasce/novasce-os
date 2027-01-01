@@ -39,7 +39,7 @@ export const ACESSOS: Record<Qual, TextoDoAcesso> = {
 };
 
 /** Antes do segundo toque, com os agentes trabalhando. */
-export const NO_MEIO = "Os agentes estão numa rodada agora, e ela pode parar no meio.";
+export const NO_MEIO = "Os agentes estão numa rodada, e ela pode parar.";
 
 /** A linha de baixo de cada acesso. Nulo: ainda ninguém conferiu. */
 export function notaDoAcesso(qual: Qual, a: Acesso | null): string {

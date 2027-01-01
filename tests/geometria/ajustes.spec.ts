@@ -103,7 +103,7 @@ for (const width of [1060, 860])
         const primeiro = page.getByRole("button", { name: `Tirar desta máquina: ${nome}` });
         const lugar = await primeiro.boundingBox();
         await primeiro.click();
-        if (busca === "&rodada") await expect(page.getByText(/numa rodada agora/)).toBeVisible();
+        if (busca === "&rodada") await expect(page.getByText(/estão numa rodada/)).toBeVisible();
         await igual(`confirmando ${nome}`);
         expect(await page.getByRole("button", { name: "Agora não" }).boundingBox()).toEqual(lugar);
         await page.getByRole("button", { name: "Sim, tirar" }).click();
