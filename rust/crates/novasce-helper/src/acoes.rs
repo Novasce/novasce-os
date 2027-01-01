@@ -86,6 +86,14 @@ pub enum ErroHelper {
     TrocaSoParaAutonoma,
     #[error("Esta máquina não veio de outro papel, então não há para onde voltar. Para mudar, abra o Preparar esta máquina.")]
     SemVolta,
+    #[error("Só a máquina que trabalha sozinha tem conta própria. O papel desta é outro.")]
+    NaoTrabalhaSozinha,
+    #[error("Este acesso não sai por aqui.")]
+    NaoSaiPorAqui,
+    #[error("O programa do {0} não está nesta máquina, e é ele que encerra o acesso. Nada mudou. Instale de novo e tente outra vez.")]
+    FaltaPrograma(&'static str),
+    #[error("O {0} não confirmou a saída. O acesso pode continuar aqui. Tente de novo.")]
+    NaoSaiu(&'static str),
     #[error("O comando {programa} falhou: {detalhe}")]
     Comando { programa: String, detalhe: String },
     #[error("Não deu para gravar {caminho}: {fonte}")]
@@ -147,13 +155,19 @@ impl Executor for ExecutorReal {
     }
 }
 
-fn resultado(programa: &str, saida: std::process::Output) -> Result<String, ErroHelper> {
+pub(crate) fn resultado(programa: &str, saida: std::process::Output) -> Result<String, ErroHelper> {
     if saida.status.success() {
         Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
     } else {
+        // Há quem diga o motivo na saída comum (o `claude auth status`).
+        let partes = [&saida.stderr, &saida.stdout];
+        let textos = partes.map(|p| String::from_utf8_lossy(p).trim().to_string());
         Err(ErroHelper::Comando {
             programa: programa.to_string(),
-            detalhe: String::from_utf8_lossy(&saida.stderr).trim().to_string(),
+            detalhe: textos
+                .into_iter()
+                .find(|t| !t.is_empty())
+                .unwrap_or_default(),
         })
     }
 }

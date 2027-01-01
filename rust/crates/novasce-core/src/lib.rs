@@ -2,13 +2,16 @@
 //! leituras do sistema. Os binários e os apps em Tauri usam só o que está aqui.
 
 pub mod config;
+pub mod conta_da_maquina;
 pub mod contrato;
 pub mod gravar;
 pub mod notas;
 pub mod registro;
+pub mod saude;
 pub mod sistema;
 pub mod tenancy;
 pub mod token;
+pub mod versao;
 
 /// Versão do núcleo, a mesma do Cargo.
 pub const VERSAO: &str = env!("CARGO_PKG_VERSION");

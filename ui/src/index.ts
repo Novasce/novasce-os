@@ -7,5 +7,6 @@ export { aplicarMovimento, movimentoReduzido } from "./movimento";
 export { Ficha, type FichaProps } from "./Ficha";
 export { Titulo, partirTitulo, type TituloProps } from "./Titulo";
 export { Frequencia, ritmo, type FrequenciaProps } from "./Frequencia";
+export { quemCuidaDela, type Cuida, type QuemCuida } from "./cuida";
 export { semPontoDoMeio } from "./texto";
 export { desdeQuando, InternetAgora, linhaSemInternet, semRede, useInternet, useNaVolta, type Internet, type PonteDaInternet } from "./internet";

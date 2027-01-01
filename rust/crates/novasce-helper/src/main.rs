@@ -2,6 +2,7 @@
 //! para wheel). Cada evento sai numa linha JSON no stdout, para o Preparar ler.
 use clap::{Parser, Subcommand};
 use novasce_core::config::Config;
+use novasce_core::conta_da_maquina::{ContaDaMaquina, Qual};
 use novasce_core::contrato::{Papel, PedidoDeRegistro};
 use novasce_core::registro::{self, Aviso, ErroDoRegistro, Espera, FimDoRegistro};
 use novasce_core::sistema::{
@@ -10,7 +11,7 @@ use novasce_core::sistema::{
 use novasce_core::tenancy::{ClienteTenancy, ErroTenancy};
 use novasce_core::token::GuardaDoToken;
 use novasce_helper::acoes::{self, Ambiente, ExecutorReal};
-use novasce_helper::troca;
+use novasce_helper::{conta_da_maquina, troca, versao};
 use serde_json::{json, Value};
 use std::error::Error;
 use std::io::{IsTerminal, Write};
@@ -58,8 +59,34 @@ enum Comando {
     },
     /// Cria a conta Sede: entrada automática, sem carteira, sem terminal e sem sono.
     PrepararSede,
+    /// O nome, o e-mail e os acessos da máquina que trabalha sozinha.
+    ContaDaMaquina {
+        #[command(subcommand)]
+        pedido: PedidoDaConta,
+    },
     /// Marca a máquina como preparada.
     Concluir,
+    /// Volta à versão de antes ou vai para a nova, sem dizer qual: só há uma de cada.
+    Versao {
+        #[command(subcommand)]
+        acao: versao::Acao,
+    },
+}
+
+#[derive(Subcommand)]
+enum PedidoDaConta {
+    /// Guarda o nome e o e-mail, e põe os dois como autor do git da conta dos agentes.
+    Gravar {
+        #[arg(long)]
+        nome: String,
+        /// Sem ele, o autor do git fica como está.
+        #[arg(long, default_value = "")]
+        email: String,
+    },
+    /// Diz que acessos a máquina tem e de quem são. Nunca mostra o valor de nenhum.
+    Acessos,
+    /// Tira um acesso só desta máquina, com a ferramenta oficial dele.
+    Tirar { qual: Qual },
 }
 
 /// Falso quando ninguém lê mais: a janela do Preparar fechou. O `println!` derrubaria o ajudante no meio
@@ -156,9 +183,36 @@ fn executar(comando: Comando) -> Result<(), String> {
             acoes::preparar_sede(&amb).map_err(|e| e.to_string())?;
             emitir(json!({"evento": "sede"}));
         }
+        Comando::ContaDaMaquina { pedido } => {
+            match pedido {
+                PedidoDaConta::Gravar { nome, email } => {
+                    let conta = ContaDaMaquina::nova(&nome, &email).map_err(|e| e.to_string())?;
+                    let git = conta_da_maquina::gravar(&amb, &conta).map_err(|e| e.to_string())?;
+                    emitir(json!({"evento": "conta-da-maquina", "git": git}));
+                    return Ok(());
+                }
+                PedidoDaConta::Tirar { qual } => {
+                    conta_da_maquina::tirar(&amb, qual).map_err(|e| e.to_string())?
+                }
+                PedidoDaConta::Acessos => {}
+            }
+            let acessos = conta_da_maquina::acessos(&amb).map_err(|e| e.to_string())?;
+            emitir(json!({"evento": "acessos", "acessos": acessos}));
+        }
         Comando::Concluir => {
             acoes::concluir(&amb).map_err(|e| e.to_string())?;
             emitir(json!({"evento": "concluido"}));
+        }
+        Comando::Versao { acao } => {
+            if matches!(
+                acao,
+                versao::Acao::Voltar | versao::Acao::Ir | versao::Acao::Desligar
+            ) {
+                versao::abrir_o_disco().map_err(|_| versao::ErroVersao::Recusado.to_string())?;
+            }
+            let feito = versao::fazer(&amb, acao, versao::quem_pediu(), versao::agora())
+                .map_err(|e| e.to_string())?;
+            emitir(feito.evento());
         }
     }
     Ok(())
@@ -321,6 +375,40 @@ mod testes {
         ));
         assert!(pedido(&[]).is_err());
         assert!(pedido(&["autonoma", "--voltar"]).is_err());
+    }
+
+    #[test]
+    fn a_conta_da_maquina_so_entende_os_tres_pedidos() {
+        let pedido = |args: &[&str]| {
+            Cli::try_parse_from([&["novasce-helper", "conta-da-maquina"], args].concat())
+                .map(|c| c.comando)
+        };
+        assert!(matches!(
+            pedido(&["gravar", "--nome", "Oficina"]),
+            Ok(Comando::ContaDaMaquina {
+                pedido: PedidoDaConta::Gravar { nome, email }
+            }) if nome == "Oficina" && email.is_empty()
+        ));
+        assert!(pedido(&["acessos"]).is_ok());
+        assert!(matches!(
+            pedido(&["tirar", "claude"]),
+            Ok(Comando::ContaDaMaquina {
+                pedido: PedidoDaConta::Tirar { qual: Qual::Claude }
+            })
+        ));
+        let erro = pedido(&["tirar", "tudo"]).err().unwrap();
+        assert_eq!(pedido_errado(&erro), "Não conheço esse acesso.");
+    }
+
+    #[test]
+    fn trocar_de_versao_nao_aceita_nada_de_fora() {
+        for acao in ["voltar", "ir", "deixar", "soltar", "conferir", "desligar"] {
+            assert!(Cli::try_parse_from(["novasce-helper", "versao", acao]).is_ok());
+            assert!(
+                Cli::try_parse_from(["novasce-helper", "versao", acao, "2026.11.21.1"]).is_err()
+            );
+        }
+        assert!(Cli::try_parse_from(["novasce-helper", "versao"]).is_err());
     }
 
     #[test]

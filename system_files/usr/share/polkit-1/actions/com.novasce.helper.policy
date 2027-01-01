@@ -7,7 +7,7 @@
   <vendor_url>https://novasce.com</vendor_url>
   <action id="com.novasce.helper">
     <description>Preparar esta máquina da Novasce</description>
-    <message>Para preparar esta máquina, digite a sua senha de administrador.</message>
+    <message>Para mudar esta máquina, digite a sua senha de administrador.</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

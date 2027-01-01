@@ -1,0 +1,62 @@
+# É por este sinal que a casa sabe, em uns dez minutos, que a máquina sumiu. docs/sumiu-ou-travou.md
+# Só na sede e na máquina que trabalha sozinha. Na de uma pessoa, nada liga.
+[Unit]
+Description=Novasce OS: o sinal de minuto em minuto para o Tenancy
+# Não espera a rede: quem diz que ela chegou é o novasce-internet, e o primeiro sinal sai nessa hora.
+After=dbus.service NetworkManager.service novasce-internet.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel
+# A máquina que ainda usa o programa instalado à mão tem este arquivo: nada sai em dobro.
+ExecCondition=/usr/bin/test ! -e /etc/novasce/sem-coletor
+ExecStart=/usr/bin/novasce-sinal minuto
+# Parou de responder por 3 minutos, o systemd mata e liga de novo. Cada vez mais devagar, sem desistir.
+WatchdogSec=3min
+Restart=always
+RestartSec=5
+RestartSteps=6
+RestartMaxDelaySec=5min
+RuntimeDirectory=novasce-sinal-minuto
+RuntimeDirectoryPreserve=yes
+# O registro não enche, nem se a rede piscar o dia inteiro.
+LogRateLimitIntervalSec=1h
+LogRateLimitBurst=40
+# É root só para ler o token (0600, na pasta 0700), e não tem nenhum poder de root além desse.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# De /var, só a pasta do token. Senha de Wi-Fi, chave de SSH e senha de conta ficam fora do alcance.
+TemporaryFileSystem=/var:ro
+BindReadOnlyPaths=/var/lib/novasce
+# Sem /var não há /var/run, onde o programa procuraria o barramento que avisa da volta da rede.
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+InaccessiblePaths=-/etc/NetworkManager -/etc/ssh
+# O shadow e o gshadow não entram aqui: o SELinux não deixa o systemd cobri-los, e o serviço não ligaria. O shadow é
+# 0000, e este root não tem poder para passar por cima disso, nem para mudar a permissão (o /etc é só leitura). O
+# gshadow pode se ler, e só tem nomes de grupo.
+# O /etc e o /var de cada versão também aparecem por aqui.
+InaccessiblePaths=-/sysroot -/ostree
+# Não vê os processos de ninguém.
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

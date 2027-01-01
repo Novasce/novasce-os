@@ -56,6 +56,30 @@ comandos "o que os Ajustes usam do sistema" pactl kscreen-doctor systemsettings 
 for k in kcm_networkmanagement kcm_pulseaudio kcm_kscreen kcm_users kcm_keys; do
   confere "página $k do KDE" "test -n \"\$(find /usr/lib64/qt6/plugins/plasma/kcms /usr/share/applications -name '$k.*' -print -quit)\""
 done
+# O ajudante chama pelo caminho inteiro, na conta dos agentes (docs/conta-da-maquina.md).
+for c in /usr/sbin/runuser /usr/bin/env /usr/bin/timeout /usr/bin/git /usr/bin/rclone; do
+  confere "a conta da máquina usa $c" "test -x $c"
+done
+# Voltar à versão de antes (docs/voltar-versao.md).
+comandos "o que a volta de versão usa do sistema" bootc rpm-ostree runuser pgrep uupd find
+for acao in voltar ir deixar soltar conferir desligar; do
+  confere "o ajudante sabe: versao $acao" "/usr/libexec/novasce/novasce-helper versao $acao --help"
+done
+confere "a volta não aceita dizer para qual versão" "! /usr/libexec/novasce/novasce-helper versao voltar 2026.01.01.1"
+for u in novasce-versao novasce-versao-desligar; do
+  confere "$u ligado" "systemctl is-enabled $u.service | grep -qx enabled"
+done
+confere "a busca segurada se confere antes de cada busca" "systemd-analyze cat-config systemd/system/uupd.service.d/50-novasce-versao.conf | grep -q 'versao conferir'"
+confere "as unidades da volta não têm erro" "systemd-analyze verify /usr/lib/systemd/system/novasce-versao.service /usr/lib/systemd/system/novasce-versao-desligar.service"
+confere "pasta do registro da volta" "grep -qx 'd /var/lib/novasce-versao 0755 root root -' /usr/lib/tmpfiles.d/novasce-versao.conf"
+# O uupd de verdade lendo o que o ajudante grava: a parte do sistema para, e o resto continua.
+echo '{"modules":{"system":{"disable":true}}}' >/tmp/uupd.json
+confere "o uupd aceita parar só a parte do sistema" "uupd --config /tmp/uupd.json config-dump | jq -e '.modules.system.disable == true and .modules.flatpak.disable == false'"
+confere "o uupd lê a configuração do /etc" "grep -q /etc/uupd/config.json /usr/bin/uupd"
+# Se outro serviço também buscasse versão nova, a busca segurada não seguraria nada.
+for t in rpm-ostreed-automatic.timer bootc-fetch-apply-updates.timer; do
+  confere "só o uupd busca versão nova: $t desligado" "! systemctl is-enabled $t"
+done
 comandos "ferramentas" gitleaks rclone ydotool ydotoold wl-copy wl-paste parecord spectacle rsvg-convert
 
 tmp=$(mktemp -d)

@@ -1,11 +1,17 @@
 //! Cliente do Tenancy para as rotas da máquina (contrato v2, seção 3).
 //! A base já traz o prefixo global da API (`.../api/v1`); as rotas são `/os/...`.
 use crate::contrato::{
-    ErroNest, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
+    ErroNest, Foto, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
     RespostaDeRegistro, Sinal,
 };
 use serde::de::DeserializeOwned;
+use std::io;
+use std::net::{SocketAddr, ToSocketAddrs};
+use std::sync::mpsc::channel;
 use std::time::Duration;
+
+/// Até quando se espera o nome do Tenancy virar endereço, para quem tem hora.
+const BUSCA_DO_NOME: Duration = Duration::from_secs(10);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErroTenancy {
@@ -20,7 +26,12 @@ pub enum ErroTenancy {
     #[error("o código venceu ou o token já foi entregue (410)")]
     Encerrado,
     #[error("o Tenancy respondeu {status}: {mensagem}")]
-    Http { status: u16, mensagem: String },
+    Http {
+        status: u16,
+        mensagem: String,
+        /// Quanto a API pediu para esperar (`Retry-After`, em segundos).
+        espere: Option<Duration>,
+    },
     #[error("sem conexão com o Tenancy: {0}")]
     Rede(String),
     #[error("resposta fora do contrato: {0}")]
@@ -34,14 +45,23 @@ pub struct ClienteTenancy {
 
 impl ClienteTenancy {
     pub fn novo(base: &str) -> Self {
-        let agente = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(5))
-            .timeout(Duration::from_secs(20))
-            .user_agent(concat!("novasce-os/", env!("CARGO_PKG_VERSION")))
-            .build();
+        Self::com(base, agente())
+    }
+
+    /// Para o sinal de minuto em minuto: o prazo do pedido não cobre a busca do nome, que com o DNS mudo passa
+    /// de dois minutos. Aqui ela tem o dela.
+    pub fn com_hora(base: &str) -> Self {
+        let buscar = |onde: &str| {
+            let onde = onde.to_string();
+            no_prazo(BUSCA_DO_NOME, move || Ok(onde.to_socket_addrs()?.collect()))
+        };
+        Self::com(base, agente().resolver(buscar))
+    }
+
+    fn com(base: &str, agente: ureq::AgentBuilder) -> Self {
         Self {
             base: base.trim_end_matches('/').to_string(),
-            agente,
+            agente: agente.build(),
         }
     }
 
@@ -100,9 +120,40 @@ impl ClienteTenancy {
         Ok(())
     }
 
+    pub fn enviar_foto(&self, token: &str, foto: &Foto) -> Result<(), ErroTenancy> {
+        tratar(
+            com_token(self.agente.post(&self.url("/os/machine/sessoes")), token).send_json(foto),
+        )?;
+        Ok(())
+    }
+
     fn url(&self, caminho: &str) -> String {
         format!("{}{}", self.base, caminho)
     }
+}
+
+fn agente() -> ureq::AgentBuilder {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(5))
+        .timeout(Duration::from_secs(20))
+        .user_agent(concat!("novasce-os/", env!("CARGO_PKG_VERSION")))
+}
+
+/// O sistema não deixa interromper a busca: ela segue num fio à parte até acabar, e ninguém a espera.
+fn no_prazo(
+    prazo: Duration,
+    buscar: impl FnOnce() -> io::Result<Vec<SocketAddr>> + Send + 'static,
+) -> io::Result<Vec<SocketAddr>> {
+    let (tx, rx) = channel();
+    std::thread::Builder::new().spawn(move || {
+        let _ = tx.send(buscar());
+    })?;
+    rx.recv_timeout(prazo).unwrap_or_else(|_| {
+        Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "o nome do Tenancy não virou endereço a tempo",
+        ))
+    })
 }
 
 /// A URL responde com 2xx dentro do limite? Usado pela conta Sede para decidir
@@ -131,6 +182,10 @@ fn tratar(resultado: Result<ureq::Response, ureq::Error>) -> Result<ureq::Respon
         Err(ureq::Error::Status(403, resposta)) => Err(ErroTenancy::Proibido(mensagem(resposta))),
         Err(ureq::Error::Status(status, resposta)) => Err(ErroTenancy::Http {
             status,
+            espere: resposta
+                .header("retry-after")
+                .and_then(|s| s.trim().parse().ok())
+                .map(Duration::from_secs),
             mensagem: mensagem(resposta),
         }),
         Err(ureq::Error::Transport(falha)) => Err(ErroTenancy::Rede(falha.to_string())),
@@ -167,7 +222,9 @@ fn validar_segmento(texto: &str) -> Result<(), ErroTenancy> {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::contrato::{EstadoDoRegistro, Papel, Variante};
+    use crate::contrato::{
+        EstadoDaSessao, EstadoDoRegistro, Papel, Pressao, Saude, SessaoNaFoto, Variante,
+    };
     use mockito::Matcher;
     use serde_json::json;
 
@@ -298,6 +355,86 @@ mod testes {
         ClienteTenancy::novo(&servidor.url())
             .enviar_sinal("nvos_m_abc", &sinal)
             .unwrap();
+        rota.assert();
+    }
+
+    /// Os nomes e os nulos, um por um: é o que o Tenancy confere, e nome errado some sem erro.
+    #[test]
+    fn a_foto_vai_com_os_nomes_do_contrato_e_os_nulos() {
+        let mut servidor = mockito::Server::new();
+        let rota = servidor
+            .mock("POST", "/os/machine/sessoes")
+            .match_header("authorization", "Bearer nvos_m_abc")
+            .match_body(Matcher::Json(json!({
+                "sessoes": [{"id": "agentes", "titulo": "Agentes", "estado": "trabalhando"}],
+                "memoriaUsadaPct": 41,
+                "carga": 0.52,
+                "saude": {
+                    "nucleos": 8, "memTotalMb": 32000, "memDisponivelMb": 19000,
+                    "swapTotalMb": 8191, "swapUsadoMb": 0, "zram": true,
+                    "pressao": {"cpu": 0.1, "memoria": 0.0, "io": null},
+                    "tempCpu": 47.0, "tempGpu": null, "discoLivrePct": 71, "discoLivreGb": 330.4
+                }
+            })))
+            .with_status(204)
+            .create();
+        let foto = Foto {
+            sessoes: vec![SessaoNaFoto {
+                id: "agentes",
+                titulo: "Agentes",
+                estado: EstadoDaSessao::Trabalhando,
+            }],
+            memoria_usada_pct: Some(41),
+            carga: Some(0.52),
+            saude: Saude {
+                nucleos: Some(8),
+                mem_total_mb: Some(32000),
+                mem_disponivel_mb: Some(19000),
+                swap_total_mb: Some(8191),
+                swap_usado_mb: Some(0),
+                zram: Some(true),
+                pressao: Some(Pressao {
+                    cpu: Some(0.1),
+                    memoria: Some(0.0),
+                    io: None,
+                }),
+                temp_cpu: Some(47.0),
+                temp_gpu: None,
+                disco_livre_pct: Some(71),
+                disco_livre_gb: Some(330.4),
+            },
+        };
+        ClienteTenancy::novo(&servidor.url())
+            .enviar_foto("nvos_m_abc", &foto)
+            .unwrap();
+        rota.assert();
+    }
+
+    /// Com o DNS mudo, o pedido chegava a 180 segundos, o mesmo prazo em que o systemd mata o serviço.
+    #[test]
+    fn a_busca_do_nome_tem_prazo() {
+        let mudo = |_: &str| {
+            no_prazo(Duration::from_millis(50), || {
+                std::thread::sleep(Duration::from_secs(5));
+                Ok(vec![])
+            })
+        };
+        let cliente = ClienteTenancy::com("http://tenancy.exemplo", agente().resolver(mudo));
+        let comeco = std::time::Instant::now();
+        let erro = cliente.maquina("nvos_m_abc").unwrap_err();
+        assert!(
+            matches!(&erro, ErroTenancy::Rede(m) if m.contains("a tempo")),
+            "{erro}"
+        );
+        assert!(comeco.elapsed() < Duration::from_secs(2));
+        // E o nome que existe continua achando o caminho.
+        let mut servidor = mockito::Server::new();
+        let rota = servidor
+            .mock("GET", "/os/machine")
+            .with_status(401)
+            .create();
+        let _ = ClienteTenancy::com_hora(&servidor.url().replace("127.0.0.1", "localhost"))
+            .maquina("nvos_m_abc");
         rota.assert();
     }
 

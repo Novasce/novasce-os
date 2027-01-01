@@ -414,6 +414,8 @@ sudo novasce-sinal heartbeat
 
 ## 15. Voltar de versão
 
+Pela tela: [docs/voltar-versao.md](voltar-versao.md#na-máquina-de-verdade). Pelo terminal, que não leva contas nem redes criadas depois da atualização (elas ficam na versão nova, e nada vai por cima delas):
+
 ```bash
 sudo bootc rollback
 systemctl reboot -i
@@ -448,8 +450,18 @@ Depois de reiniciar, **sem entrar em conta nenhuma [só na máquina]:**
 
 - A tela de login fica parada: nenhuma conta entra sozinha e a Sala não abre. Esperar 5 minutos: a tela de login não reinicia.
 - Por SSH: `systemctl list-timers 'novasce-*'` mostra o sinal e o executor (se ele já foi ligado no passo 11), e `journalctl -u novasce-sinal -b` mostra "Sinal enviado" entre 3 e 23 minutos depois de ligar (o timer sorteia até 20 minutos a mais).
+- Por SSH: `journalctl -u novasce-sinal-minuto -b` diz "O Tenancy recebe o sinal de minuto em minuto." no minuto em que a rede chegou. Se a máquina ainda usa um coletor instalado à mão, o `/etc/novasce/sem-coletor` tem de existir nela antes de a versão sair, ou seja, antes do merge ([sumiu ou travou](sumiu-ou-travou.md)).
+- Tirar da tomada por 15 minutos e ligar de novo: o Tenancy avisa em uns dez minutos que ela sumiu, e avisa a volta sem ninguém entrar em conta nenhuma.
 - `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend` responde `no` ou `na`.
 - Entrar numa conta pessoal e não mexer por 10 minutos: a tela não tranca. `Meta+L` continua trancando.
+
+A conta da máquina (`docs/conta-da-maquina.md`), numa conta que administra:
+
+1. Nos **Ajustes**, a parte **A máquina**: dar o nome e o e-mail e clicar **Guardar**.
+2. Em **Conferir**, digitar a senha de administrador.
+3. No terminal: `sudo runuser -u agentes -- env -C /var/lib/novasce-agentes HOME=/var/lib/novasce-agentes git config --global user.name` e `hostname`.
+
+**Esperado [só na máquina]:** no 1, a janela da senha do KDE, e depois "Guardado. O que ela gravar no git sai como" e o nome. No 2, cada acesso com "Desta máquina", "De uma pessoa", "Não sei" ou "Sem acesso". No 3, o nome dado, e o hostname de antes. Numa máquina de outro papel, a parte não aparece.
 
 Para a máquina voltar a trabalhar sozinha depois de faltar luz, o disco precisa abrir pelo TPM (passo 12) e a rede precisa ser da máquina (passo 7.2b). Com o disco pedindo a senha, ela para nessa tela.
 

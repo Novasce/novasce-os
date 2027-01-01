@@ -3,6 +3,7 @@ import { Botao, Catavento, Frequencia, Titulo } from "@novasce/ui";
 import { api, frase } from "./api";
 import { anotacao, estadoDe, lateral, reduzir, type Inicio } from "./estado";
 import { PassoDono } from "./passos/PassoDono";
+import { PassoNome } from "./passos/PassoNome";
 import { PassoPapel } from "./passos/PassoPapel";
 import { PassoPronto } from "./passos/PassoPronto";
 import { PassoRede } from "./passos/PassoRede";
@@ -70,7 +71,10 @@ function Perguntas({ inicio }: { inicio: Inicio }) {
         {estado.passo === "papel" && <PassoPapel atual={estado.papel} aoDefinir={(papel, nome) => despachar({ tipo: "papel-definido", papel, nome })} />}
         {estado.passo === "rede" && <PassoRede aoConectar={(rede) => despachar({ tipo: "rede-pronta", rede })} aoVoltar={voltar} />}
         {estado.passo === "registro" && <PassoRegistro registro={estado.registro} refazendo={estado.refazendo} despachar={despachar} />}
-        {estado.passo === "dono" && estado.papel && (
+        {estado.passo === "dono" && estado.papel === "autonoma" && !estado.criandoConta && (
+          <PassoNome numero={estado.nome} conta={estado.conta} contas={estado.contas} despachar={despachar} />
+        )}
+        {estado.passo === "dono" && estado.papel && (estado.papel !== "autonoma" || estado.criandoConta) && (
           <PassoDono
             papel={estado.papel}
             registrado={estado.registro.tipo === "aprovado"}
@@ -79,7 +83,7 @@ function Perguntas({ inicio }: { inicio: Inicio }) {
             despachar={despachar}
           />
         )}
-        {estado.passo === "pronto" && estado.papel && <PassoPronto papel={estado.papel} registrado={estado.registro.tipo !== "depois"} nome={estado.nome} />}
+        {estado.passo === "pronto" && estado.papel && <PassoPronto papel={estado.papel} registrado={estado.registro.tipo !== "depois"} nome={estado.nome} aviso={estado.aviso} />}
       </main>
     </div>
   );

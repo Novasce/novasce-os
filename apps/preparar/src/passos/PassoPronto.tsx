@@ -15,13 +15,13 @@ export function aoReiniciar(papel: Papel, nome: string): string[] {
         "Ao reiniciar, ela fica ligada sozinha, sem ninguém entrar.",
         "Reinicie com o monitor e o teclado ligados. Se ela pedir a senha do disco, digite.",
         "Quando a tela de entrar aparecer, o monitor pode sair.",
-        `Ela se chama ${nome}. Se ela sumir de Máquinas, no Tenancy, veja a tomada e a rede.`,
+        `No Tenancy, em Máquinas, ela aparece como ${nome}. Se ela sumir de lá, veja a tomada e a rede.`,
         "Se não for isso, ligue o monitor de novo: ela pode estar parada na senha do disco.",
       ];
   }
 }
 
-export function PassoPronto({ papel, registrado, nome }: { papel: Papel; registrado: boolean; nome: string }) {
+export function PassoPronto({ papel, registrado, nome, aviso }: { papel: Papel; registrado: boolean; nome: string; aviso: string | null }) {
   const [erro, setErro] = useState("");
   const [marcada, setMarcada] = useState(false);
   const marcou = useRef(false);
@@ -49,6 +49,12 @@ export function PassoPronto({ papel, registrado, nome }: { papel: Papel; registr
           <li key={linha}>{linha}</li>
         ))}
       </ul>
+      {aviso && (
+        <p className="linha-estado linha-estado--alerta">
+          <span className="ponto" aria-hidden="true" />
+          {aviso}
+        </p>
+      )}
       {!registrado && (
         <p className="texto texto--apagado">
           O registro no Tenancy ficou para depois. Quando o módulo estiver no ar, registre pelo terminal com sudo

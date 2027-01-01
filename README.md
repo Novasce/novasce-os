@@ -5,7 +5,7 @@
 - O sistema Linux da Novasce, para a máquina da sede e para os notebooks do time, inclusive para quem nunca usou Linux.
 - É o Aurora (KDE, Fedora, Universal Blue) montado como imagem bootc, com a marca, os papéis (sede, notebook e a que trabalha sozinha, sem TV), a conta Sede com a Sala, os agentes e os apps da casa.
 - Duas imagens da mesma receita: `ghcr.io/novasce/novasce-os:stable-nvidia` (sede) e `:stable-padrao` (notebooks), mais `AAAA.MM.DD.N-<variante>` por versão. Montadas no GitHub Actions, assinadas com cosign.
-- A máquina só aplica imagem assinada pela casa, atualiza uma vez por semana e nunca reinicia sozinha. Para voltar: `sudo bootc rollback`.
+- A máquina só aplica imagem assinada pela casa, atualiza uma vez por semana e nunca reinicia sozinha. Para voltar: Ajustes, Atualização, ou `sudo bootc rollback`.
 - Repositório e imagem são públicos: nenhum segredo e nenhum conteúdo privado entram aqui.
 
 ## O que tem aqui
@@ -36,10 +36,11 @@ O passo a passo, com o resultado esperado em cada passo, está em [docs/roteiro-
 |---|---|
 | Ver o que roda e o que entra no próximo boot | `rpm-ostree status` |
 | Buscar a versão nova agora | `sudo systemctl start uupd.service` |
-| Voltar para a versão anterior | `sudo bootc rollback` e reiniciar |
+| Voltar para a versão anterior | Ajustes, Atualização, **Voltar**. Pelo terminal, `sudo bootc rollback` uma vez só e reiniciar |
 | Registrar a máquina no Tenancy pelo terminal | `sudo novasce-sinal pair` |
 | Mandar o sinal agora | `sudo systemctl start novasce-sinal` |
 | Log do sinal | `journalctl -u novasce-sinal` |
+| Ver se o sinal de minuto em minuto está saindo (sede e a que trabalha sozinha) | `cat /run/novasce-sinal-minuto/estado.json` |
 | Preparar os agentes (na sede ou na máquina que trabalha sozinha) | `sudo novasce-primeiro-uso` |
 | Fazer uma máquina trabalhar sozinha, sem TV: só mostra o que muda; com `--fazer`, faz; com `--voltar --fazer`, desfaz | `sudo /usr/libexec/novasce/novasce-helper trocar-papel autonoma` |
 | Pôr a cara nova da mesa, só na sua conta | `novasce-cara ligar` |

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { anotacao, estadoDe, formatarCodigo, lateral, reduzir, type Estado, type EventoDoHelper, type Inicio } from "./estado";
 
-export const DO_COMECO: Inicio = { passo: "papel", registro: null, pessoa: null, refazendo: false, papel: null, contas: [], nome: "novasce" };
+export const DO_COMECO: Inicio = { passo: "papel", registro: null, pessoa: null, refazendo: false, papel: null, contas: [], nome: "novasce", conta: null };
 const comeco = estadoDe(DO_COMECO);
 const naRede: Estado = { ...comeco, passo: "rede", papel: "notebook" };
 const noCodigo: Estado = { ...naRede, passo: "registro", rede: "Rede Exemplo" };
@@ -48,6 +48,24 @@ describe("estado do Preparar", () => {
     }
   });
 
+  it("na que trabalha sozinha a pergunta 4 é o nome, e a conta de uma pessoa volta a ele", () => {
+    const noNome: Estado = { ...noCodigo, papel: "autonoma", passo: "dono" };
+    const conta = { nome: "Oficina", email: "" };
+    const criando = reduzir(noNome, { tipo: "criar-conta", conta });
+    expect(criando).toMatchObject({ passo: "dono", criandoConta: true, conta });
+    expect(reduzir(criando, { tipo: "voltar-ao-nome" })).toMatchObject({ criandoConta: false, conta });
+    expect(reduzir(criando, { tipo: "conta-criada", login: "ana" })).toMatchObject({ passo: "dono", criandoConta: false, conta, contas: ["ana"] });
+    // Voltar ao começo e refazer cai no nome, e não em "Contas pessoais".
+    const refeita = reduzir(reduzir(criando, { tipo: "voltar-ao-papel" }), { tipo: "papel-definido", papel: "autonoma", nome: "n" });
+    expect(reduzir(refeita, { tipo: "registrar-depois" })).toMatchObject({ passo: "dono", criandoConta: false, conta });
+    const pronto = reduzir(noNome, { tipo: "nome-guardado", conta, aviso: null });
+    expect(pronto.passo).toBe("pronto");
+    expect(lateral(pronto)[3].texto).toBe("✓ Nome: Oficina");
+    // A máquina parou com a conta de uma pessoa pela metade: volta a ela, com o nome já guardado.
+    const ana = { id: null, nome: "Ana Exemplo", email: "ana@exemplo.com" };
+    expect(estadoDe({ ...DO_COMECO, pessoa: ana, conta: { nome: "Oficina", email: null } })).toMatchObject({ criandoConta: true, conta });
+  });
+
   it("a lateral diz o que já foi respondido", () => {
     expect(lateral(noCodigo)).toEqual([
       { passo: "papel", texto: "✓ De uma pessoa", situacao: "feito" },
@@ -55,7 +73,8 @@ describe("estado do Preparar", () => {
       { passo: "registro", texto: "3. Código", situacao: "agora" },
       { passo: "dono", texto: "4. De quem é", situacao: "falta" },
     ]);
-    expect(lateral({ ...noCodigo, papel: "autonoma" })[3].texto).toBe("4. Contas pessoais");
+    expect(lateral({ ...noCodigo, papel: "autonoma" })[3].texto).toBe("4. Nome");
+    expect(lateral({ ...noCodigo, papel: "sede" })[3].texto).toBe("4. Contas pessoais");
   });
 
   it("o código aparece em dois blocos", () => {

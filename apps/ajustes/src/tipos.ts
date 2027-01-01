@@ -1,6 +1,6 @@
 import type { Internet } from "@novasce/ui";
 
-export const PARTES = ["rede", "som", "letra", "conta", "atualizacao", "completos"] as const;
+export const PARTES = ["rede", "som", "letra", "conta", "maquina", "atualizacao", "completos"] as const;
 export type Parte = (typeof PARTES)[number];
 
 export type Falha = { tipo: "sem-permissao" | "sem-servico" | "senha" | "nao-deu"; mensagem: string };
@@ -34,10 +34,34 @@ export type EstadoLetra = { nivel: Nivel; telas: number; atrasadas: number };
 
 export type EstadoConta = { nome: string; usuario: string; administra: boolean; daSala: boolean; meuDia: boolean };
 
+/** A máquina que trabalha sozinha. `nome` nulo: ninguém deu um ainda. */
+export type EstadoMaquina = { nome: string | null; email: string | null; numero: string; administra: boolean };
+export type Qual = "registro" | "git" | "github-brain" | "github-agentes" | "claude" | "codex" | "email" | "drive" | "bitwarden" | "tailscale";
+/** `ninguem`: não há nada guardado nesta máquina. */
+export type De = "maquina" | "pessoa" | "nao-sei" | "ninguem";
+export type Acesso = { qual: Qual; de: De; conta: string | null; sai: boolean; abre: boolean };
+
 export type EstadoAtualizacao = {
   atual: string | null;
   dias: number | null;
   antiga: boolean;
   pronta: { versao: string; importante: boolean; muda: string; custo: string } | null;
-  anterior: string | null;
+  volta: Volta;
+};
+
+/** A outra versão guardada na máquina: a de antes, ou a nova depois de uma volta. */
+export type Volta = {
+  situacao: "nenhuma" | "antes" | "nova";
+  outra: string | null;
+  /** Já pedida: entra no próximo reinício. */
+  pedida: boolean;
+  /** Há quantos dias a busca por versão nova está segurada. */
+  segurada: number | null;
+  lembrar: boolean;
+  /** A busca volta sozinha no 14º dia: na Sala e na que trabalha sozinha ninguém veria o lembrete. */
+  prazo: boolean;
+  /** As contas e as senhas em dia estão na outra versão: a frase que diz o que houve e o que vale. */
+  contas: string | null;
+  administra: boolean;
+  avisos: string[];
 };

@@ -1,0 +1,19 @@
+# Que versão está com as contas em dia, e onde a busca por versão nova segue segurada (docs/voltar-versao.md).
+# Roda sempre que a máquina liga, e também antes de cada busca (uupd.service.d/50-novasce-versao.conf).
+[Unit]
+Description=Novasce OS: confere as contas e a busca depois de uma troca de versão
+Before=uupd.service
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/novasce/novasce-helper versao conferir
+# Se o sistema ainda não respondeu, tenta de novo: sem isto, a nova ficaria segurada até o próximo boot.
+Restart=on-failure
+RestartSec=30
+# Sem resposta do sistema, não prende a busca nem os pedidos da tela.
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

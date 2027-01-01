@@ -6,11 +6,16 @@ use novasce_ajustes::partes::{args_completos, Parte, ARGS_ATALHO};
 use novasce_ajustes::rede::{EstadoRede, Troca};
 use novasce_ajustes::rede_nm::{guardar_na_maquina, Redes};
 use novasce_ajustes::som::{self, EstadoSom, Lado};
-use novasce_ajustes::{atalho, atualizacao, conta};
-use novasce_casa::sinal_local::Senha;
-use novasce_casa::sistema::{agora_unix, status_ostree};
+use novasce_ajustes::versao::{self, Anotado, Pedido};
+use novasce_ajustes::{atalho, atualizacao, conta, maquina};
+use novasce_casa::nucleo::conta_da_maquina::{Fato, Qual};
+use novasce_casa::nucleo::versao::{self as guardadas, tem_prazo, Contas, Segura, CONTAS, SEGURA};
+use novasce_casa::nucleo::{ler_papel, nome_da_maquina, Config, CAMINHO_PAPEL};
+use novasce_casa::sinal_local::{Senha, SinalLocal};
+use novasce_casa::sistema::{agora_unix, ler_status_ostree, status_ostree_json};
 use novasce_casa::{abrir, movimento as mov, versoes};
 use serde::Serialize;
+use std::path::Path;
 use tauri::State;
 
 type R<T> = Result<T, Falha>;
@@ -118,11 +123,75 @@ pub fn conta_meu_dia(s: State<Estado>, ligado: bool) -> R<()> {
     conta::meu_dia(&s.caminhos, ligado)
 }
 
+/// A parte "A conta da máquina" só existe na que trabalha sozinha.
+#[tauri::command]
+pub fn trabalha_sozinha() -> bool {
+    maquina::trabalha_sozinha(Path::new("/"))
+}
+
+#[tauri::command(async)]
+pub fn maquina_ler(s: State<Estado>) -> R<maquina::EstadoMaquina> {
+    maquina::ler(&SistemaReal, Path::new("/"), &s.conta, nome_da_maquina())
+}
+
+#[tauri::command(async)]
+pub fn maquina_cuida() -> maquina::QuemCuida {
+    maquina::quem_cuida(SinalLocal::padrao().maquina())
+}
+
+/// `true`: a máquina virou a autora do git. `false`: falta o e-mail, e o autor ficou como estava.
+#[tauri::command(async)]
+pub fn maquina_gravar(s: State<Estado>, nome: String, email: String) -> R<bool> {
+    maquina::gravar(&s.ajudante, &nome, &email)
+}
+
+fn lista(s: &Estado, fatos: Vec<Fato>) -> Vec<maquina::Acesso> {
+    let dela = maquina::guardada(Path::new("/")).and_then(|c| c.email);
+    let linhas = maquina::montar(&fatos, dela.as_deref(), &maquina_cuida().cuida);
+    *s.acessos.lock().unwrap() = fatos;
+    linhas
+}
+
+#[tauri::command(async)]
+pub fn maquina_acessos(s: State<Estado>) -> R<Vec<maquina::Acesso>> {
+    Ok(lista(&s, maquina::conferir(&s.ajudante)?))
+}
+
+/// Os agentes estão numa rodada? Só para avisar antes do segundo toque.
+#[tauri::command(async)]
+pub fn maquina_rodada() -> bool {
+    maquina::rodada(Path::new("/"))
+}
+
+#[tauri::command(async)]
+pub fn maquina_tirar(s: State<Estado>, qual: Qual) -> R<Vec<maquina::Acesso>> {
+    Ok(lista(&s, maquina::tirar(&s.ajudante, qual)?))
+}
+
+/// A tela diz qual; o endereço sai daqui.
+#[tauri::command(async)]
+pub fn maquina_abrir(s: State<Estado>, qual: Qual) -> R<()> {
+    let falhou = || Falha::nova(Tipo::NaoDeu, "A página não abriu. Tente de novo.");
+    let fato = s.acessos.lock().unwrap().iter().find(|f| f.qual == qual).cloned().ok_or_else(falhou)?;
+    let web = Config::carregar().map_err(|_| falhou())?.tenancy_web;
+    let url = maquina::pagina(&fato, &web).ok_or_else(falhou)?;
+    abrir::abrir_url(&url).map_err(|_| falhou())
+}
+
 #[tauri::command(async)]
 pub fn atualizacao_ler(s: State<Estado>) -> R<atualizacao::EstadoAtualizacao> {
-    let status = status_ostree().map_err(|_| Falha::nova(Tipo::SemServico, "O serviço de atualização não respondeu. A sua versão não mudou. Tente de novo."))?;
+    let sem_resposta = |_| Falha::nova(Tipo::SemServico, "O serviço de atualização não respondeu. A sua versão não mudou. Tente de novo.");
+    let json = status_ostree_json().map_err(sem_resposta)?;
+    let (status, lista) = (ler_status_ostree(&json).map_err(sem_resposta)?, guardadas::ler(&json).map_err(sem_resposta)?);
+    let anotado = Anotado {
+        segura: Segura::ler(Path::new(SEGURA)),
+        contas: Contas::ler(Path::new(CONTAS)),
+        prazo: tem_prazo(ler_papel(Path::new(CAMINHO_PAPEL))),
+        administra: versao::administra(&SistemaReal, &s.conta),
+    };
+    let volta = versao::montar(&lista, &anotado, agora_unix(), Path::new("/"));
     let a = &s.casa.atualizacao;
-    Ok(atualizacao::montar(&status, agora_unix(), || {
+    Ok(atualizacao::montar(&status, volta, agora_unix(), || {
         versoes::buscar_remota(&a.notas_url).unwrap_or_else(|_| versoes::ler_local(&a.notas_local))
     }))
 }
@@ -137,6 +206,39 @@ pub fn reiniciar(s: State<Estado>) -> R<()> {
         None
     };
     atualizacao::reiniciar(&SistemaReal, impede)
+}
+
+/// O que alguém perderia se a máquina reiniciasse agora, uma frase por coisa.
+#[tauri::command(async)]
+pub fn versao_aberto(s: State<Estado>) -> Vec<String> {
+    aberto(&s)
+}
+
+fn aberto(s: &Estado) -> Vec<String> {
+    #[allow(unused_mut)]
+    let mut l = versao::aberto_na_conta(&SistemaReal, &s.caminhos, &s.conta);
+    #[cfg(target_os = "linux")]
+    l.splice(0..0, novasce_sede::sessoes::tudo_o_que_impede(&s.conta, &s.casa.sede.conta));
+    l
+}
+
+#[tauri::command(async)]
+pub fn versao_trocar(s: State<Estado>, pedido: Pedido) -> R<()> {
+    versao::trocar(&SistemaReal, &versao::ajudante, pedido, &aberto(&s))
+}
+
+fn ajudante(acao: &str) -> R<()> {
+    versao::ajudante(acao).map(|_| ()).map_err(|m| Falha::nova(Tipo::NaoDeu, m))
+}
+
+#[tauri::command(async)]
+pub fn versao_deixar() -> R<()> {
+    ajudante("deixar")
+}
+
+#[tauri::command(async)]
+pub fn versao_soltar() -> R<()> {
+    ajudante("soltar")
 }
 
 fn abrir_solto(argv: &[&str]) -> R<()> {

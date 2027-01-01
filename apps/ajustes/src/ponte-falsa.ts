@@ -1,5 +1,5 @@
-import type { Internet } from "@novasce/ui";
-import type { EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoRede, EstadoSom, Falha, Nivel, Parte, Troca } from "./tipos";
+import type { Internet, QuemCuida } from "@novasce/ui";
+import type { Acesso, De, EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoMaquina, EstadoRede, EstadoSom, Falha, Nivel, Parte, Qual, Troca, Volta } from "./tipos";
 
 /**
  * A tela no navegador, sem o Tauri: `?parte=som&cena=erro`. Dados de exemplo.
@@ -98,11 +98,93 @@ const conta: EstadoConta = { nome: vazio ? "ana" : "Ana Exemplo", usuario: "ana"
 export const contaLer = () => ler("conta", conta);
 export const contaMeuDia = async (ligado: boolean) => void (conta.meuDia = ligado);
 
+/** A que trabalha sozinha: `?parte=maquina` ou `?sozinha`. */
+export const trabalhaSozinha = async () => q.get("parte") === "maquina" || q.has("sozinha");
+const maquina: EstadoMaquina = {
+  nome: vazio ? null : "Oficina",
+  email: vazio || q.has("sem-email") ? null : "maquina@exemplo.com",
+  numero: "novasce-autonoma-3f2a",
+  administra: cena !== "sem-permissao",
+};
+export const maquinaLer = () => ler("maquina", maquina);
+export async function maquinaCuida(): Promise<QuemCuida> {
+  if (cena === "carregando") return new Promise(() => undefined);
+  if (cena === "sem-rede") return { cuida: { tipo: "sem-rede" }, noTenancy: null };
+  return { cuida: vazio ? { tipo: "ninguem" } : { tipo: "pessoa", nome: "Ana Exemplo" }, noTenancy: "novasce-autonoma-3f2a" };
+}
+export async function maquinaGravar(nome: string, email: string): Promise<boolean> {
+  await pausa(300);
+  if (q.has("falha")) throw { tipo: "nao-deu", mensagem: "A senha de administrador não foi aceita, ou o pedido foi cancelado." } satisfies Falha;
+  Object.assign(maquina, { nome, email: email || null });
+  return email !== "";
+}
+const acesso = (qual: Qual, de: De, conta: string | null = null, sai = false, abre = true): Acesso => ({ qual, de, conta, sai, abre: abre && de !== "ninguem" });
+const acessos: Acesso[] = [
+  acesso("registro", "maquina"),
+  acesso("git", "maquina", "maquina@exemplo.com", true, false),
+  acesso("github-brain", "maquina"),
+  acesso("github-agentes", "maquina"),
+  acesso("claude", "pessoa", "ana@exemplo.com", true),
+  acesso("codex", "nao-sei", null, true),
+  acesso("email", "nao-sei", "caixa@exemplo.com"),
+  acesso("drive", "ninguem"),
+  acesso("bitwarden", "ninguem"),
+  acesso("tailscale", "pessoa", "ana@exemplo.com"),
+];
+export async function maquinaAcessos(): Promise<Acesso[]> {
+  await pausa(300);
+  if (q.has("falha")) throw { tipo: "nao-deu", mensagem: "A senha de administrador não foi aceita, ou o pedido foi cancelado." } satisfies Falha;
+  return structuredClone(acessos);
+}
+/** `&rodada`: os agentes estão trabalhando agora. */
+export const maquinaRodada = async () => q.has("rodada");
+export async function maquinaTirar(qual: Qual): Promise<Acesso[]> {
+  await pausa(300);
+  if (q.has("nao-sai")) throw { tipo: "nao-deu", mensagem: "O Claude não confirmou a saída. O acesso pode continuar aqui. Tente de novo." } satisfies Falha;
+  Object.assign(acessos.find((a) => a.qual === qual)!, acesso(qual, "ninguem"));
+  return structuredClone(acessos);
+}
+
+/**
+ * A volta de versão: `&volta=nova` (já voltou), `pedida` ou `nenhuma`; `&dias=16` segurada; `&time` sem administrar;
+ * `&fora`: ligou sem passar pelos Ajustes; `&so-la`: há conta que só existe na outra; `&prazo`: a busca volta sozinha;
+ * `&avisos`, `&aberto` e `&recusa` mostram o que muda junto, o que está aberto e o sistema recusando.
+ */
+const voltou = q.get("volta") === "nova";
+const volta: Volta = {
+  situacao: vazio || q.get("volta") === "nenhuma" ? "nenhuma" : voltou ? "nova" : "antes",
+  outra: vazio || q.get("volta") === "nenhuma" ? null : voltou ? "2026.11.28.1" : "2026.11.21.1",
+  pedida: q.get("volta") === "pedida" || q.has("pedida"),
+  segurada: voltou || q.has("so-la") ? Number(q.get("dias") ?? 0) : null,
+  lembrar: voltou && Number(q.get("dias") ?? 0) >= 14,
+  prazo: q.has("prazo"),
+  contas: q.has("fora") ? `Ela ligou sem trazer as contas e as senhas. Valem as da ${voltou ? "2026.11.28.1" : "2026.11.21.1"}, e nada daqui vai por cima delas.` : q.has("so-la") ? "Há conta que só existe na 2026.11.21.1. Por isso a busca por versão nova espera alguém decidir." : null,
+  administra: !q.has("time") && cena !== "sem-permissao",
+  avisos: q.has("so-la") ? ["A conta cris só existe nela, e sai, com a senha trocada lá."] : q.has("fora") && q.has("pedida") ? ["Deixar como está também segura a busca."] : q.has("avisos") ? ["A 2026.12.28.1, que esperava para entrar, sai.", "Ela não tem a cara nova: a mesa volta à de antes.", "Ela não tem esta tela: a busca volta em 14 dias."] : [],
+};
 const atualizacao: EstadoAtualizacao = {
-  atual: "2026.12.20.1",
+  atual: voltou ? "2026.11.21.1" : "2026.11.28.1",
   dias: q.has("antiga") ? 21 : 8,
   antiga: q.has("antiga"),
-  pronta: vazio || q.has("antiga") ? null : { versao: "2026.12.28.1", importante: false, muda: "Exemplo: acha a impressora da sede sozinho.", custo: "Reiniciar leva uns 2 minutos, e nada fecha sem você mandar." },
-  anterior: vazio ? null : "2026.12.13.1",
+  pronta: vazio || q.has("antiga") || q.has("volta") ? null : { versao: "2026.12.28.1", importante: false, muda: "Exemplo: acha a impressora da sede sozinho.", custo: "Reiniciar leva uns 2 minutos, e nada fecha sem você mandar." },
+  volta,
 };
 export const atualizacaoLer = () => ler("atualizacao", atualizacao);
+export const versaoAberto = async (): Promise<string[]> => {
+  await pausa(200);
+  return q.has("aberto") ? ["A conta de bia está aberta por trás. Reiniciar fecharia os apps dessa pessoa.", "Um arquivo seu está subindo para a nuvem. Espere ele terminar."] : [];
+};
+export async function versaoTrocar(): Promise<void> {
+  await pausa(600);
+  if (q.has("recusa")) throw { tipo: "nao-deu", mensagem: "Faltou espaço no disco. Apague o que não usa e tente de novo. A máquina continua como estava." } satisfies Falha;
+  Object.assign(volta, { pedida: true });
+  atualizacao.pronta = null;
+}
+export async function versaoDeixar(): Promise<void> {
+  await pausa(300);
+  volta.pedida = false;
+}
+export async function versaoSoltar(): Promise<void> {
+  await pausa(300);
+  Object.assign(volta, { segurada: null, lembrar: false });
+}

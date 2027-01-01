@@ -169,7 +169,7 @@ A frequência só fica viva uns 6 segundos depois que a pessoa chega; o resto do
 
 ## A tela de entrar
 
-O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo é o `com.novasce.entrada`: a linha da tela de ligar vira a frequência, com a hora e a data sem sombra (o relógio do KDE sai pelo `ShowClock=false`). O cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima; as cores e a letra entram no `kdeglobals` da conta do greeter. A caixa de senha, a senha errada, o Caps Lock e o teclado são do Plasma.
+O Plasma Login Manager só aceita fundo, cores e ícones, e a cara nova fica dentro disso. O fundo é o `com.novasce.entrada`: a linha da tela de ligar vira a frequência, com a hora e a data sem sombra (o relógio do KDE sai pelo `ShowClock=false`). O cartão do "Esqueceu a senha?" sai sozinho, sem papel, com contorno fino, e se põe por cima, em pé e estreito, no canto direito: a fileira de botões do KDE vai até uns 316 pontos do meio da tela, e o "Other..." caía em cima do código; as cores e a letra entram no `kdeglobals` da conta do greeter. A caixa de senha, a senha errada, o Caps Lock e o teclado são do Plasma.
 
 Quando a pessoa começa a entrar, o KDE desfoca o fundo e muda as cores dele. O desenho fica por cima desse filtro e clareia para 30%.
 
@@ -184,7 +184,7 @@ sudo novasce-cara entrada desligar
 sudo systemctl reboot -i
 ```
 
-**Antes de voltar a uma versão que não tem a cara nova** (`bootc rollback` ou outra imagem), desligue as duas: `sudo novasce-cara entrada desligar` e, em cada conta que ligou, `novasce-cara desligar`. O que o `ligar` grava mora no `/etc` e nas contas, e a versão antiga não tem as peças nem o comando para desfazer.
+**Antes de voltar a uma versão que não tem a cara nova** (`bootc rollback` ou outra imagem), desligue as duas: `sudo novasce-cara entrada desligar` e, em cada conta que ligou, `novasce-cara desligar`. O que o `ligar` grava mora no `/etc` e nas contas, e a versão antiga não tem as peças nem o comando para desfazer. Voltar pelos Ajustes faz isso sozinho (`docs/voltar-versao.md`).
 
 - Quem ligou a tela de entrar numa imagem anterior a esta não faz nada: o `novasce-login-qr.service` passa o `/etc/plasmalogin.conf` para o fundo novo quando a máquina liga. Na primeira vez a tela ainda pode abrir sem o cartão "Esqueceu a senha?"; na seguinte ele está lá. Para não esperar: `sudo systemctl start novasce-login-qr.service` e sair da conta.
 - O comando recusa, sem mudar nada, se houver atalho simbólico na pasta da conta da tela de entrar.

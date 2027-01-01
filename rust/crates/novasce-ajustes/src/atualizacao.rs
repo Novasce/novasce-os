@@ -1,5 +1,6 @@
 //! A versão de agora, a que está pronta e a de antes, pela mesma leitura do aviso da barra.
 use crate::falha::{Falha, Sistema, Tipo};
+use crate::versao::Volta;
 use novasce_casa::sistema::{args_reiniciar, dias_desde, versao_pronta, StatusOstree};
 use novasce_casa::versoes::{procurar, NotaDeVersao, NotasVersao, TipoDeNota, CUSTO_PADRAO};
 use serde::Serialize;
@@ -23,8 +24,7 @@ pub struct EstadoAtualizacao {
     pub dias: Option<i64>,
     pub antiga: bool,
     pub pronta: Option<Pronta>,
-    /// Só para informar: voltar pela tela ainda não existe.
-    pub anterior: Option<String>,
+    pub volta: Volta,
 }
 
 fn pronta(versao: String, nota: Option<&NotaDeVersao>) -> Pronta {
@@ -39,6 +39,7 @@ fn pronta(versao: String, nota: Option<&NotaDeVersao>) -> Pronta {
 /// `notas` só é chamada quando há versão pronta: sem ela, a tela não espera a internet.
 pub fn montar(
     s: &StatusOstree,
+    volta: Volta,
     agora: i64,
     notas: impl FnOnce() -> NotasVersao,
 ) -> EstadoAtualizacao {
@@ -51,13 +52,16 @@ pub fn montar(
     EstadoAtualizacao {
         atual: s.atual.as_ref().and_then(|a| a.versao.clone()),
         dias,
-        antiga: espera.is_none() && dias.is_some_and(|d| d >= DIAS_ATE_ESTRANHAR),
+        // Segurada, a busca está parada de propósito: a tela diz isso, e não que ela quebrou.
+        antiga: volta.segurada.is_none()
+            && espera.is_none()
+            && dias.is_some_and(|d| d >= DIAS_ATE_ESTRANHAR),
         pronta: espera.map(|v| {
             let n = notas();
             let nota = procurar(&n, &v);
             pronta(v.clone(), nota)
         }),
-        anterior: s.anterior.as_ref().and_then(|a| a.versao.clone()),
+        volta,
     }
 }
 
@@ -84,21 +88,34 @@ mod testes {
 
     const DIA: i64 = 86_400;
 
+    fn volta(segurada: Option<i64>) -> Volta {
+        Volta {
+            situacao: crate::versao::Situacao::Nenhuma,
+            outra: None,
+            pedida: false,
+            segurada,
+            lembrar: false,
+            prazo: false,
+            contas: None,
+            administra: false,
+            avisos: vec![],
+        }
+    }
+
     fn status(json: &str) -> StatusOstree {
         ler_status_ostree(json).unwrap()
     }
 
     #[test]
-    fn mostra_a_pronta_com_a_nota_e_a_de_antes() {
+    fn mostra_a_pronta_com_a_nota() {
         let s = status(
             r#"{"deployments":[{"staged":true,"version":"2026.10.30.1","timestamp":9},{"booted":true,"version":"2026.10.23.1","timestamp":86400},{"version":"2026.10.16.1","timestamp":2}]}"#,
         );
         let notas = || {
             ler_notas(r#"[{"versao":"2026.10.30.1","tipo":"importante","linha":"Acha a impressora sozinho.","custo":"Reiniciar leva 2 minutos."}]"#).unwrap()
         };
-        let e = montar(&s, DIA * 40, notas);
+        let e = montar(&s, volta(None), DIA * 40, notas);
         assert_eq!(e.atual.as_deref(), Some("2026.10.23.1"));
-        assert_eq!(e.anterior.as_deref(), Some("2026.10.16.1"));
         let p = e.pronta.unwrap();
         assert!(p.importante);
         assert_eq!(p.muda, "Acha a impressora sozinho.");
@@ -112,10 +129,12 @@ mod testes {
             r#"{"deployments":[{"booted":true,"version":"2026.10.23.1","timestamp":86400}]}"#,
         );
         let nunca = || -> NotasVersao { panic!("não precisa da internet") };
-        assert!(!montar(&s, DIA * 8, nunca).antiga);
-        let e = montar(&s, DIA * 16, nunca);
-        assert!(e.antiga && e.pronta.is_none() && e.anterior.is_none());
+        assert!(!montar(&s, volta(None), DIA * 8, nunca).antiga);
+        let e = montar(&s, volta(None), DIA * 16, nunca);
+        assert!(e.antiga && e.pronta.is_none());
         assert_eq!(e.dias, Some(15));
+        // Segurada de propósito não é busca quebrada.
+        assert!(!montar(&s, volta(Some(15)), DIA * 16, nunca).antiga);
     }
 
     #[test]

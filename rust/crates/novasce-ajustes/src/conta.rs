@@ -26,6 +26,12 @@ fn nome_do_cadastro(passwd: &str, usuario: &str) -> String {
     if nome.is_empty() { usuario } else { nome }.to_string()
 }
 
+/// Administra a máquina quem está no `wheel`.
+pub fn administra(s: &dyn Sistema, usuario: &str) -> Result<bool, String> {
+    let grupos = s.rodar(&["id", "-nG", usuario])?;
+    Ok(grupos.split_whitespace().any(|g| g == "wheel"))
+}
+
 pub fn ler(
     s: &dyn Sistema,
     c: &Caminhos,
@@ -38,12 +44,12 @@ pub fn ler(
             "O sistema não disse de quem é esta conta. Nada mudou nela. Tente de novo.",
         )
     };
-    let grupos = s.rodar(&["id", "-nG", usuario]).map_err(falhou)?;
+    let administra = administra(s, usuario).map_err(falhou)?;
     let cadastro = s.rodar(&["getent", "passwd", usuario]).map_err(falhou)?;
     Ok(EstadoConta {
         nome: nome_do_cadastro(&cadastro, usuario),
         usuario: usuario.into(),
-        administra: grupos.split_whitespace().any(|g| g == "wheel"),
+        administra,
         da_sala: usuario == conta_da_sala,
         meu_dia: preferencias::ler(c).manha,
     })

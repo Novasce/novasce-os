@@ -1,7 +1,7 @@
-import type { Internet } from "@novasce/ui";
+import type { Internet, QuemCuida } from "@novasce/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { EventoDoHelper, Inicio, Papel, Passo, Pessoa } from "./estado";
+import type { Conta, EventoDoHelper, Inicio, Papel, Passo, Pessoa } from "./estado";
 
 /** `nvidiaAntiga`: placa de antes da Turing (Kepler, Maxwell, Pascal), que o driver aberto da NVIDIA não aceita. */
 export type PlacaDeVideo = { nvidia: string | null; nvidiaAntiga: boolean; varianteDaImagem: "nvidia" | "padrao" };
@@ -38,6 +38,9 @@ export const api = {
     listen<EventoDoHelper>("registro", (evento) => ouvinte(evento.payload)),
   listarTime: () => invoke<MembroDoTime[]>("listar_time"),
   criarConta: (pessoa: Pessoa, senha: string) => invoke<string>("criar_conta", { pessoa, senha }),
+  quemCuida: () => invoke<QuemCuida>("quem_cuida"),
+  /** O que volta é o aviso de que só o autor do git não mudou. Nulo: deu tudo certo. */
+  guardarNome: (conta: Conta) => invoke<string | null>("guardar_nome", conta),
   prepararSede: () => invoke<void>("preparar_sede"),
   concluir: () => invoke<void>("concluir"),
   reiniciar: () => invoke<void>("reiniciar"),
