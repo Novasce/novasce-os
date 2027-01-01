@@ -1,5 +1,5 @@
-import type { Internet } from "@novasce/ui";
-import type { EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoRede, EstadoSom, Falha, Nivel, Parte, Troca } from "./tipos";
+import type { Internet, QuemCuida } from "@novasce/ui";
+import type { Acesso, De, EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoMaquina, EstadoRede, EstadoSom, Falha, Nivel, Parte, Qual, Troca } from "./tipos";
 
 /**
  * A tela no navegador, sem o Tauri: `?parte=som&cena=erro`. Dados de exemplo.
@@ -97,6 +97,51 @@ export async function letraMudar(nivel: Nivel): Promise<EstadoLetra> {
 const conta: EstadoConta = { nome: vazio ? "ana" : "Ana Exemplo", usuario: "ana", administra: false, daSala: cena === "sem-permissao", meuDia: true };
 export const contaLer = () => ler("conta", conta);
 export const contaMeuDia = async (ligado: boolean) => void (conta.meuDia = ligado);
+
+/** A que trabalha sozinha: `?parte=maquina` ou `?sozinha`. */
+export const trabalhaSozinha = async () => q.get("parte") === "maquina" || q.has("sozinha");
+const maquina: EstadoMaquina = {
+  nome: vazio ? null : "Oficina",
+  email: vazio || q.has("sem-email") ? null : "maquina@exemplo.com",
+  numero: "novasce-autonoma-3f2a",
+  administra: cena !== "sem-permissao",
+};
+export const maquinaLer = () => ler("maquina", maquina);
+export async function maquinaCuida(): Promise<QuemCuida> {
+  if (cena === "carregando") return new Promise(() => undefined);
+  if (cena === "sem-rede") return { cuida: { tipo: "sem-rede" }, noTenancy: null };
+  return { cuida: vazio ? { tipo: "ninguem" } : { tipo: "pessoa", nome: "Ana Exemplo" }, noTenancy: "novasce-autonoma-3f2a" };
+}
+export async function maquinaGravar(nome: string, email: string): Promise<boolean> {
+  await pausa(300);
+  if (q.has("falha")) throw { tipo: "nao-deu", mensagem: "A senha de administrador não foi aceita, ou o pedido foi cancelado." } satisfies Falha;
+  Object.assign(maquina, { nome, email: email || null });
+  return email !== "";
+}
+const acesso = (qual: Qual, de: De, conta: string | null = null, sai = false, abre = true): Acesso => ({ qual, de, conta, sai, abre: abre && de !== "ninguem" });
+const acessos: Acesso[] = [
+  acesso("registro", "maquina"),
+  acesso("git", "maquina", "maquina@exemplo.com", true, false),
+  acesso("github-brain", "maquina"),
+  acesso("github-agentes", "maquina"),
+  acesso("claude", "pessoa", "ana@exemplo.com", true),
+  acesso("codex", "nao-sei", null, true),
+  acesso("email", "nao-sei", "caixa@exemplo.com"),
+  acesso("drive", "ninguem"),
+  acesso("bitwarden", "ninguem"),
+  acesso("tailscale", "pessoa", "ana@exemplo.com"),
+];
+export async function maquinaAcessos(): Promise<Acesso[]> {
+  await pausa(300);
+  if (q.has("falha")) throw { tipo: "nao-deu", mensagem: "A senha de administrador não foi aceita, ou o pedido foi cancelado." } satisfies Falha;
+  return structuredClone(acessos);
+}
+export async function maquinaTirar(qual: Qual): Promise<Acesso[]> {
+  await pausa(300);
+  if (q.has("nao-sai")) throw { tipo: "nao-deu", mensagem: "O Claude não confirmou a saída. O acesso pode continuar aqui. Tente de novo." } satisfies Falha;
+  Object.assign(acessos.find((a) => a.qual === qual)!, acesso(qual, "ninguem"));
+  return structuredClone(acessos);
+}
 
 const atualizacao: EstadoAtualizacao = {
   atual: "2026.12.20.1",

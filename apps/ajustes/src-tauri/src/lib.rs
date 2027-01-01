@@ -1,7 +1,8 @@
 mod comandos;
 
 use novasce_ajustes::partes::{da_abertura, Parte};
-use novasce_casa::{caminhos::Caminhos, config_casa::ConfigCasa, sistema::conta_atual};
+use novasce_casa::nucleo::conta_da_maquina::Fato;
+use novasce_casa::{ajudante::Ajudante, caminhos::Caminhos, config_casa::ConfigCasa, sistema::conta_atual};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
@@ -10,6 +11,9 @@ pub struct Estado {
     pub casa: ConfigCasa,
     pub conta: String,
     pub parte: Mutex<Parte>,
+    pub ajudante: Ajudante,
+    /// A última conferência dos acessos da máquina, para abrir a página certa de cada um.
+    pub acessos: Mutex<Vec<Fato>>,
 }
 
 pub fn rodar() {
@@ -33,6 +37,8 @@ pub fn rodar() {
             casa: ConfigCasa::carregar(),
             conta: conta_atual(),
             parte: Mutex::new(parte),
+            ajudante: Ajudante::default(),
+            acessos: Mutex::default(),
         })
         .setup(|app| {
             let alca = app.handle().clone();
@@ -55,6 +61,13 @@ pub fn rodar() {
             comandos::letra_mudar,
             comandos::conta_ler,
             comandos::conta_meu_dia,
+            comandos::trabalha_sozinha,
+            comandos::maquina_ler,
+            comandos::maquina_cuida,
+            comandos::maquina_gravar,
+            comandos::maquina_acessos,
+            comandos::maquina_tirar,
+            comandos::maquina_abrir,
             comandos::atualizacao_ler,
             comandos::reiniciar,
             comandos::abrir_completos,

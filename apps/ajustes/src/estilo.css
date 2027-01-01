@@ -81,6 +81,26 @@ input[type="radio"], input[type="checkbox"] { flex: none; margin: 0; width: 16px
 .papel { padding: 0 10px; max-width: 60ch; color: var(--ink2); font-size: 16px; }
 .opcao.larga { margin-top: 10px; height: 52px; border-top: 1px solid var(--line); }
 
+.maquina { display: flex; flex-direction: column; gap: 18px; padding-bottom: 12px; }
+.dados { display: grid; grid-template-columns: 1fr 1fr 118px; gap: 14px; padding: 0 10px; }
+.dados .nv-campo { min-width: 0; }
+.dados .guardar { box-sizing: border-box; height: 42px; margin-top: 24px; padding-left: 0; padding-right: 0; }
+.versoes dd { text-align: right; }
+.cabeca-acessos { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); }
+.cabeca-acessos .etq { color: var(--teal); font: 400 14px/1.4 var(--nv-fonte); }
+.cabeca-acessos .conferir { width: 150px; }
+/* Dois botões com lugar marcado: conferir, confirmar e tirar não mexem em nada em volta. */
+.acesso { box-sizing: border-box; height: 86px; display: grid; grid-template-columns: minmax(0, 1fr) 96px 150px; align-items: center; gap: 10px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.acesso .nv-botao { box-sizing: border-box; width: 100%; padding-left: 0; padding-right: 0; white-space: nowrap; }
+.o-acesso { min-width: 0; height: 74px; }
+.lado-a, .lado-b { height: 34px; }
+.cima { display: flex; align-items: baseline; gap: 10px; height: 22px; font-size: 16px; white-space: nowrap; }
+.de { font-size: 14px; color: var(--ink2); }
+.de--maquina { color: var(--teal-deep); }
+.de--pessoa { color: var(--alerta); }
+.nota-acesso { height: 52px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 14px; line-height: 17px; color: var(--ink2); }
+.nota-acesso.atencao { color: var(--alerta); }
+
 .atualizacao { display: flex; flex-direction: column; gap: 20px; }
 .nova { min-height: 204px; padding: 0 10px; display: flex; flex-direction: column; gap: 6px; }
 .nova .etq { color: var(--teal); }

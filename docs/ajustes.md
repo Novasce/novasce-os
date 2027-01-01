@@ -1,8 +1,8 @@
 # Os Ajustes da casa
 
-Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem senha de administrador e sem serviço ligado: lê quando a janela está aberta.
+Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem senha de administrador e sem serviço ligado: lê quando a janela está aberta. A exceção é a conta da máquina que trabalha sozinha, que é da máquina e não da pessoa.
 
-- `novasce-ajustes` abre na Rede; `novasce-ajustes som` abre direto na parte (`rede`, `som`, `letra`, `conta`, `atualizacao`, `completos`). Com a janela aberta, ela vem para a frente naquela parte.
+- `novasce-ajustes` abre na Rede; `novasce-ajustes som` abre direto na parte (`rede`, `som`, `letra`, `conta`, `maquina`, `atualizacao`, `completos`). Com a janela aberta, ela vem para a frente naquela parte.
 - O que funciona está em `rust/crates/novasce-ajustes` e em `apps/ajustes/src/leitura.ts`; a aparência, só em `apps/ajustes/src/estilo.css`.
 - Ver no navegador: `VITE_PONTE=falsa npm exec -w apps/ajustes -- vite` e `?parte=som&cena=erro`. Cenas: `normal`, `carregando`, `erro`, `vazio`, `sem-permissao`, `sem-rede`, `desatualizado`.
 
@@ -14,6 +14,7 @@ Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa, sem
 | Som | `pactl`, que fala com o PipeWire | o WirePlumber guarda volume e aparelho |
 | Letra | `kscreen-doctor`: a escala de cada tela | o KWin guarda a escala |
 | Conta | `id`, `getent` e `preferencias.json` | é a mesma preferência que o Começar grava |
+| A máquina, só na que trabalha sozinha | `/etc/novasce/conta-da-maquina.json` e o Tenancy; muda pelo `novasce-helper`, com a senha de administrador | o arquivo é da máquina (`docs/conta-da-maquina.md`) |
 | Atualização | `rpm-ostree status` e as notas, como a barra | só lê; reiniciar é o mesmo pedido da barra |
 
 ## A rede

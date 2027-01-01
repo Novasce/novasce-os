@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import type { QuemCuida } from "@novasce/ui";
 import * as falsa from "./ponte-falsa";
-import type { EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoRede, EstadoSom, Nivel, Parte, Troca } from "./tipos";
+import type { Acesso, EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoMaquina, EstadoRede, EstadoSom, Nivel, Parte, Qual, Troca } from "./tipos";
 
 const f = import.meta.env.VITE_PONTE === "falsa";
 const i = <T>(c: string, a?: Record<string, unknown>) => invoke<T>(c, a);
@@ -37,6 +38,15 @@ export const letraMudar = (nivel: Nivel): Promise<EstadoLetra> => (f ? falsa.let
 
 export const contaLer = (): Promise<EstadoConta> => (f ? falsa.contaLer() : i("conta_ler"));
 export const contaMeuDia = (ligado: boolean): Promise<void> => (f ? falsa.contaMeuDia(ligado) : i("conta_meu_dia", { ligado }));
+
+export const trabalhaSozinha = (): Promise<boolean> => (f ? falsa.trabalhaSozinha() : i("trabalha_sozinha"));
+export const maquinaLer = (): Promise<EstadoMaquina> => (f ? falsa.maquinaLer() : i("maquina_ler"));
+export const maquinaCuida = (): Promise<QuemCuida> => (f ? falsa.maquinaCuida() : i("maquina_cuida"));
+/** Falso: sem e-mail, o autor do git ficou como estava. */
+export const maquinaGravar = (nome: string, email: string): Promise<boolean> => (f ? falsa.maquinaGravar(nome, email) : i("maquina_gravar", { nome, email }));
+export const maquinaAcessos = (): Promise<Acesso[]> => (f ? falsa.maquinaAcessos() : i("maquina_acessos"));
+export const maquinaTirar = (qual: Qual): Promise<Acesso[]> => (f ? falsa.maquinaTirar(qual) : i("maquina_tirar", { qual }));
+export const maquinaAbrir = (qual: Qual): Promise<void> => (f ? falsa.nada() : i("maquina_abrir", { qual }));
 
 export const atualizacaoLer = (): Promise<EstadoAtualizacao> => (f ? falsa.atualizacaoLer() : i("atualizacao_ler"));
 export const reiniciar = (): Promise<void> => (f ? falsa.nada() : i("reiniciar"));

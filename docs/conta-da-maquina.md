@@ -16,8 +16,8 @@ Lugar e dono de cada um, sem o valor de nenhum. `~` é `/var/lib/novasce-agentes
 |---|---|---|---|---|
 | Registro no Tenancy | `/var/lib/novasce/maquina.json`, só do root | Da máquina, desde que nasce | No Tenancy, em Máquinas | Já é |
 | Autor do git | `~/.gitconfig` | De ninguém: a imagem não punha autor. Se alguém pôs o seu, dessa pessoa | `git config --global --unset-all` | Sim: é só nome e e-mail |
-| GitHub, as notas da casa | `~/.ssh/github-brain`, chave só de leitura feita na máquina | Da máquina: a chave vale para um repositório, e não para uma conta | Nas Deploy keys do repositório | Já é |
-| GitHub, o programa dos agentes | `~/.ssh/github-assistentes`, igual à de cima | Da máquina | Nas Deploy keys do repositório | Já é |
+| GitHub: notas (as da casa) | `~/.ssh/github-brain`, chave só de leitura feita na máquina | Da máquina: a chave vale para um repositório, e não para uma conta | Nas Deploy keys do repositório | Já é |
+| GitHub: agentes (o programa deles) | `~/.ssh/github-assistentes`, igual à de cima | Da máquina | Nas Deploy keys do repositório | Já é |
 | Claude | `~/.claude/.credentials.json` | De quem entrou: o `claude auth status` diz o e-mail | `claude auth logout` | Não: uma assinatura só dela custa |
 | Codex | `~/.codex/auth.json` | De quem entrou: o `codex login status` não diz quem | `codex logout` | Não: uma assinatura só dela custa |
 | E-mail dos agentes | O endereço em `/etc/novasce/agentes-email`; a senha de aplicativo no cofre do programa dos agentes, em `~/assistentes/state` | Da caixa que foi ligada | Na conta do Google, apagando a senha de aplicativo | Só se a caixa já for dela |

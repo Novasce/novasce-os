@@ -7,7 +7,7 @@ const lugares = (page: Page, seletores: string[]) =>
 test("Ajustes: título, conteúdo e linha de baixo ficam no mesmo lugar em toda parte e todo estado", async ({ page }) => {
   const FIXOS = [".partes", ".onda", ".topo", ".conteudo", ".pe", ".pe .status"];
   const visto: Record<string, unknown> = {};
-  for (const parte of ["rede", "som", "letra", "conta", "atualizacao"])
+  for (const parte of ["rede", "som", "letra", "conta", "maquina", "atualizacao"])
     for (const cena of ["normal", "carregando", "erro", "vazio", "sem-permissao", "sem-rede", "desatualizado"]) {
       await page.goto(`${ABRE}?parte=${parte}&cena=${cena}`);
       if (cena === "carregando") await expect(page.locator(".esqueleto").first()).toBeVisible();
@@ -15,7 +15,7 @@ test("Ajustes: título, conteúdo e linha de baixo ficam no mesmo lugar em toda 
       else await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
       const agora = await lugares(page, FIXOS);
       // Sem o link do painel completo, a linha de baixo da Atualização é mais larga: compara com ela mesma.
-      const grupo = parte === "atualizacao" ? "sem-link" : "com-link";
+      const grupo = parte === "atualizacao" || parte === "maquina" ? "sem-link" : "com-link";
       visto[grupo] ??= agora;
       expect(agora, `${parte}, ${cena}`).toEqual(visto[grupo]);
       expect(await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]), `${parte}, ${cena}`).toEqual([0, 0]);
@@ -59,7 +59,7 @@ test("Ajustes: a senha abre na linha da rede e nada em volta se mexe, nem conect
 
 test("Ajustes: cabe na janela menor e nada passa da largura", async ({ page }) => {
   await page.setViewportSize({ width: 860, height: 480 });
-  for (const parte of ["rede", "som", "letra", "conta", "atualizacao", "completos"]) {
+  for (const parte of ["rede", "som", "letra", "conta", "maquina", "atualizacao", "completos"]) {
     await page.goto(`${ABRE}?parte=${parte}`);
     await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
     expect(await page.evaluate(() => { const c = document.querySelector(".conteudo")!; return [document.documentElement.scrollHeight - innerHeight, c.scrollWidth - c.clientWidth]; }), parte).toEqual([0, 0]);
@@ -75,3 +75,41 @@ test("Ajustes: reiniciar em dois toques não mexe nas versões", async ({ page }
   expect(await page.getByRole("button", { name: "Agora não" }).boundingBox()).toEqual(lugar);
   expect(await lugares(page, [".versoes"])).toEqual(versoes);
 });
+
+for (const width of [1060, 860])
+  test(`Ajustes, ${width} de largura: a conta da máquina confere, confirma, tira e falha sem mexer em nada em volta`, async ({ page }) => {
+    const linhas = () => page.evaluate(() => [...document.querySelectorAll(".dados, .dados .nv-botao, .cabeca-acessos, .conferir, .versoes .linha, .acesso, .o-acesso, .lado-a, .lado-b, .topo, .pe")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+    const cortados = () => page.evaluate(() => [...document.querySelectorAll(".nota-acesso, .cima, .versoes dd, .pe .status")].filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+    for (const busca of ["", "&falha", "&nao-sai", "&sem-email"]) {
+      await page.setViewportSize({ width, height: 2000 });
+      await page.goto(`${ABRE}?parte=maquina${busca}`);
+      await expect(page.getByText("Ana Exemplo")).toBeVisible();
+      const antes = await linhas();
+      const igual = async (quando: string) => {
+        expect(await linhas(), `${width}${busca}: ${quando}`).toEqual(antes);
+        expect(await cortados(), `${width}${busca}: ${quando}`).toEqual([]);
+      };
+      await page.getByRole("button", { name: "Conferir" }).click();
+      await expect(page.getByText("Conferindo")).toBeVisible();
+      await igual("conferindo");
+      if (busca === "&falha") {
+        await expect(page.getByText(/senha de administrador não foi aceita/)).toBeVisible();
+        await igual("falhou");
+        continue;
+      }
+      await expect(page.getByText("Conferido agora.")).toBeVisible();
+      await igual("conferida");
+      for (const nome of ["Autor do git", "Claude", "Codex"]) {
+        const primeiro = page.getByRole("button", { name: `Tirar desta máquina: ${nome}` });
+        const lugar = await primeiro.boundingBox();
+        await primeiro.click();
+        await igual(`confirmando ${nome}`);
+        expect(await page.getByRole("button", { name: "Agora não" }).boundingBox()).toEqual(lugar);
+        await page.getByRole("button", { name: "Sim, tirar" }).click();
+        await expect(page.getByText("Tirando")).toBeVisible();
+        await igual(`tirando ${nome}`);
+        await expect(page.getByText(busca === "&nao-sai" ? /não confirmou a saída/ : `${nome}: saiu desta máquina.`)).toBeVisible();
+        await igual(`depois de ${nome}`);
+      }
+    }
+  });
