@@ -57,6 +57,10 @@ pub fn rodar() {
             comandos::conta_meu_dia,
             comandos::atualizacao_ler,
             comandos::reiniciar,
+            comandos::versao_aberto,
+            comandos::versao_trocar,
+            comandos::versao_deixar,
+            comandos::versao_soltar,
             comandos::abrir_completos,
             comandos::abrir_atalhos,
         ])

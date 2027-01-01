@@ -12,6 +12,8 @@ pub use novasce_core::token::{
     MaquinaSalva as TokenMaquina, CAMINHO_DA_MAQUINA as CAMINHO_MAQUINA,
 };
 
+pub use novasce_core::versao;
+
 /// Lê o token da máquina pela guarda do M1 (recusa arquivo aberto para outros e token sem `nvos_m_`).
 pub fn ler_maquina(caminho: &std::path::Path) -> Result<TokenMaquina, String> {
     novasce_core::token::GuardaDoToken::em(caminho)

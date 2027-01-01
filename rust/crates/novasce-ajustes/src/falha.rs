@@ -34,26 +34,37 @@ impl Falha {
 pub trait Sistema {
     /// Roda e devolve o que o comando escreveu. A mensagem da falha não vai para a tela.
     fn rodar(&self, argv: &[&str]) -> Result<String, String>;
+    /// O mesmo, para o que leva mais que os 10 segundos de uma leitura.
+    fn rodar_sem_pressa(&self, argv: &[&str]) -> Result<String, String> {
+        self.rodar(argv)
+    }
 }
 
 pub struct SistemaReal;
 
 impl Sistema for SistemaReal {
     fn rodar(&self, argv: &[&str]) -> Result<String, String> {
-        // O `timeout` do coreutils: um serviço parado não prende a tela em "carregando".
-        // C.UTF-8: número com ponto e nome de aparelho com acento.
-        let saida = Command::new("timeout")
-            .arg("10")
-            .args(argv)
-            .env("LC_ALL", "C.UTF-8")
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| e.to_string())?;
-        if saida.status.success() {
-            Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
-        } else {
-            Err(String::from_utf8_lossy(&saida.stderr).trim().to_string())
-        }
+        rodar_ate("10", argv)
+    }
+    fn rodar_sem_pressa(&self, argv: &[&str]) -> Result<String, String> {
+        rodar_ate("180", argv)
+    }
+}
+
+fn rodar_ate(segundos: &str, argv: &[&str]) -> Result<String, String> {
+    // O `timeout` do coreutils: um serviço parado não prende a tela em "carregando".
+    // C.UTF-8: número com ponto e nome de aparelho com acento.
+    let saida = Command::new("timeout")
+        .arg(segundos)
+        .args(argv)
+        .env("LC_ALL", "C.UTF-8")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if saida.status.success() {
+        Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&saida.stderr).trim().to_string())
     }
 }
 

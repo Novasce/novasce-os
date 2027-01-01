@@ -12,8 +12,6 @@ pub struct Implantacao {
 pub struct StatusOstree {
     pub atual: Option<Implantacao>,
     pub pronta: Option<Implantacao>,
-    /// A que estava em uso antes da atual, para onde o `bootc rollback` volta.
-    pub anterior: Option<Implantacao>,
 }
 
 pub fn ler_status_ostree(json: &str) -> Result<StatusOstree, String> {
@@ -43,14 +41,16 @@ pub fn ler_status_ostree(json: &str) -> Result<StatusOstree, String> {
             s.atual = Some(i);
         } else if d.staged {
             s.pronta = Some(i);
-        } else if s.atual.is_some() && s.anterior.is_none() {
-            s.anterior = Some(i);
         }
     }
     Ok(s)
 }
 
 pub fn status_ostree() -> Result<StatusOstree, String> {
+    ler_status_ostree(&status_ostree_json()?)
+}
+
+pub fn status_ostree_json() -> Result<String, String> {
     let saida = Command::new("rpm-ostree")
         .args(["status", "--json"])
         .output()
@@ -58,7 +58,7 @@ pub fn status_ostree() -> Result<StatusOstree, String> {
     if !saida.status.success() {
         return Err(String::from_utf8_lossy(&saida.stderr).into_owned());
     }
-    ler_status_ostree(&String::from_utf8_lossy(&saida.stdout))
+    Ok(String::from_utf8_lossy(&saida.stdout).into_owned())
 }
 
 /// A versão que entra no próximo reinício, se for diferente da atual.
@@ -180,7 +180,6 @@ mod testes {
             Some("2026.10.23.1")
         );
         assert_eq!(versao_pronta(&s).as_deref(), Some("2026.10.30.1"));
-        assert_eq!(s.anterior.unwrap().versao.as_deref(), Some("2026.10.16.1"));
     }
 
     #[test]
