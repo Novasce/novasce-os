@@ -102,6 +102,8 @@ for (const parte of ["rede", "som", "letra&atrasada", "conta", "atualizacao", "a
   test(`Ajustes, ${parte}: estado não move nada`, async ({ page }) => {
     await page.goto(`http://localhost:4314/?parte=${parte}`);
     await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();
+    // Com a troca pedida, o segundo botão só se liga depois de ler o que está aberto.
+    if (parte.includes("pedida")) await expect(page.getByRole("button", { name: "Voltar e reiniciar" })).not.toHaveAttribute("aria-disabled");
     await estadosNaoMovem(page);
   });
 
