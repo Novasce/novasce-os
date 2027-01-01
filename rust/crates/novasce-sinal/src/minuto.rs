@@ -9,6 +9,7 @@ use novasce_core::tenancy::{ClienteTenancy, ErroTenancy};
 use novasce_core::token::{GuardaDoToken, CAMINHO_DA_MAQUINA};
 use novasce_core::{gravar, saude};
 use novasce_internet::Vigia;
+use std::cell::Cell;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
@@ -190,10 +191,9 @@ pub struct Maquina {
     tenancy: String,
     guarda: GuardaDoToken,
     comecou: Instant,
-    vigia: Vigia,
     volta: Receiver<()>,
     desde: i64,
-    ultima_foto: Option<i64>,
+    ultima_foto: Cell<Option<i64>>,
 }
 
 impl Maquina {
@@ -201,17 +201,18 @@ impl Maquina {
         let onde = Onde(raiz.to_path_buf());
         let config = Config::carregar_de(&onde.de(CONFIG_DA_IMAGEM), &onde.de(CONFIG_DA_MAQUINA))?;
         let (avisa, volta) = channel();
+        // Só acorda: o fio dele vive sozinho até o programa acabar.
+        Vigia::nova(move || {
+            let _ = avisa.send(());
+        });
         Ok(Maquina {
             guarda: GuardaDoToken::em(onde.de(CAMINHO_DA_MAQUINA)),
             onde,
             tenancy: config.tenancy_api,
             comecou: Instant::now(),
-            vigia: Vigia::nova(move || {
-                let _ = avisa.send(());
-            }),
             volta,
             desde: 0,
-            ultima_foto: None,
+            ultima_foto: Cell::new(None),
         })
     }
 
@@ -261,34 +262,28 @@ impl Casa for Maquina {
     }
 
     fn sem_rede(&self) -> bool {
-        // Logo que liga, o vigia ainda não ouviu nada: pergunta uma vez, para não tentar à toa.
-        match self.vigia.tem() {
-            Some(_) => self.vigia.sem_rede(),
-            None => novasce_internet::sem_rede(),
-        }
+        // Pergunta na hora, e não ao vigia: ele guarda a última resposta, e se o novasce-internet morresse
+        // sem rede este serviço ficaria calado para sempre. Sem resposta, tenta.
+        novasce_internet::sem_rede()
     }
 
     /// Cliente novo a cada minuto: a conexão guardada já teria caído do outro lado.
     fn mandar(&self, token: &str) -> Result<(), ErroTenancy> {
         let foto = saude::foto(&self.onde.de("/var/lib/novasce"), self.sessoes());
-        ClienteTenancy::novo(&self.tenancy).enviar_foto(token, &foto)
+        ClienteTenancy::novo(&self.tenancy).enviar_foto(token, &foto)?;
+        self.ultima_foto.set(Some(segundos_de_1970()));
+        Ok(())
     }
 
     fn anotar(&mut self, situacao: &Situacao, mudou: bool) {
-        let agora = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
         if mudou {
-            self.desde = agora;
+            self.desde = segundos_de_1970();
             println!("{}", situacao.frase());
-        }
-        if *situacao == Situacao::Mandando {
-            self.ultima_foto = Some(agora);
         }
         let estado = serde_json::json!({
             "situacao": situacao.nome(),
             "desde": self.desde,
-            "ultimaFoto": self.ultima_foto,
+            "ultimaFoto": self.ultima_foto.get(),
         });
         // Sem o arquivo, o registro do sistema ainda diz; o sinal não para por isso.
         let _ = gravar::de_uma_vez(
@@ -298,6 +293,12 @@ impl Casa for Maquina {
         );
         avisar_o_systemd(&format!("WATCHDOG=1\nSTATUS={}", situacao.frase()));
     }
+}
+
+fn segundos_de_1970() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Conta ao systemd que o serviço está vivo. Parou de contar, ele religa (`WatchdogSec`).

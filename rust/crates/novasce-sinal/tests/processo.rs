@@ -94,11 +94,18 @@ impl Maquina {
         p.kill().unwrap();
         p.wait().unwrap();
     }
-    fn situacao(&self) -> String {
+    fn estado(&self) -> serde_json::Value {
         let texto = std::fs::read(self.caminho().join("run/novasce-sinal-minuto/estado.json"));
-        let v: serde_json::Value =
-            serde_json::from_slice(&texto.unwrap_or_default()).unwrap_or_default();
-        v["situacao"].as_str().unwrap_or_default().to_string()
+        serde_json::from_slice(&texto.unwrap_or_default()).unwrap_or_default()
+    }
+    fn situacao(&self) -> String {
+        self.estado()["situacao"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    }
+    fn ultima_foto(&self) -> i64 {
+        self.estado()["ultimaFoto"].as_i64().unwrap()
     }
 }
 impl Drop for Maquina {
@@ -188,6 +195,23 @@ fn liga_sem_rede_e_o_primeiro_sinal_sai_quando_ela_aparece() {
     rede.fica(true);
     ate("o sinal da volta", || t.chegou().len() == 2);
     ate("o estado da volta", || m.situacao() == "mandando");
+
+    // A rede que pisca entre dois sinais não inventa um sinal que não saiu.
+    let hora = m.ultima_foto();
+    std::thread::sleep(Duration::from_millis(1100));
+    rede.fica(false);
+    rede.fica(true);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!((t.chegou().len(), m.ultima_foto()), (2, hora));
+}
+
+/// Ninguém responde pela rede: calar por isso faria uma máquina viva passar por sumida.
+#[test]
+fn sem_quem_diga_da_rede_ele_tenta() {
+    let t = Tenancy::novo();
+    let mut m = Maquina::nova("sede", &t.api);
+    m.ligar(None);
+    ate("o sinal", || t.chegou().len() == 1);
 }
 
 /// Campo por campo: o que sai da máquina é número, sim ou não, e três palavras fixas. Mais nada.

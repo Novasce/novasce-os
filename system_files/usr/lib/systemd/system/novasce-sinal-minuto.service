@@ -33,6 +33,8 @@ PrivateDevices=yes
 # De /var, só a pasta do token. Senha de Wi-Fi, chave de SSH e senha de conta ficam fora do alcance.
 TemporaryFileSystem=/var:ro
 BindReadOnlyPaths=/var/lib/novasce
+# Sem /var não há /var/run, onde o programa procuraria o barramento que avisa da volta da rede.
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 InaccessiblePaths=-/etc/NetworkManager -/etc/ssh -/etc/shadow -/etc/gshadow
 # Não vê os processos de ninguém.
 ProtectProc=invisible

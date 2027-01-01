@@ -61,6 +61,11 @@ fn liga_no_boot_sem_ninguem_entrar_e_o_systemd_vigia() {
         assert!(u.lines().any(|l| l == linha), "{linha}");
     }
     assert!(u.contains("\nWatchdogSec="));
+    // Sem isto ele não ouve a volta da rede: a pasta /var/run, onde procuraria, some com a /var.
+    assert!(u.contains("\nTemporaryFileSystem=/var:ro\n"));
+    assert!(
+        u.contains("\nEnvironment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket\n")
+    );
     assert!(!u.contains("graphical"));
     let servicos = std::fs::read_to_string(raiz().join("build_files/60-servicos.sh")).unwrap();
     assert!(servicos.contains("novasce-sinal-minuto.service"));
