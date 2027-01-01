@@ -1,5 +1,5 @@
 import type { Internet } from "@novasce/ui";
-import type { EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoRede, EstadoSom, Falha, Nivel, Parte, Troca } from "./tipos";
+import type { EstadoAtualizacao, EstadoConta, EstadoLetra, EstadoRede, EstadoSom, Falha, Nivel, Parte, Troca, Volta } from "./tipos";
 
 /**
  * A tela no navegador, sem o Tauri: `?parte=som&cena=erro`. Dados de exemplo.
@@ -98,11 +98,43 @@ const conta: EstadoConta = { nome: vazio ? "ana" : "Ana Exemplo", usuario: "ana"
 export const contaLer = () => ler("conta", conta);
 export const contaMeuDia = async (ligado: boolean) => void (conta.meuDia = ligado);
 
+/**
+ * A volta de versão: `&volta=nova` (já voltou), `pedida` ou `nenhuma`; `&dias=16` segurada; `&time` sem administrar;
+ * `&avisos`, `&aberto` e `&recusa` mostram o que muda junto, o que está aberto e o sistema recusando.
+ */
+const voltou = q.get("volta") === "nova";
+const volta: Volta = {
+  situacao: vazio || q.get("volta") === "nenhuma" ? "nenhuma" : voltou ? "nova" : "antes",
+  outra: vazio || q.get("volta") === "nenhuma" ? null : voltou ? "2026.11.28.1" : "2026.11.21.1",
+  pedida: q.get("volta") === "pedida",
+  segurada: voltou ? Number(q.get("dias") ?? 0) : null,
+  lembrar: voltou && Number(q.get("dias") ?? 0) >= 14,
+  administra: !q.has("time") && cena !== "sem-permissao",
+  avisos: q.has("avisos") ? ["A 2026.12.28.1, que esperava para entrar, sai.", "Ela não tem a cara nova: a mesa volta à de antes.", "Ela não tem esta tela: a busca volta em 14 dias."] : [],
+};
 const atualizacao: EstadoAtualizacao = {
-  atual: "2026.12.20.1",
+  atual: voltou ? "2026.11.21.1" : "2026.11.28.1",
   dias: q.has("antiga") ? 21 : 8,
   antiga: q.has("antiga"),
-  pronta: vazio || q.has("antiga") ? null : { versao: "2026.12.28.1", importante: false, muda: "Exemplo: acha a impressora da sede sozinho.", custo: "Reiniciar leva uns 2 minutos, e nada fecha sem você mandar." },
-  anterior: vazio ? null : "2026.12.13.1",
+  pronta: vazio || q.has("antiga") || q.has("volta") ? null : { versao: "2026.12.28.1", importante: false, muda: "Exemplo: acha a impressora da sede sozinho.", custo: "Reiniciar leva uns 2 minutos, e nada fecha sem você mandar." },
+  volta,
 };
 export const atualizacaoLer = () => ler("atualizacao", atualizacao);
+export const versaoAberto = async (): Promise<string[]> => {
+  await pausa(200);
+  return q.has("aberto") ? ["A conta de bia está aberta por trás. Reiniciar fecharia os apps dessa pessoa.", "Um arquivo seu está subindo para a nuvem. Espere ele terminar."] : [];
+};
+export async function versaoTrocar(): Promise<void> {
+  await pausa(600);
+  if (q.has("recusa")) throw { tipo: "nao-deu", mensagem: "Faltou espaço no disco. Apague o que não usa e tente de novo. A máquina continua como estava." } satisfies Falha;
+  Object.assign(volta, { pedida: true });
+  atualizacao.pronta = null;
+}
+export async function versaoDeixar(): Promise<void> {
+  await pausa(300);
+  volta.pedida = false;
+}
+export async function versaoSoltar(): Promise<void> {
+  await pausa(300);
+  Object.assign(volta, { segurada: null, lembrar: false });
+}

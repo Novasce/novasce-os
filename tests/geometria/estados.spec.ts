@@ -98,7 +98,7 @@ for (const [nome, busca, pronto] of [
     await estadosNaoMovem(page);
   });
 
-for (const parte of ["rede", "som", "letra&atrasada", "conta", "atualizacao", "completos"])
+for (const parte of ["rede", "som", "letra&atrasada", "conta", "atualizacao", "atualizacao&volta=nova", "atualizacao&volta=pedida", "completos"])
   test(`Ajustes, ${parte}: estado não move nada`, async ({ page }) => {
     await page.goto(`http://localhost:4314/?parte=${parte}`);
     await expect(page.locator(".parte[aria-busy=false]")).toBeVisible();

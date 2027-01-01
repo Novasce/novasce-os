@@ -91,3 +91,12 @@ input[type="radio"], input[type="checkbox"] { flex: none; margin: 0; width: 16px
 .versoes .linha { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; }
 .versoes .linha:first-child { border-top: 1px solid var(--line); }
 .versoes dt { color: var(--ink2); }
+
+/* A outra versão guardada: a altura já conta com os dois botões e os avisos, e nada se mexe entre um toque e outro. */
+.versoes .outra { height: 120px; align-items: flex-start; gap: 20px; padding-top: 12px; }
+.outra dt { flex: none; width: 124px; }
+.outra dd { flex: 1; min-width: 0; max-height: 107px; overflow: auto; }
+.outra .junto { margin-top: 4px; font-size: 14px; color: var(--ink2); }
+.outra .junto.alerta, .muda.alerta { color: var(--alerta); }
+.escolhas { flex: none; display: flex; flex-direction: column; gap: 10px; }
+.escolhas .nv-botao { width: 180px; }

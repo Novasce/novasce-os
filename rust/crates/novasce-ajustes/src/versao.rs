@@ -57,15 +57,15 @@ pub fn montar(v: &Versoes, s: Option<&Segura>, agora: i64, administra: bool, rai
         };
         if let Some(p) = &v.preparada {
             avisos.push(format!(
-                "A versão {}, que esperava para entrar, sai.",
+                "A {}, que esperava para entrar, sai.",
                 p.nome()
             ));
         }
         if !tem(CARA) {
-            avisos.push("Ela não tem a cara nova: a mesa de quem usa volta à de antes.".into());
+            avisos.push("Ela não tem a cara nova: a mesa volta à de antes.".into());
         }
         if !tem(SERVICO) {
-            avisos.push("Ela não tem esta tela: a busca por versão nova volta em 14 dias.".into());
+            avisos.push("Ela não tem esta tela: a busca volta em 14 dias.".into());
         }
     }
     Volta {
@@ -250,7 +250,7 @@ mod testes {
         let tres = ver(&[PREPARADA, NOVA, ANTES], NOVA);
         assert_eq!(
             tres.avisos,
-            ["A versão 2026.12.5.1, que esperava para entrar, sai."]
+            ["A 2026.12.5.1, que esperava para entrar, sai."]
         );
         assert!(ver(&[ANTES, NOVA], NOVA).pedida);
         let de_volta = ver(&[ANTES, NOVA], ANTES);
