@@ -291,7 +291,9 @@ impl Casa for Maquina {
             format!("{estado}\n").as_bytes(),
             0o644,
         );
-        avisar_o_systemd(&format!("WATCHDOG=1\nSTATUS={}", situacao.frase()));
+        // Numa linha só: o motivo vem do outro lado, e cada linha aqui é uma ordem ao systemd.
+        let frase = situacao.frase().replace('\n', " ");
+        avisar_o_systemd(&format!("WATCHDOG=1\nSTATUS={frase}"));
     }
 }
 
