@@ -825,7 +825,9 @@ mod testes {
         casa.nota("a.md", "a\n");
         casa.volta();
         casa.nota("b.md", "b\n");
-        casa.vivo = None;
+        // Solta a trava, e não só fecha o arquivo: um `git` que outro teste abre neste instante herda uma
+        // cópia dele, e por um momento o serviço ainda pareceria de pé.
+        casa.vivo.take().unwrap().unlock().unwrap();
         let (itens, frase) = casa.ver(Qual::Brain);
         // O que o GitHub já tem, tem; do resto não se sabe.
         assert_eq!(
