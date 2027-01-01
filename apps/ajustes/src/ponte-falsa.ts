@@ -147,7 +147,7 @@ export async function maquinaTirar(qual: Qual): Promise<Acesso[]> {
 
 /**
  * A volta de versão: `&volta=nova` (já voltou), `pedida` ou `nenhuma`; `&dias=16` segurada; `&time` sem administrar;
- * `&fora`: ligou sem passar pelos Ajustes; `&prazo`: a busca volta sozinha;
+ * `&fora`: ligou sem passar pelos Ajustes; `&so-la`: há conta que só existe na outra; `&prazo`: a busca volta sozinha;
  * `&avisos`, `&aberto` e `&recusa` mostram o que muda junto, o que está aberto e o sistema recusando.
  */
 const voltou = q.get("volta") === "nova";
@@ -155,12 +155,12 @@ const volta: Volta = {
   situacao: vazio || q.get("volta") === "nenhuma" ? "nenhuma" : voltou ? "nova" : "antes",
   outra: vazio || q.get("volta") === "nenhuma" ? null : voltou ? "2026.11.28.1" : "2026.11.21.1",
   pedida: q.get("volta") === "pedida" || q.has("pedida"),
-  segurada: voltou ? Number(q.get("dias") ?? 0) : null,
+  segurada: voltou || q.has("so-la") ? Number(q.get("dias") ?? 0) : null,
   lembrar: voltou && Number(q.get("dias") ?? 0) >= 14,
   prazo: q.has("prazo"),
-  contas: q.has("fora") ? `Ela ligou sem trazer as contas e as senhas. Valem as da ${voltou ? "2026.11.28.1" : "2026.11.21.1"}, e nada daqui vai por cima delas.` : null,
+  contas: q.has("fora") ? `Ela ligou sem trazer as contas e as senhas. Valem as da ${voltou ? "2026.11.28.1" : "2026.11.21.1"}, e nada daqui vai por cima delas.` : q.has("so-la") ? "Há conta que só existe na 2026.11.21.1. Por isso a busca por versão nova espera alguém decidir." : null,
   administra: !q.has("time") && cena !== "sem-permissao",
-  avisos: q.has("fora") && q.has("pedida") ? ["Deixar como está também segura a busca."] : q.has("avisos") ? ["A 2026.12.28.1, que esperava para entrar, sai.", "Ela não tem a cara nova: a mesa volta à de antes.", "Ela não tem esta tela: a busca volta em 14 dias."] : [],
+  avisos: q.has("so-la") ? ["A conta cris só existe nela, e sai, com a senha trocada lá."] : q.has("fora") && q.has("pedida") ? ["Deixar como está também segura a busca."] : q.has("avisos") ? ["A 2026.12.28.1, que esperava para entrar, sai.", "Ela não tem a cara nova: a mesa volta à de antes.", "Ela não tem esta tela: a busca volta em 14 dias."] : [],
 };
 const atualizacao: EstadoAtualizacao = {
   atual: voltou ? "2026.11.21.1" : "2026.11.28.1",

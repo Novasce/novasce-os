@@ -72,13 +72,20 @@ fn o_sinal_do_dia_nao_depende_de_ninguem_ter_entrado() {
 #[test]
 fn a_conferencia_da_volta_tenta_de_novo_com_limite_e_roda_antes_de_cada_busca() {
     let t = unidade("system/novasce-versao.service");
-    for linha in ["Restart=on-failure", "RestartSec=30", "StartLimitBurst=5"] {
+    for linha in [
+        "Restart=on-failure",
+        "RestartSec=30",
+        "StartLimitBurst=5",
+        "TimeoutStartSec=2min",
+    ] {
         assert!(t.contains(&format!("\n{linha}\n")), "{linha}");
     }
     // Roda sempre: é ela que anota que versão está com as contas em dia.
     assert!(!t.contains("Condition"));
     let busca = unidade("system/uupd.service.d/50-novasce-versao.conf");
-    assert!(busca.contains("ExecStartPre=-/usr/libexec/novasce/novasce-helper versao conferir"));
+    assert!(busca.contains(
+        "ExecStartPre=-/usr/bin/timeout 120 /usr/libexec/novasce/novasce-helper versao conferir"
+    ));
 }
 
 /// Ao desligar, a ordem se inverte: as contas vão de novo depois que todo mundo saiu.

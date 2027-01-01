@@ -12,6 +12,8 @@ ExecStart=/usr/libexec/novasce/novasce-helper versao conferir
 # Se o sistema ainda não respondeu, tenta de novo: sem isto, a nova ficaria segurada até o próximo boot.
 Restart=on-failure
 RestartSec=30
+# Sem resposta do sistema, não prende a busca nem os pedidos da tela.
+TimeoutStartSec=2min
 
 [Install]
 WantedBy=multi-user.target

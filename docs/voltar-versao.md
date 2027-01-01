@@ -37,18 +37,21 @@ Lido no código das versões que estão na imagem: bootc 1.17.1, rpm-ostree 2026
 
 A versão que ligou por fora dos Ajustes (`sudo bootc rollback` ou o menu de ligar) está com as contas e as senhas da última vez em que foi usada. Levar as dela por cima das novas apagaria conta, traria a senha velha de volta e deixaria o número e os arquivos da conta apagada para a próxima que nascesse.
 
-`/var/lib/novasce-versao/contas.json` diz qual versão está em dia. Fica no `/var`, que as duas leem, e não depende da busca: continua valendo depois de "Voltar a buscar".
+`/var/lib/novasce-versao/contas.json` diz qual versão está em dia e guarda um resumo das contas de cada uma (um número, do qual não se volta às contas nem às senhas). Fica no `/var`, que as duas leem, e não depende da busca: continua valendo depois de "Voltar a buscar". Com o resumo se sabe que alguém mexeu na outra versão sem ninguém anotar.
 
 | Como a máquina chegou na versão ligada | Quem fica em dia | Ir para a outra pelos Ajustes |
 |---|---|---|
 | Pelos Ajustes | a ligada: as contas vieram junto | leva as contas |
 | Por uma atualização | a ligada: nasceu da que estava em uso | leva as contas |
 | Por fora (terminal ou menu de ligar) | a outra, a mesma de antes | **não leva nada**, e a tela diz o que houve e que contas valem |
-| Pelos Ajustes, mas a luz caiu antes do reinício e faltou uma conta ou uma senha | a outra | não leva nada |
+| Pelos Ajustes, mas a luz caiu antes do reinício e algo mudou nesse meio | a outra | não leva nada |
+| Por fora, saindo de uma versão que recebeu as contas pelos Ajustes e depois mudou (a que não tem esta tela, ou em que a conferência falhou) | a outra, que tem tudo o que há aqui e mais | não leva nada |
+| De volta à que está em dia, e a outra mudou por conta própria | a ligada | leva as contas, e a tela diz antes do segundo toque que conta sai e que senha volta |
 | Sem marca nenhuma (o primeiro uso) | a mais nova, se a outra não tem conta ou senha que falta nela. Senão, a outra | só leva se estiver em dia |
 
 - **Por que levar de novo ao desligar, e não só avisar:** o aviso depende de alguém ler, e a janela já está fechando. Levar de novo não pede nada a ninguém. Se a luz cair no meio, a conferência ao ligar vê que falta algo e não copia nada por cima.
-- **Conta que só existe na outra versão** e vai sair aparece na tela antes do segundo toque.
+- **Se a conferência de antes da busca falhar,** a busca segue: um defeito nosso não pode deixar as máquinas sem atualização de segurança para sempre.
+- **A primeira volta de cada máquina** vai para uma versão que ainda não tem esta tela. Para sair dela com as contas, é esperar a busca, que volta em 14 dias. Pelo menu de ligar se chega à nova, mas com as contas de antes, e a tela diz isso.
 - **Conta criada na versão que ligou por fora** fica só nela, e o número dela pode ser o mesmo de outra conta da versão em dia. Antes de criar conta, ir para a versão em dia.
 
 ## A busca automática segurada
@@ -57,10 +60,10 @@ Depois da volta, a busca por versão nova do **sistema** para até alguém que a
 
 - **Por que segurar tudo, e não só aquela versão:** sai versão nova todo sábado, com ou sem conserto. Segurar só o número de que se fugiu traria o mesmo defeito uma semana depois, com outro número, na primeira vez que a máquina fosse desligada.
 - **Como:** o ajudante copia a configuração do `uupd` para `/etc/uupd/config.json` com `modules.system.disable` ligado e guarda a de antes em `/etc/uupd/novasce-segura.json`. De que versão se saiu, e desde quando, fica em `/var/lib/novasce-versao/segura.json`, que as duas versões leem.
-- **Quem chega à versão de antes por fora dos Ajustes:** "Deixar como está" também segura a busca, senão no domingo a nova voltaria. E quando a outra versão tem conta ou senha que falta na ligada, a busca se segura sozinha ao ligar: a versão que ela traria nasceria sem essa conta e tomaria o lugar da única que a tem.
+- **Quem chega à versão de antes por fora dos Ajustes:** "Deixar como está" também segura a busca, senão no domingo a nova voltaria. E quando a outra versão tem conta que falta na ligada (ou senha, se a em dia é ela), a busca se segura sozinha ao ligar, e a tela diz por quê: a versão que ela traria nasceria sem essa conta e tomaria o lugar da única que a tem.
 - **Como solta:** "Ir para a nova", "Voltar a buscar", ou qualquer outra versão instalada à mão. Nos três, o `/etc/uupd` volta como era. Com as contas em dia na outra versão, "Voltar a buscar" fica com as daqui, e a tela diz isso antes.
 - **Depois de 14 dias, na máquina de uma pessoa,** a tela muda de tom e a barra avisa, de novo a cada 7.
-- **Na Sala e na máquina que trabalha sozinha** ninguém veria o aviso: passados 14 dias, a busca se solta sozinha, na primeira que houver, no domingo. A exceção é haver conta ou senha que só existe na outra versão: aí ela espera alguém decidir, e a barra lembra.
+- **Na Sala e na máquina que trabalha sozinha** ninguém veria o aviso: passados 14 dias, a busca se solta sozinha, na primeira que houver, no domingo. A exceção é haver conta ou senha que só existe na outra versão: aí ela espera alguém decidir, sem prazo, porque soltar apagaria a conta. Na conta da Sala ninguém vê isso: o lembrete só aparece para quem entra com a própria conta.
 - **A versão de antes ainda não tem esta tela** (só na primeira vez): a busca se solta sozinha depois de 14 dias, por um complemento do `uupd.service` que o ajudante deixa no `/etc` dela. A tela avisa antes.
 - `sudo uupd` e `ujust update` também respeitam a busca segurada. `sudo bootc upgrade` não.
 

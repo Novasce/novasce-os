@@ -31,7 +31,9 @@ confere_na() { confere "$1" na "$2"; }
 passo "O ajudante, compilado sobre a mesma base"
 podman build -q -t volta-apps -f - "$REPO" <<EOF
 FROM $BASE
-RUN dnf5 install -y --setopt=install_weak_deps=False rust cargo gcc && mkdir -p /var/roothome
+# Um espelho do Fedora no meio de uma troca entrega índice que não confere: tenta de novo, do zero.
+RUN for i in 1 2 3; do dnf5 install -y --setopt=install_weak_deps=False rust cargo gcc && break; dnf5 clean all; sleep 20; done \\
+ && command -v cargo gcc && mkdir -p /var/roothome
 COPY rust /src
 RUN cd /src && cargo build --release --locked -p novasce-helper -p novasce-sinal && install -D -t /out target/release/novasce-helper target/release/novasce-sinal
 EOF

@@ -2,6 +2,7 @@
 //! Quem muda é o `novasce-helper`; as telas só leem. Ler `docs/voltar-versao.md`.
 use crate::contrato::Papel;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// No `/var`, que é um só para todas as versões: a de antes e a nova leem o mesmo registro.
@@ -200,12 +201,17 @@ pub struct Contas {
     /// O `id` da versão em dia, e o número dela para a tela.
     pub em_dia: String,
     pub versao: String,
-    /// As versões que já existiam: a que não está aqui nasceu de uma atualização, com as contas da que estava ligada.
-    pub vistas: Vec<String>,
+    /// As que já ligaram: a que não está aqui nasceu de uma atualização, com as contas da que estava ligada.
+    pub ligadas: Vec<String>,
+    /// O resumo das contas de cada versão quando se soube dela pela última vez. Outro agora: alguém a usou
+    /// sem ninguém anotar. É só um número, do qual não se volta às contas nem às senhas.
+    pub resumos: BTreeMap<String, String>,
     /// As contas já foram para a outra, e vão de novo ao desligar.
     pub levou: Option<Levou>,
-    /// A versão ligada não está em dia, e há conta ou senha que só existe na outra.
+    /// Há na outra versão conta (ou senha, se a em dia é ela) que só existe lá: a busca a levaria embora.
     pub falta: bool,
+    /// A ligada está em dia, e a outra teve conta ou senha mudada depois da última vez que as daqui foram.
+    pub mudou_la: bool,
     /// Em que versão alguém mandou voltar a buscar: nela a busca não se segura de novo sozinha.
     pub soltou_em: Option<String>,
 }
@@ -215,6 +221,8 @@ pub struct Levou {
     pub para: String,
     /// De que partida da máquina foi o pedido (`boot_id`).
     pub partida: String,
+    /// O resumo das contas que foram.
+    pub resumo: String,
 }
 
 impl Contas {

@@ -23,9 +23,16 @@ fn caminho(c: &Caminhos) -> PathBuf {
     c.estado_novasce().join("versao-segurada.json")
 }
 
-fn decidir(s: &Segura, l: &Lembrado, agora: i64) -> Option<String> {
+/// `falta`: há conta ou senha que só existe na outra versão. Aí ela pode estar parada sem ninguém ter voltado.
+fn decidir(s: &Segura, falta: bool, l: &Lembrado, agora: i64) -> Option<String> {
     let cedo = l.desde == s.desde && agora - l.quando < REPETE;
     (s.hora_de_lembrar(agora) && !cedo).then(|| {
+        if falta {
+            return format!(
+                "Faz {} dias que a busca por versão nova espera: há conta ou senha que só existe na outra versão guardada. Quem administra decide em Ajustes, Atualização.",
+                s.dias(agora)
+            );
+        }
         format!(
             "Faz {} dias que ela voltou para a versão {}, e a nova não entra sozinha. Quem administra decide em Ajustes, Atualização.",
             s.dias(agora),
@@ -54,7 +61,7 @@ pub fn lembrar(c: &Caminhos, conta_sede: bool, agora: i64) -> Option<(String, Le
     if !s.vale_em(&v) || solta_sozinha(prazo, falta) {
         return None;
     }
-    let texto = decidir(&s, &json_atomico::ler(&caminho(c)), agora)?;
+    let texto = decidir(&s, falta, &json_atomico::ler(&caminho(c)), agora)?;
     let marca = Lembrado {
         quando: agora,
         desde: s.desde,
@@ -87,18 +94,20 @@ mod testes {
             desde: 100,
         };
         let nunca = Lembrado::default();
-        assert_eq!(decidir(&s, &nunca, 100 + 13 * DIA), None);
-        let texto = decidir(&s, &nunca, 100 + 14 * DIA).unwrap();
+        assert_eq!(decidir(&s, false, &nunca, 100 + 13 * DIA), None);
+        let texto = decidir(&s, false, &nunca, 100 + 14 * DIA).unwrap();
         assert!(texto.starts_with("Faz 14 dias que ela voltou para a versão 2026.11.21.1"));
         assert!(!texto.contains(['\u{2014}', '\u{00b7}']));
+        let espera = decidir(&s, true, &nunca, 100 + 14 * DIA).unwrap();
+        assert!(espera.starts_with("Faz 14 dias") && !espera.contains("voltou"));
         let ja = Lembrado {
             quando: 100 + 14 * DIA,
             desde: 100,
         };
-        assert_eq!(decidir(&s, &ja, 100 + 20 * DIA), None);
-        assert!(decidir(&s, &ja, 100 + 21 * DIA).is_some());
+        assert_eq!(decidir(&s, false, &ja, 100 + 20 * DIA), None);
+        assert!(decidir(&s, false, &ja, 100 + 21 * DIA).is_some());
         // O lembrete da volta anterior não cala o desta.
         let outra = Lembrado { desde: 1, ..ja };
-        assert!(decidir(&s, &outra, 100 + 15 * DIA).is_some());
+        assert!(decidir(&s, false, &outra, 100 + 15 * DIA).is_some());
     }
 }

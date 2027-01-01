@@ -227,11 +227,7 @@ fn trocar(amb: &Ambiente, para: Lado, quem: Option<u32>, agora: i64) -> R<Feito>
     let mut contas = acertar(amb, &v).map_err(arquivo)?;
     if contas.em_dia == v.atual.id() {
         levar(amb, &raiz).map_err(arquivo)?;
-        contas.levou = Some(Levou {
-            para: outra.id(),
-            partida: partida(amb),
-        });
-        gravar_contas(amb, &contas).map_err(arquivo)?;
+        anotar_que_levou(amb, &mut contas, outra.id()).map_err(arquivo)?;
     }
     if para == Lado::Antes {
         segurar(amb, &v, outra, &raiz, agora).map_err(|e| {
@@ -337,91 +333,198 @@ fn gravar_contas(amb: &Ambiente, contas: &Contas) -> io::Result<()> {
 /// Põe a marca em dia com a versão que ligou. Na dúvida, a ligada não está em dia: aí nada se copia.
 fn acertar(amb: &Ambiente, v: &Versoes) -> io::Result<Contas> {
     let aqui = v.atual.id();
-    let outra = v.outra.as_ref();
-    let falta_algo = || {
-        outra.is_some_and(|o| ha_conta_so_la(&amb.raiz, &amb.caminho(&o.pasta.to_string_lossy())))
-    };
-    let na_outra = |c: &Contas| outra.is_some_and(|o| o.id() == c.em_dia);
     let antes = Contas::ler(&amb.caminho(CONTAS));
-    let dona = match (&antes, outra) {
-        // Sem marca (o primeiro uso): a mais nova nasceu da outra. Se a outra tem conta que aqui falta, não.
-        (None, Some(o)) if v.lado() == Some(Lado::Nova) || falta_algo() => o,
-        (None, _) => &v.atual,
-        (Some(c), _) if c.em_dia == aqui || !v.guardadas.contains(&c.em_dia) => &v.atual,
-        (Some(c), Some(_)) if na_outra(c) => {
-            let nasceu_dela = !c.vistas.contains(&aqui);
-            // As contas vieram no pedido. Se a luz caiu antes de irem de novo, pode faltar uma: confere.
-            let trouxe = c.levou.as_ref().is_some_and(|l| l.para == aqui) && !falta_algo();
-            if nasceu_dela || trouxe {
-                &v.atual
-            } else {
-                outra.unwrap_or(&v.atual)
-            }
-        }
-        // Em dia está uma terceira, que só existe se alguém a prendeu à mão. Continua valendo.
-        (Some(c), _) => {
-            let mut c = c.clone();
-            c.vistas.clone_from(&v.guardadas);
-            (c.levou, c.falta) = (None, false);
-            gravar_contas(amb, &c)?;
-            return Ok(c);
-        }
+    let sem_marca = antes.is_none();
+    let mut c = antes.unwrap_or_default();
+    let daqui = resumo_das_contas(&amb.raiz);
+    c.resumos.retain(|id, _| v.guardadas.contains(id));
+    if sem_marca {
+        c.ligadas.clone_from(&v.guardadas);
+    }
+    c.soltou_em = c.soltou_em.filter(|s| *s == aqui);
+
+    let outra = v.outra.as_ref().map(|o| {
+        let raiz = amb.caminho(&o.pasta.to_string_lossy());
+        (
+            o,
+            resumo_das_contas(&raiz),
+            ha_conta_so_la(&amb.raiz, &raiz),
+        )
+    });
+    let Some((o, de_la, falta_la)) = outra else {
+        // Não há outra: a daqui é a única que sobrou.
+        c = ficar_em_dia(c, &v.atual);
+        (c.levou, c.falta, c.mudou_la) = (None, false, false);
+        return terminar(amb, v, c, daqui);
     };
-    let em_dia = dona.id() == aqui;
-    let antes = antes.unwrap_or_default();
-    let contas = Contas {
+
+    let passa_para_ca = if sem_marca {
+        // O primeiro uso: a mais nova nasceu da outra. Se na outra há conta que aqui falta, não.
+        v.lado() != Some(Lado::Nova) && !falta_la
+    } else if c.em_dia == aqui {
+        false
+    } else if c.em_dia != o.id() {
+        // A que estava em dia não existe mais. Uma terceira só existe se alguém a prendeu à mão: continua valendo.
+        !v.guardadas.contains(&c.em_dia)
+    } else {
+        // Nasceu dela numa atualização, com as mesmas contas. Ou recebeu as contas dela num pedido, e desde
+        // então nada mudou lá: se a luz caiu antes de irem de novo, o resumo de lá é outro.
+        let nasceu = !c.ligadas.contains(&aqui) && daqui == de_la;
+        let recebeu = c
+            .levou
+            .as_ref()
+            .is_some_and(|l| l.para == aqui && l.resumo == de_la);
+        nasceu || recebeu
+    };
+
+    if passa_para_ca {
+        c = ficar_em_dia(c, &v.atual);
+        c.resumos.insert(o.id(), de_la);
+        (c.levou, c.falta, c.mudou_la) = (None, false, false);
+    } else if c.em_dia == aqui {
+        // Sem resumo, ela nasceu desta e nunca ligou com a conferência.
+        let conhecido = c.resumos.get(&o.id()).unwrap_or(&daqui);
+        if *conhecido == de_la {
+            c.levou = c
+                .levou
+                .filter(|l| v.pedida && l.para == o.id())
+                .map(|l| Levou {
+                    partida: partida(amb),
+                    ..l
+                });
+            (c.falta, c.mudou_la) = (false, false);
+        } else if c
+            .levou
+            .as_ref()
+            .is_some_and(|l| l.para == o.id() && l.resumo == daqui)
+        {
+            // As daqui foram, nada mudou aqui, e lá mudou: quem está em dia é ela. Ligou por lá uma versão que
+            // não tem este ajudante, ou em que a conferência falhou.
+            c = ficar_em_dia(c, o);
+            c.resumos.insert(aqui.clone(), daqui.clone());
+            (c.levou, c.falta, c.mudou_la) = (None, falta_la, false);
+        } else {
+            // Mudou dos dois lados, ou lá por fora dos Ajustes. Valem as daqui, e a tela diz o que se perde.
+            c.resumos.entry(o.id()).or_insert(daqui.clone());
+            (c.levou, c.mudou_la) = (None, true);
+            c.falta =
+                !logins_so_de_la(&amb.raiz, &amb.caminho(&o.pasta.to_string_lossy())).is_empty();
+        }
+    } else {
+        if sem_marca {
+            c = ficar_em_dia(c, o);
+        }
+        (c.levou, c.mudou_la) = (None, false);
+        c.falta = c.em_dia == o.id() && falta_la;
+        c.resumos.entry(o.id()).or_insert(de_la);
+    }
+    terminar(amb, v, c, daqui)
+}
+
+fn ficar_em_dia(c: Contas, dona: &Guardada) -> Contas {
+    Contas {
         em_dia: dona.id(),
         versao: dona.nome(),
-        vistas: v.guardadas.clone(),
-        // O pedido segue de pé, mesmo se alguém ligou aqui pelo menu no meio do caminho.
-        levou: antes
-            .levou
-            .filter(|l| em_dia && v.pedida && outra.is_some_and(|o| o.id() == l.para))
-            .map(|l| Levou {
-                partida: partida(amb),
-                ..l
-            }),
-        falta: !em_dia && falta_algo(),
-        soltou_em: antes.soltou_em.filter(|s| *s == aqui),
+        ..c
+    }
+}
+
+fn terminar(amb: &Ambiente, v: &Versoes, mut c: Contas, daqui: String) -> io::Result<Contas> {
+    let aqui = v.atual.id();
+    c.ligadas.retain(|id| v.guardadas.contains(id));
+    if !c.ligadas.contains(&aqui) {
+        c.ligadas.push(aqui.clone());
+    }
+    // O primeiro que se soube dela. O que mudar depois aparece para a outra versão.
+    c.resumos.entry(aqui).or_insert(daqui);
+    gravar_contas(amb, &c)?;
+    Ok(c)
+}
+
+/// Quem entra na máquina, com a senha e os grupos de cada um, num número só (FNV-1a, 64 bits).
+fn resumo_das_contas(raiz: &Path) -> String {
+    let ler = |arquivo: &str| fs::read_to_string(raiz.join(arquivo)).unwrap_or_default();
+    let (passwd, shadow, grupos) = (ler("etc/passwd"), ler("etc/shadow"), ler("etc/group"));
+    let mut linhas = Vec::new();
+    for login in versao::contas_de_gente(&passwd) {
+        for texto in [&passwd, &shadow] {
+            linhas.extend(linha_de(texto, &login));
+        }
+        linhas.extend(grupos.lines().filter_map(|l| {
+            let (grupo, gente) = (l.split(':').next()?, l.rsplit(':').next()?);
+            gente
+                .split(',')
+                .any(|g| g == login)
+                .then(|| format!("{login} {grupo}"))
+        }));
+    }
+    linhas.sort();
+    let n = linhas
+        .join("\n")
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{n:016x}")
+}
+
+fn linha_de(texto: &str, login: &str) -> Option<String> {
+    let comeco = format!("{login}:");
+    texto
+        .lines()
+        .find(|l| l.starts_with(&comeco))
+        .map(str::to_string)
+}
+
+fn logins_so_de_la(aqui: &Path, la: &Path) -> Vec<String> {
+    let gente = |raiz: &Path| {
+        versao::contas_de_gente(&fs::read_to_string(raiz.join("etc/passwd")).unwrap_or_default())
     };
-    gravar_contas(amb, &contas)?;
-    Ok(contas)
+    let daqui = gente(aqui);
+    gente(la)
+        .into_iter()
+        .filter(|l| !daqui.contains(l))
+        .collect()
 }
 
 /// Existe do outro lado conta de gente que aqui não há, ou com outra senha?
 fn ha_conta_so_la(aqui: &Path, la: &Path) -> bool {
     let ler =
         |raiz: &Path, arquivo: &str| fs::read_to_string(raiz.join(arquivo)).unwrap_or_default();
-    let linha = |texto: &str, login: &str| {
-        let comeco = format!("{login}:");
-        texto
-            .lines()
-            .find(|l| l.starts_with(&comeco))
-            .map(str::to_string)
-    };
-    let (daqui, senhas, senhas_de_la) = (
-        ler(aqui, "etc/passwd"),
-        ler(aqui, "etc/shadow"),
-        ler(la, "etc/shadow"),
-    );
-    let gente_de_la = versao::contas_de_gente(&ler(la, "etc/passwd"));
-    gente_de_la.iter().any(|login| {
-        linha(&daqui, login).is_none() || linha(&senhas, login) != linha(&senhas_de_la, login)
-    })
+    let (senhas, de_la) = (ler(aqui, "etc/shadow"), ler(la, "etc/shadow"));
+    !logins_so_de_la(aqui, la).is_empty()
+        || versao::contas_de_gente(&ler(la, "etc/passwd"))
+            .iter()
+            .any(|login| linha_de(&senhas, login) != linha_de(&de_la, login))
 }
 
 /// A conta criada ou a senha trocada entre o pedido e o reinício ficaria para trás. Aqui não se pergunta nada
 /// ao rpm-ostree, que com a máquina desligando já não responde: vale o que o pedido anotou.
 fn ao_desligar(amb: &Ambiente) -> R<()> {
-    let contas = Contas::ler(&amb.caminho(CONTAS)).unwrap_or_default();
-    let Some(l) = contas.levou.filter(|l| l.partida == partida(amb)) else {
+    let mut contas = Contas::ler(&amb.caminho(CONTAS)).unwrap_or_default();
+    let Some(l) = contas.levou.clone().filter(|l| l.partida == partida(amb)) else {
         return Ok(());
     };
     let raiz = amb.caminho(&l.para);
     if !raiz.join("etc").is_dir() {
         return Ok(());
     }
-    levar(amb, &raiz).map_err(|e| ErroVersao::de_arquivo(&e))
+    levar(amb, &raiz)
+        .and_then(|()| anotar_que_levou(amb, &mut contas, l.para))
+        .map_err(|e| ErroVersao::de_arquivo(&e))
+}
+
+/// As duas versões estão iguais: o que mudar em uma daqui em diante se vê pelo resumo.
+fn anotar_que_levou(amb: &Ambiente, contas: &mut Contas, para: String) -> io::Result<()> {
+    let resumo = resumo_das_contas(&amb.raiz);
+    contas.resumos.insert(para.clone(), resumo.clone());
+    contas.levou = Some(Levou {
+        para,
+        partida: partida(amb),
+        resumo,
+    });
+    (contas.falta, contas.mudou_la) = (false, false);
+    gravar_contas(amb, contas)
 }
 
 // --- a busca por versão nova ------------------------------------------------------------------------
@@ -1198,6 +1301,119 @@ mod testes {
         passar(&m, Jeito::Terminal);
         m.fazer_em(Acao::Conferir, AGORA + 30 * DIA).unwrap();
         assert!(m.parada(ANTES));
+    }
+
+    /// A primeira volta de toda máquina: a de antes não tem este ajudante, e ninguém anota o que muda nela.
+    #[test]
+    fn o_que_mudou_na_versao_que_nao_confere_nao_se_perde() {
+        for por_menu in [true, false] {
+            let m = Maquina::com(&[NOVA, ANTES]);
+            m.fazer(Acao::Conferir).unwrap();
+            conta(&m, "bia", 1000, "velha");
+            m.fazer(Acao::Voltar).unwrap();
+            m.reiniciar();
+            // Aqui a conferência não roda.
+            conta(&m, "bia", 1000, "trocada");
+            conta(&m, "ana", 1001, "dela");
+            if !por_menu {
+                m.rodar(BOOTC, &["rollback"]).unwrap();
+            }
+            m.ligar_sem_desligar(NOVA);
+            m.fazer(Acao::Conferir).unwrap();
+            assert_eq!(
+                (contas(&m).versao.as_str(), contas(&m).falta),
+                (ANTES, true)
+            );
+            assert!(
+                m.parada(NOVA),
+                "a busca levaria embora a única versão com a ana"
+            );
+            m.fazer(Acao::Desligar).unwrap();
+            m.fazer(Acao::Voltar).unwrap();
+            m.reiniciar();
+            assert!(m.le(ANTES, "etc/shadow").unwrap().contains("bia:trocada"));
+            assert!(m.le(ANTES, "etc/passwd").unwrap().contains("ana:"));
+        }
+    }
+
+    #[test]
+    fn senha_trocada_na_que_ligou_por_fora_so_se_perde_com_aviso() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        conta(&m, "bia", 1000, "a");
+        passar(&m, Jeito::Tela);
+        passar(&m, Jeito::Tela);
+        assert!(!contas(&m).mudou_la);
+        passar(&m, Jeito::Terminal);
+        conta(&m, "bia", 1000, "b");
+        // Ligar duas vezes nela não esconde a mudança.
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        passar(&m, Jeito::Terminal);
+        assert!(contas(&m).mudou_la && contas(&m).versao == NOVA);
+        // Só a senha: a tela avisa, e a busca não para por isso.
+        assert!(!contas(&m).falta && !m.parada(NOVA));
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(contas(&m).mudou_la);
+        // Quem viu o aviso e deu o segundo toque escolheu as daqui.
+        passar(&m, Jeito::Tela);
+        assert!(m.le(ANTES, "etc/shadow").unwrap().contains("bia:a"));
+        assert!(!contas(&m).mudou_la);
+    }
+
+    #[test]
+    fn conta_criada_na_que_ligou_por_fora_segura_a_busca_da_que_esta_em_dia() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        passar(&m, Jeito::Terminal);
+        conta(&m, "cris", 1000, "dela");
+        passar(&m, Jeito::Terminal);
+        assert!(contas(&m).falta && m.parada(NOVA));
+        m.fazer(Acao::Soltar).unwrap();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(!m.parada(NOVA));
+    }
+
+    /// A versão nova cuja conferência falhou, e a volta por fora.
+    #[test]
+    fn versao_nascida_que_nunca_conferiu_nao_se_perde() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.por(&m.pasta.path().join("x"), "");
+        // A máquina usava a de antes, e a nova nasceu dela.
+        for p in ["etc", "usr"] {
+            fs::create_dir_all(m.guardada(NOVA)).unwrap();
+            fs::rename(m.pasta.path().join(p), m.guardada(NOVA).join(p)).unwrap();
+            fs::rename(m.guardada(ANTES).join(p), m.pasta.path().join(p)).unwrap();
+        }
+        m.ligada.set(ANTES);
+        *m.lista.borrow_mut() = vec![ANTES];
+        m.fazer(Acao::Conferir).unwrap();
+        *m.lista.borrow_mut() = vec![NOVA, ANTES];
+        m.reiniciar();
+        conta(&m, "ana", 1000, "dela");
+        m.rodar(BOOTC, &["rollback"]).unwrap();
+        m.reiniciar();
+        m.fazer(Acao::Conferir).unwrap();
+        assert!(contas(&m).falta && m.parada(ANTES));
+    }
+
+    /// As contas vieram pela tela, a conferência falhou ao ligar, e a pessoa já mudou algo: continua em dia.
+    #[test]
+    fn a_conferencia_que_atrasa_nao_tira_a_versao_do_dia() {
+        let m = Maquina::com(&[NOVA, ANTES]);
+        m.fazer(Acao::Conferir).unwrap();
+        conta(&m, "bia", 1000, "a");
+        m.fazer(Acao::Voltar).unwrap();
+        m.reiniciar();
+        conta(&m, "bia", 1000, "b");
+        m.fazer(Acao::Conferir).unwrap();
+        assert_eq!(
+            (contas(&m).versao.as_str(), contas(&m).falta),
+            (ANTES, false)
+        );
+        passar(&m, Jeito::Tela);
+        assert!(m.le(NOVA, "etc/shadow").unwrap().contains("bia:b"));
     }
 
     #[test]
