@@ -23,6 +23,15 @@ function Grupo({ titulo, vazio, itens }: { titulo: string; vazio: string; itens:
   );
 }
 
+/** Uma frase só, e verdadeira: o que segue sozinho, o que espera um toque e o que espera a internet. */
+export function resumo({ fora, trazendo, parado, voltando, login }: { fora: boolean; trazendo: boolean; parado: boolean; voltando: boolean; login: boolean }): string {
+  if (fora) return "Sem internet agora. O que já voltou está aqui; o resto espera ela voltar.";
+  if (trazendo) return "O brain e os espaços estão chegando. Os logins são pedidos de novo de propósito, por segurança.";
+  if (parado) return "O que tem botão espera um toque seu. O resto chega sozinho.";
+  if (voltando) return "Pode começar a trabalhar: o que está voltando chega sozinho. Os logins são pedidos de novo de propósito, por segurança.";
+  return login ? "Falta entrar de novo. É pedido de propósito, por segurança." : "O que mora na nuvem já voltou. Falta só entrar de novo nos aplicativos.";
+}
+
 export function DeVolta({ estado, atualizar, escolherIa }: Props) {
   const [trazendo, setTrazendo] = useState(false);
   const [erro, setErro] = useState<ErroVisao | null>(null);
@@ -50,6 +59,7 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
   };
   const { f, pedir, tentar } = usarCodigo(ponte.githubIniciar, ponte.githubEsperar, () => void trazer(), false);
   const internet = useContext(InternetAgora);
+  const fora = internet?.tem === false;
   useNaVolta(erro?.tipo === "sem-internet", () => void trazer());
 
   const conectarGoogle = async () => {
@@ -67,13 +77,15 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
   const voltando: Item[] = [];
   const login: Item[] = [];
 
+  // Sem internet a lista dos espaços não chega, e calar sobre eles pareceria que não há nenhum.
+  if (fora && estado.espacos.length === 0) voltando.push({ nome: "Espaços", detalhe: "sem internet para ver quais são os seus", tom: "alerta" });
   const faltam = estado.espacos.filter((e) => e.estado === "trazer").map((e) => e.nome);
   const trazidos = estado.espacos.filter((e) => e.estado === "trazido").map((e) => e.nome);
   if (estado.brainRepo) voltou.push({ nome: "O seu brain", detalhe: "na pasta Brain" });
   if (trazidos.length) voltou.push({ nome: "Espaços", detalhe: trazidos.join(", ") });
   if (estado.githubLogin) {
     const nome = estado.brainRepo ? "Espaços" : "O seu brain";
-    if (trazendo) voltando.push({ nome, detalhe: "trazendo do GitHub" });
+    if (trazendo) voltando.push({ nome, detalhe: "trazendo do GitHub. Deixe esta janela aberta" });
     else if (!estado.brainRepo || faltam.length)
       voltando.push({ nome, detalhe: erro ? comVolta(erro, internet) : (estado.brainRepo ? faltam.join(", ") : "ainda não veio"), tom: erro ? "erro" : undefined, botao: { texto: erro ? "Tentar de novo" : "Trazer", acao: () => void trazer() } });
   } else {
@@ -91,6 +103,8 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
     login.push({ nome: "Google", detalhe: google.esperando ? "entre no navegador que abriu" : google.erro || "traz os seus documentos", tom: google.erro ? "erro" : undefined, botao: google.esperando ? undefined : { texto: google.erro ? "Tentar de novo" : "Entrar", acao: () => void conectarGoogle() } });
   else if (docs?.estado === "salvo") voltou.push({ nome: "Documentos", detalhe: "do seu Google Drive" });
   else if (docs?.estado === "problema") voltando.push({ nome: "Documentos", detalhe: docs.mensagem ?? "com problema", tom: "alerta" });
+  else if (fora) voltando.push({ nome: "Documentos", detalhe: "sem internet. Continua sozinho quando ela voltar", tom: "alerta" });
+  else if (docs?.estado === "desligado") voltando.push({ nome: "Documentos", detalhe: "ainda não começou. Começa sozinho" });
   else
     voltando.push({
       nome: "Documentos",
@@ -107,7 +121,7 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
         <Catavento tamanho={48} cor="var(--teal)" />
         <div>
           <Titulo palavra="volta">{estado.pessoa ? `Que bom ter você de volta, ${estado.pessoa.firstName}.` : "Que bom ter você de volta."}</Titulo>
-          <p>Este computador é novo. O que era seu está chegando.</p>
+          <p>Este computador é novo. Aqui está o que já voltou e o que falta.</p>
         </div>
         <Frequencia className="alto-onda" />
       </div>
@@ -116,7 +130,11 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
         <Grupo titulo="Está voltando" vazio="Nada no caminho agora." itens={voltando} />
         <Grupo titulo="Pede login de novo" vazio="Nada. Está tudo ligado." itens={login} />
       </div>
-      <p className="solto">Pode começar a trabalhar: o que está voltando chega sozinho. Os logins são pedidos de novo de propósito, por segurança.</p>
+      <section className="antiga" aria-label="A máquina antiga">
+        <p><b>A máquina antiga.</b> Downloads e o que ainda não tinha subido ficaram nela, e não voltam sozinhos. Está com você? Copie para Documentos e devolva a quem cuida das máquinas. Sumiu? Marque como perdida, em Seus computadores.</p>
+        <Botao tamanho="pequeno" aria-label="Ver os seus computadores no Tenancy" onClick={() => void ponte.abrirTenancy("/minha-conta")}>Seus computadores</Botao>
+      </section>
+      <p className="solto" role="status">{resumo({ fora, trazendo, parado: voltando.some((i) => i.botao), voltando: voltando.length > 0, login: !estado.githubLogin || !estado.googleConectado })}</p>
       <div className="acoes">
         <Botao variante="primario" onClick={async () => { await ponte.deVoltaConcluir(); await ponte.fechar(); }}>Abrir a mesa</Botao>
       </div>

@@ -102,6 +102,11 @@ body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--
 .grupo-item { box-sizing: border-box; min-height: 58px; padding: 8px 4px 8px 0; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
 .grupo-texto { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--ink2); }
 .grupo-texto b { display: block; font-size: 17px; }
+/* A máquina antiga: o que ficou nela e o que fazer. Uma linha com o botão, abaixo dos grupos. */
+.antiga { flex: none; display: flex; align-items: center; gap: 24px; border-top: 1px solid var(--line); padding-top: 12px; }
+.antiga p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.35; color: var(--ink2); }
+.antiga b { color: var(--ink); }
+.antiga .nv-botao { flex: none; }
 .andamento { display: flex; align-items: center; gap: 10px; }
 .barra { flex: 1; height: 2px; background: var(--line); display: flex; }
 .barra > span { background: var(--teal); transition: width var(--dur-estado) var(--curva); }

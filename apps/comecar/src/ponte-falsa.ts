@@ -37,6 +37,9 @@ const tela = (params.get("tela") ?? "passo1") as Tela;
 let atual: EstadoTela = { ...base, ...ABERTURAS[tela], tela };
 if (params.get("nova") === "antes") atual = { ...base, tela: "boas-vindas", boasVindas: { firstName: "Luan", area: null, primeiraTarefa: null } };
 
+/** Com `?rede=fora` a volta mostra o pior caso: nem a lista dos espaços chegou. */
+if (params.get("rede") === "fora") atual = { ...atual, espacos: [], sincronizar: null };
+
 let falha = params.get("falha");
 const FALHAS: Record<string, ErroVisao> = {
   rede: { tipo: "sem-internet", mensagem: "Sem internet. Nada do que você já fez se perdeu." },
@@ -57,7 +60,8 @@ const mudar = (m: Partial<EstadoTela>) => { atual = { ...atual, ...m }; };
 
 /** `?falha=rede`: a internet falta quando a tentativa falha e volta 2 segundos depois (`&volta=` muda, em ms). */
 const TEM: Internet = { tem: true, porque: null, desde: null, desdeQueLigou: false };
-let agora: Internet = TEM;
+/** `?rede=fora`: a janela abre sem internet, e ela não volta. */
+let agora: Internet = params.get("rede") === "fora" ? { tem: false, porque: "sem-rede", desde: null, desdeQueLigou: false } : TEM;
 const ouvintes = new Set<(i: Internet | null) => void>();
 const internetFica = (i: Internet) => { agora = i; ouvintes.forEach((f) => f(i)); };
 export const internet = async () => agora;

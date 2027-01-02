@@ -69,5 +69,5 @@ export const lojaInstalar = async (id: string) => {
 export const lojaCompleta = async () => {
   if (q.get("completa") === "sem") throw "nenhuma loja instalada";
 };
-export const esqueci = async (): Promise<Esqueci> => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156"></svg>', titulo: "Esqueceu a senha?", linha: "Exemplo, dados fictícios." });
+export const esqueci = async (): Promise<Esqueci> => ({ svg: '<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156"></svg>', titulo: "Esqueceu a senha?", linha: "Só quem administra troca a senha deste computador. Aponte o celular para o código: ele abre um chamado no Tenancy já dizendo que é o notebook de exemplo." });
 export const novidades = async (): Promise<Novidade[]> => [{ versao: "1.0.4", linha: "Exemplo de novidade." }];

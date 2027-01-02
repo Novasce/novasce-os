@@ -106,7 +106,7 @@ test("no fim, ligar e trocar a ficha não mexem na lista, na janela menor també
   expect(await lista()).toEqual(antes);
 });
 
-for (const busca of ["tela=boas-vindas", "nova=antes", "tela=passo1&parado=1", "tela=passo2", "tela=passo3", "tela=de-volta"])
+for (const busca of ["tela=boas-vindas", "nova=antes", "tela=passo1&parado=1", "tela=passo2", "tela=passo3", "tela=de-volta", "tela=de-volta&rede=fora"])
   test(`cabe na janela menor, ${busca}`, async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 560 });
     await abrir(page, busca);
