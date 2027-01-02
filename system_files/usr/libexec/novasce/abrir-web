@@ -3,6 +3,10 @@
 # Uso: abrir-web tenancy|material|claude|chatgpt|gemini|whatsapp
 set -euo pipefail
 
+# O Tenancy instalado passa na frente do da web também no ícone da mesa padrão.
+if [ "${1:-}" = tenancy ] && flatpak info com.novasce.Tenancy >/dev/null 2>&1; then
+  exec flatpak run com.novasce.Tenancy
+fi
 URL=$(/usr/bin/novasce-sinal url "${1:?diga qual app}")
 if flatpak info com.google.Chrome >/dev/null 2>&1; then
   exec flatpak run com.google.Chrome --no-default-browser-check --app="$URL"

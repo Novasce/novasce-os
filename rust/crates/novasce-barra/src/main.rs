@@ -3,9 +3,7 @@ mod servico {
     use novasce_barra::atualizacao::{self, args_reiniciar, decidir, EstadoAviso, Passo};
     use novasce_barra::busca::{self, alvo_de_id, Alvo, ItemIndice};
     use novasce_barra::janela::{tela_da_classe, SCRIPT};
-    use novasce_barra::manha::{
-        self, deve_abrir, dia_de_trabalho, tenancy_responde, EstadoManha, AVISO_FORA,
-    };
+    use novasce_barra::manha::{self, tenancy_responde, Mesa, AVISO_FORA};
     use novasce_barra::partida::esperar_config;
     use novasce_barra::segurada;
     use novasce_barra::volta::{self, rodada};
@@ -13,9 +11,9 @@ mod servico {
     use novasce_casa::caminhos::Caminhos;
     use novasce_casa::chaveiro::{Chaveiro, ChaveiroSistema, CONTA_TENANCY};
     use novasce_casa::config_casa::ConfigCasa;
-    use novasce_casa::nucleo::Config;
+    use novasce_casa::nucleo::{ler_papel, Config, CAMINHO_PAPEL};
     use novasce_casa::sistema::{agora_unix, conta_atual, status_ostree};
-    use novasce_casa::{descobertas, json_atomico, preferencias, versoes};
+    use novasce_casa::{descobertas, json_atomico, versoes};
     use novasce_chamados::fila::Fila;
     use novasce_chamados::pedido::{rota_para, Correio, Rota};
     use novasce_chamados::registro::Registro;
@@ -117,7 +115,7 @@ mod servico {
             let t = if self.fora {
                 AVISO_FORA
             } else {
-                "Ajuda · abre um chamado com a Novasce"
+                "Ajuda: abre um chamado com a Novasce"
             };
             ksni::ToolTip {
                 title: t.into(),
@@ -427,22 +425,54 @@ mod servico {
     }
 
     // ---------- Meu dia ----------
-    fn tentar_manha(ctx: &Ctx, ajuda: &ksni::Handle<AjudaSinal>) -> bool {
-        let pref = preferencias::ler(&ctx.c);
-        let mut e: EstadoManha = json_atomico::ler(&manha::caminho(&ctx.c));
-        let hoje = dia_de_trabalho(chrono::Local::now().naive_local());
-        if !deve_abrir(pref.manha, ctx.conta_sede, &e, hoje) {
-            return true;
+    /// Por que tentar agora.
+    enum Sinal {
+        /// A pessoa chegou: destrancou a tela ou acordou o computador.
+        Chegou,
+        Internet,
+    }
+
+    struct EstaMesa<'a> {
+        ctx: &'a Ctx,
+        internet: &'a Vigia,
+    }
+    impl Mesa for EstaMesa<'_> {
+        fn tem_pessoa(&self) -> bool {
+            // O papel pode mudar com a pessoa dentro: lê a cada vez.
+            manha::tem_pessoa(self.ctx.conta_sede, ler_papel(CAMINHO_PAPEL.as_ref()))
         }
-        if tenancy_responde(&ctx.web) {
-            let _ = abrir_tenancy(&ctx.web, "/meu-dia");
-            e.ultimo_dia = Some(hoje.to_string());
-            let _ = json_atomico::gravar(&manha::caminho(&ctx.c), &e);
-            ajuda.update(|a: &mut AjudaSinal| a.fora = false);
-            true
-        } else {
-            ajuda.update(|a: &mut AjudaSinal| a.fora = true);
-            false
+        fn sem_rede(&self) -> bool {
+            self.internet.sem_rede()
+        }
+        fn responde(&self) -> bool {
+            let sim = tenancy_responde(&self.ctx.web);
+            if sim {
+                self.internet.respondeu();
+            }
+            sim
+        }
+        fn abrir(&self) -> Result<(), String> {
+            abrir_tenancy(&self.ctx.web, "/meu-dia")
+        }
+        fn oferecer(&self) -> Result<(), String> {
+            let aviso = notify_rust::Notification::new()
+                .appname("Novasce OS")
+                .icon("novasce-tenancy")
+                .summary("O seu dia está pronto")
+                .body("O Meu dia mostra a coisa que fecha hoje.")
+                .action("abrir", "Abrir o Meu dia")
+                .timeout(notify_rust::Timeout::Never)
+                .show()
+                .map_err(|e| e.to_string())?;
+            let web = self.ctx.web.clone();
+            std::thread::spawn(move || {
+                aviso.wait_for_action(|acao| {
+                    if acao == "abrir" {
+                        let _ = abrir_tenancy(&web, "/meu-dia");
+                    }
+                })
+            });
+            Ok(())
         }
     }
 
@@ -451,7 +481,7 @@ mod servico {
         interface: &'static str,
         membro: &'static str,
         valor: bool,
-        tx: Sender<()>,
+        tx: Sender<Sinal>,
     ) {
         std::thread::spawn(move || -> zbus::Result<()> {
             let con = barramento()?;
@@ -462,7 +492,7 @@ mod servico {
                 .build();
             for m in zbus::blocking::MessageIterator::for_match_rule(regra, &con, Some(16))? {
                 if m?.body().deserialize::<bool>().ok() == Some(valor) {
-                    let _ = tx.send(());
+                    let _ = tx.send(Sinal::Chegou);
                 }
             }
             Ok(())
@@ -470,10 +500,10 @@ mod servico {
     }
 
     fn ciclo_manha(ctx: Ctx, ajuda: ksni::Handle<AjudaSinal>) {
-        let (tx, rx) = channel::<()>();
+        let (tx, rx) = channel::<Sinal>();
         let volta = tx.clone();
         let internet = Vigia::nova(move || {
-            let _ = volta.send(());
+            let _ = volta.send(Sinal::Internet);
         });
         ouvir_sinal(
             zbus::blocking::Connection::session,
@@ -489,26 +519,26 @@ mod servico {
             false,
             tx,
         );
-        let mut falhas = if tentar_manha(&ctx, &ajuda) { 0 } else { 1 };
+        let mesa = EstaMesa {
+            ctx: &ctx,
+            internet: &internet,
+        };
+        let mut chegou = Instant::now();
         loop {
-            let espera = if falhas > 0 && falhas < 24 {
-                Duration::from_secs(300)
-            } else {
-                Duration::from_secs(3600)
+            let agora = chrono::Local::now().naive_local();
+            let r = manha::tentar(&ctx.c, &mesa, agora, chegou.elapsed());
+            // Sem internet, quem diz é a mesa: o Tenancy só leva a culpa com ela de pé.
+            let fora = r == manha::Resultado::Fora && internet.tem() != Some(false);
+            ajuda.update(move |a: &mut AjudaSinal| a.fora = fora);
+            let sinal = match manha::proxima(r, chegou.elapsed()) {
+                Some(espera) => rx.recv_timeout(espera).ok(),
+                None => match rx.recv() {
+                    Ok(s) => Some(s),
+                    Err(_) => return,
+                },
             };
-            let veio_sinal = rx.recv_timeout(espera).is_ok();
-            if veio_sinal {
-                falhas = 0;
-            } else if internet.sem_rede() {
-                // Sem rede nenhuma, tentar é à toa: a volta dela é um dos sinais.
-                continue;
-            }
-            if veio_sinal || (falhas > 0 && falhas < 24) {
-                falhas = if tentar_manha(&ctx, &ajuda) {
-                    0
-                } else {
-                    falhas + 1
-                };
+            if matches!(sinal, Some(Sinal::Chegou)) {
+                chegou = Instant::now();
             }
         }
     }

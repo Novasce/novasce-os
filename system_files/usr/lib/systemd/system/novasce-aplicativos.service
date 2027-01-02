@@ -1,0 +1,14 @@
+[Unit]
+Description=Novasce OS: os aplicativos da casa chegam quando a internet voltar
+ConditionPathExists=/usr/bin/flatpak
+# Depois do pedido que o Aurora faz ao ligar. Este não segura a máquina: quem espera a rede é o programa, já ligado.
+After=flatpak-preinstall.service novasce-internet.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/novasce/aplicativos-na-volta
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

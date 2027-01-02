@@ -112,6 +112,83 @@ class Cara(unittest.TestCase):
             self.assertNotIn('["novasce-tenancy", "Tenancy"', texto, peca)
 
     @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_com_o_tenancy_instalado_ia_e_notas_sao_portas_dele(self):
+        """Sem ele, são o Claude e o Obsidian. Com ele, abrem o programa, e a janela aparece só no lugar do Tenancy."""
+        r = self.no_node("com.novasce.linha/contents/ui/main.qml", [r"readonly property var apps: (\[[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)", r"readonly property var portas: ([^\n]*)",
+            r"\n    (function lugar[^\n]*)", r"\n            (function abrePorta\(.*?\n            \})\n", r"launcherList: ([^\n]*)"], """
+            const base = ["novasce-tenancy", "novasce-whatsapp", "novasce-claude", "org.kde.dolphin", "com.google.Chrome", "md.obsidian.Obsidian", "novasce-ajustes"];
+            for (const temos of [base, base.concat("com.novasce.Tenancy"), ["com.novasce.Tenancy"]]) {
+                const StandardPaths = { locate: (_, a) => temos.includes(a.slice(13, -8)) ? a : "" };
+                const apps = @0, portas = @1, lista = (raiz => @4)({ apps, portas }); @2
+                const raiz = { apps, lugar }, moram = { count: lista.length, itemAt: i => ({ vez: lugar(lista[i]) }) };
+                const tarefas = { makeModelIndex: i => i, requestActivate: i => aberto.push(lista[i]) }, aberto = []; @3
+                portas.forEach(abrePorta);
+                r.push([apps.map(a => a[1]).join(" "), lista.length, aberto, lugar("applications:md.obsidian.Obsidian.desktop")]) }""")
+        tenancy = "applications:com.novasce.Tenancy.desktop"
+        self.assertEqual(r[0], ["Tenancy WhatsApp Claude Arquivos Internet Notas Ajustes", 7, [], 5])
+        self.assertEqual(r[1], ["Tenancy WhatsApp IA Arquivos Internet Notas Ajustes", 5, [tenancy, tenancy], -1])
+        self.assertEqual(r[2], ["Tenancy IA Notas", 1, [tenancy, tenancy], -1], "sem o Claude e o Obsidian as portas continuam")
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_na_busca_ia_e_notas_abrem_o_tenancy_e_os_de_antes_seguem_pelo_nome(self):
+        f = r"\n    (function %s\(.*?\n    \})\n"
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
+            [f % "arruma", linha % "liso", linha % "peso", r"readonly property var portas: ([^\n]*)", r"readonly property var daCasa: (\[[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)", linha % "app"], """
+            for (const temos of [["novasce-tenancy", "novasce-claude", "md.obsidian.Obsidian"], ["com.novasce.Tenancy", "novasce-tenancy", "novasce-claude", "md.obsidian.Obsidian"]]) {
+                const StandardPaths = { locate: (_, a) => temos.includes(a.slice(13, -8)) ? a : "" }, Milou = { ResultsModel: {} }, Qt = {}, TaskManager = { AbstractTasksModel: {} };
+                const portas = @3, daCasa = @4, atalhos = { count: daCasa.length, makeModelIndex: i => i, data: i => "applications:" + daCasa[i][0] + ".desktop" };
+                let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, figura = n => n, achaArquivos = () => [], busca = { rowCount: () => 0 };
+                @1; @2; @5; @0;
+                for (termo of ["ia", "nota", "obs", "clau", "ten"]) { arruma(); r.push(itens.map(i => i.nome + ", " + i.tipo + ", " + daCasa[i.casa][0])) } }""")
+        self.assertEqual(r[:5], [[], ["Notas, Aplicativo, md.obsidian.Obsidian"], [], ["Claude, Aplicativo, novasce-claude"], ["Tenancy, Aplicativo, novasce-tenancy"]])
+        self.assertEqual(r[5:], [["IA, Tenancy, com.novasce.Tenancy"], ["Notas, Tenancy, com.novasce.Tenancy"], ["Obsidian, Aplicativo, md.obsidian.Obsidian"],
+                                 ["Claude, Aplicativo, novasce-claude"], ["Tenancy, Aplicativo, com.novasce.Tenancy"]])
+
+    def de_mentira(self, **programas):
+        """Uma pasta com programas de mentira na frente do PATH. Cada um anota o que lhe pediram."""
+        pasta = Path(self.tmp.name) / "bin"
+        pasta.mkdir(exist_ok=True)
+        for nome, corpo in programas.items():
+            p = pasta / nome.replace("_", "-")
+            p.write_text(f'#!/bin/bash\necho "{p.name} $*" >>"{pasta}/pedidos"\n{corpo}\n')
+            p.chmod(0o755)
+        (pasta / "pedidos").write_text("")
+        return pasta, lambda: (pasta / "pedidos").read_text().splitlines()
+
+    def test_o_icone_do_tenancy_abre_o_instalado_e_sem_ele_a_pagina(self):
+        programa = (RAIZ / "system_files/usr/libexec/novasce/abrir-web").read_text()
+        for tem, qual, fim in [("com.novasce.Tenancy com.google.Chrome", "tenancy", "flatpak run com.novasce.Tenancy"),
+                               ("com.google.Chrome", "tenancy", "flatpak run com.google.Chrome --no-default-browser-check --app=https://t.exemplo.invalid"),
+                               ("", "tenancy", "xdg-open https://t.exemplo.invalid"),
+                               ("com.novasce.Tenancy com.google.Chrome", "claude", "flatpak run com.google.Chrome --no-default-browser-check --app=https://t.exemplo.invalid")]:
+            pasta, pedidos = self.de_mentira(flatpak=f'[ "$1" != info ] || [[ " {tem} " == *" $2 "* ]]', xdg_open="", novasce_sinal="echo https://t.exemplo.invalid")
+            subprocess.run(["bash", "-c", programa.replace("/usr/bin/novasce-sinal", "novasce-sinal"), "abrir-web", qual], check=True, env={"PATH": f"{pasta}:/usr/bin:/bin"})
+            self.assertEqual(pedidos()[-1], fim, tem)
+
+    def test_sem_rede_ao_ligar_os_aplicativos_chegam_na_volta(self):
+        programa = RAIZ / "system_files/usr/libexec/novasce/aplicativos-na-volta"
+        pasta = Path(self.tmp.name) / "bin"
+        for rede, pede, saida, vezes in [("exit 0", "exit 0", 0, 1),  # a internet voltou e tudo chegou
+                                         (f'[ "$1" = esperar ] || [ "$(grep -c ^flatpak "{pasta}/pedidos")" -ge 2 ]', "exit 0", 0, 2),  # caiu no meio: pede de novo
+                                         ("exit 0", "exit 1", 1, 6)]:  # o Flatpak recusa sempre: desiste e diz
+            pasta, pedidos = self.de_mentira(flatpak=pede, internet=rede)
+            r = subprocess.run(["bash", programa], capture_output=True, text=True, env={"PATH": f"{pasta}:/usr/bin:/bin", "NOVASCE_INTERNET": str(pasta / "internet"), "NOVASCE_ESPERA": "0"})
+            self.assertEqual((r.returncode, pedidos().count("flatpak preinstall --system -y --noninteractive")), (saida, vezes))
+            self.assertEqual(pedidos()[0], "internet esperar", "primeiro espera, depois pede")
+
+    def test_o_canal_do_tenancy_vai_inteiro_ou_nao_vai(self):
+        """Os dois arquivos moram juntos: parados em build_files/tenancy, ou ligados em /usr/share/flatpak."""
+        import base64
+        parados = [RAIZ / "build_files/tenancy" / n for n in ("novasce.flatpakrepo", "novasce-tenancy.preinstall")]
+        ligados = [SHARE / "flatpak/remotes.d/novasce.flatpakrepo", SHARE / "flatpak/preinstall.d/novasce-tenancy.preinstall"]
+        self.assertIn([p.exists() for p in parados + ligados], ([True, True, False, False], [False, False, True, True]))
+        canal, pede = [p.read_text() for p in parados + ligados if p.exists()]
+        self.assertRegex(canal, r"(?m)^Url=https://")
+        self.assertGreater(len(base64.b64decode(re.search(r"(?m)^GPGKey=(.+)$", canal).group(1), validate=True)), 500, "sem a chave, o Flatpak não confere assinatura")
+        self.assertIn("[Flatpak Preinstall com.novasce.Tenancy]\nBranch=", pede)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
     def test_ajustes_abre_os_da_casa_e_o_painel_do_kde_continua_na_busca(self):
         base = r"readonly property var %s: (%s[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)"
         js = """for (const temos of [["novasce-ajustes", "systemsettings", "com.novasce.Tenancy", "novasce-tenancy"], ["systemsettings"]]) {
@@ -120,8 +197,8 @@ class Cara(unittest.TestCase):
         linha = self.no_node("com.novasce.linha/contents/ui/main.qml", [base % ("apps", r"\[")], js + 'r.push(@0.filter(a => a[1] === "Ajustes").map(a => a[0])[0]) }')
         # Numa imagem sem os Ajustes da casa, o do KDE continua no lugar.
         self.assertEqual(linha, ["novasce-ajustes", "systemsettings"])
-        busca = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [base % ("daCasa", r"\["), r"readonly property var reservas: ([^\n]*)"],
-            js + 'const daCasa = @0; r.push([daCasa.find(a => a[1] === "Ajustes")[0], @1]) }')
+        busca = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [base % ("daCasa", r"\["), r"readonly property var reservas: ([^\n]*)", r"readonly property var portas: ([^\n]*)"],
+            js + 'const portas = @2, daCasa = @0; r.push([daCasa.find(a => a[1] === "Ajustes")[0], @1]) }')
         # O Tenancy da web some da busca; o painel completo do KDE ainda se acha pelo nome dele.
         self.assertEqual(busca, [["novasce-ajustes", ["novasce-tenancy"]], ["systemsettings", ["novasce-ajustes"]]])
 
@@ -428,7 +505,7 @@ class Cara(unittest.TestCase):
         linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
         r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
             [f % "arruma", linha % "liso", linha % "peso", linha % "caminho", r"readonly property var fontes: (\[[^\n]*\])"], f"const tudo = {json.dumps(do_kde)}; let doKde = [];" + """
-            let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, fontes = @4, reservas = ["novasce-tenancy"];
+            let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, fontes = @4, reservas = ["novasce-tenancy"], portas = [["IA", "ia"], ["Notas", "notas"]];
             const Milou = { ResultsModel: { IdRole: 0, UrlsRole: 2, CategoryRole: 3 } }, Qt = { DisplayRole: 1, DecorationRole: 4 }, TaskManager = { AbstractTasksModel: {} };
             const busca = { rowCount: () => doKde.length, index: i => i, data: (i, papel) => papel === 2 ? (doKde[i][2] ? ["file:///usr/share/applications/" + doKde[i][2] + ".desktop"] : []) : doKde[i][papel] };
             const casa = ["com.novasce.Tenancy", "Tenancy", "tenancy"], atalhos = { count: 1, makeModelIndex: i => i, data: () => casa[0] }, app = () => casa, figura = n => n, achaArquivos = () => [];

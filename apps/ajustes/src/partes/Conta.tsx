@@ -17,7 +17,7 @@ export function Conta({ semRede }: { semRede: boolean }) {
     setMarcado(null);
   };
   return (
-    <Moldura parte="conta" titulo="A sua conta" resumo="Quem está usando o computador agora." leitura={leitura} pedido={pedido} semRede={semRede && c && !c.daSala ? "Sem internet. O Meu dia abre quando ela voltar." : null} esqueleto={3}>
+    <Moldura parte="conta" titulo="A sua conta" resumo="Quem está usando o computador agora." leitura={leitura} pedido={pedido} semRede={semRede && c && !c.daSala ? "Sem internet. O Meu dia espera ela voltar." : null} esqueleto={3}>
       {c ? (
         <div className="conta">
           <div className="quem">

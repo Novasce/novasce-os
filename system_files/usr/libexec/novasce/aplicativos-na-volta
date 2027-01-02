@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# Os aplicativos que vêm com a casa (/usr/share/flatpak/preinstall.d) chegam quando a máquina liga. Sem rede nessa hora,
+# o Flatpak diz "Nothing to do", sai com 0 e só tentaria na próxima vez que a máquina ligasse. Aqui se espera a internet
+# e se pede de novo. Com tudo instalado, ou com o que a pessoa tirou, não faz nada nem usa a rede.
+set -uo pipefail
+
+INTERNET=${NOVASCE_INTERNET:-/usr/libexec/novasce/novasce-internet}
+ESPERA=${NOVASCE_ESPERA:-300}
+
+for _ in 1 2 3 4 5 6; do
+  "$INTERNET" esperar </dev/null || sleep "$ESPERA"
+  # Só conta com a internet de pé depois do pedido: caiu no meio, espera a volta e pede de novo.
+  if flatpak preinstall --system -y --noninteractive </dev/null && "$INTERNET" agora </dev/null >/dev/null; then
+    exit 0
+  fi
+  sleep "$ESPERA"
+done
+echo "Os aplicativos da casa não terminaram de chegar. A próxima vez que a máquina ligar tenta de novo." >&2
+exit 1

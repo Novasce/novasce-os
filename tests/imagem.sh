@@ -135,6 +135,19 @@ done
 for app in com.google.Chrome md.obsidian.Obsidian com.bitwarden.desktop; do
   conferir "pré-instala $app" grep -q "\[Flatpak Preinstall $app\]" /usr/share/flatpak/preinstall.d/novasce-*.preinstall
 done
+# O Tenancy instalado (docs/tenancy-instalado.md). Enquanto o canal dele não tem o aplicativo, os dois arquivos ficam fora.
+conferir "o Flatpak da imagem instala os da casa ao ligar" sh -c "flatpak preinstall --help && systemctl --root=/ is-enabled flatpak-preinstall.service"
+conferir "sem rede ao ligar, os aplicativos chegam na volta" test "$(systemctl --root=/ is-enabled novasce-aplicativos.service 2>/dev/null)" = enabled
+conferir "a unidade dos aplicativos é válida" systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/novasce-aplicativos.service
+CANAL=/usr/share/flatpak/remotes.d/novasce.flatpakrepo PRE=/usr/share/flatpak/preinstall.d/novasce-tenancy.preinstall
+if [ -e "$CANAL" ] || [ -e "$PRE" ]; then
+  conferir "pré-instala o Tenancy" grep -q '\[Flatpak Preinstall com.novasce.Tenancy\]' "$PRE"
+  conferir "o canal do Tenancy é https" grep -q '^Url=https://' "$CANAL"
+  # O próprio Flatpak lê o arquivo e diz se confere a assinatura do que vier de lá.
+  conferir "o Flatpak confere a assinatura do canal do Tenancy" sh -c "flatpak remotes --system --columns=name,options | grep '^novasce' | grep -v no-gpg-verify"
+else
+  echo "aviso o Tenancy instalado ainda não vem na imagem: o ícone abre a página (docs/tenancy-instalado.md)"
+fi
 conferir "Chrome é o navegador do KDE" grep -qx 'BrowserApplication=com.google.Chrome.desktop' "$PERFIL/kdeglobals"
 for lista in /etc/xdg/mimeapps.list "$PERFIL/mimeapps.list" "$PERFIL/kde-mimeapps.list"; do
   conferir "Chrome abre https em ${lista}" grep -qx 'x-scheme-handler/https=com.google.Chrome.desktop;' "$lista"
