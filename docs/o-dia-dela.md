@@ -94,4 +94,4 @@ Com o `/etc/novasce/sem-coletor`, o serviço não roda e o dia não vai: a pági
 5. Noutra conta, anotar "Teste dois" com `"pessoal":true`: a página diz "uma sessão pessoal de" e o nome, sem o título.
 6. Anotar "Teste três" como `rodando` com o processo, e fechar esse terminal: em um minuto, "caiu".
 7. Reiniciar com uma `espera` aberta: ela continua no alto.
-8. `journalctl -b | grep -i "avc.*denied" | grep novasce`: nada. Apagar os testes: `sudo rm /var/lib/novasce-dia/*`.
+8. `journalctl -b | grep -i "avc.*denied" | grep novasce`: nada. Apagar os testes: `sudo sh -c 'rm /var/lib/novasce-dia/*'`. Da página eles saem em dois dias.
