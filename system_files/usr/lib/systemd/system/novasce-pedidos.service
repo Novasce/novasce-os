@@ -1,0 +1,45 @@
+# Traz para uma pasta os pedidos que as pessoas puseram na fila desta máquina. Não abre sessão nenhuma. Quem chama é o
+# novasce-pedidos.timer, que NASCE DESLIGADO. docs/pedir-algo-a-ela.md
+[Unit]
+Description=Novasce OS: a fila de pedidos desta máquina
+# A pasta da conta agentes: sem ela não há grupo para ler a fila, e nada liga.
+ConditionPathExists=/var/lib/novasce-agentes
+
+[Service]
+Type=oneshot
+# Quem confere o papel é o programa: fora da que trabalha sozinha ele não pergunta nada e esvazia a pasta. Uma condição
+# aqui o impediria de limpar o que ficou quando o papel muda.
+ExecStart=/usr/bin/novasce-sinal pedidos
+TimeoutStartSec=1min
+# A pasta é do root, e só a conta agentes lê: o texto é de quem pediu.
+Group=agentes
+StateDirectory=novasce-pedidos
+StateDirectoryMode=0750
+UMask=0027
+LogRateLimitIntervalSec=1h
+LogRateLimitBurst=40
+# É root só para ler o token (0600, na pasta 0700), e não tem nenhum poder de root além desse.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# O shadow não entra aqui: ver novasce-sinal-minuto.service.
+InaccessiblePaths=-/etc/NetworkManager -/etc/ssh -/var/lib/NetworkManager -/var/lib/novasce-agentes -/var/lib/novasce-dia
+InaccessiblePaths=-/sysroot -/ostree
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

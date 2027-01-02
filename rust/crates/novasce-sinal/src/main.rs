@@ -11,7 +11,7 @@ use novasce_core::sistema::{
 };
 use novasce_core::tenancy::{responde, ClienteTenancy, ErroTenancy};
 use novasce_core::token::GuardaDoToken;
-use novasce_sinal::{dia, minuto};
+use novasce_sinal::{dia, minuto, pedidos};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -42,6 +42,12 @@ enum Comando {
         #[arg(long, hide = true, default_value = "/")]
         raiz: PathBuf,
     },
+    /// Traz a fila do Tenancy para uma pasta que só a conta dos agentes lê. Não abre sessão nenhuma. Ver docs/pedir-algo-a-ela.md.
+    Pedidos {
+        /// Só para o teste: outra pasta no lugar de `/`.
+        #[arg(long, hide = true, default_value = "/")]
+        raiz: PathBuf,
+    },
     /// Registra esta máquina no Tenancy pelo terminal (precisa de sudo).
     Pair,
     /// Imprime uma URL da casa: tenancy, material, sala, claude, chatgpt, gemini ou whatsapp.
@@ -55,6 +61,7 @@ fn main() -> ExitCode {
     match &cli.comando {
         Comando::Minuto { raiz } => return de_minuto_em_minuto(raiz),
         Comando::Dia { raiz } => return anotar_no_dia(raiz),
+        Comando::Pedidos { raiz } => return trazer_os_pedidos(raiz),
         _ => {}
     }
     let config = match Config::carregar() {
@@ -84,7 +91,9 @@ fn main() -> ExitCode {
         }
         Comando::Heartbeat => heartbeat(&config),
         Comando::Pair => pair(&config),
-        Comando::Minuto { .. } | Comando::Dia { .. } => unreachable!("já saiu lá em cima"),
+        Comando::Minuto { .. } | Comando::Dia { .. } | Comando::Pedidos { .. } => {
+            unreachable!("já saiu lá em cima")
+        }
     }
 }
 
@@ -133,6 +142,19 @@ fn anotar_no_dia(raiz: &Path) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// Diz só quantos e como: o texto de um pedido nunca vai para o registro.
+fn trazer_os_pedidos(raiz: &Path) -> ExitCode {
+    match pedidos::trazer(raiz, minuto::segundos_de_1970()) {
+        Ok(Some(mudou)) => println!("{mudou}"),
+        Ok(None) => {}
+        Err(erro) => {
+            eprintln!("{erro}");
+            return ExitCode::from(1);
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn heartbeat(config: &Config) -> ExitCode {

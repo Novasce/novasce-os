@@ -48,6 +48,7 @@ fn do_comeco_ao_fim_com_as_horas_certas() {
         comecou_em: AGORA,
         mudou_em: Some(AGORA),
         resultado: None,
+        pedido: None,
     };
     assert_eq!(ler(p, AGORA + 90, BOOT), std::slice::from_ref(&esperado));
 
@@ -182,6 +183,7 @@ fn passando_do_teto_as_contas_dividem_o_lugar() {
         comecou_em: AGORA,
         mudou_em: Some(AGORA),
         resultado: None,
+        pedido: None,
     };
     let cheia = (0..100).map(|i| uma(format!("1-{i}"), EstadoNoDia::Espera));
     let outra = (0..3).map(|i| uma(format!("2-{i}"), EstadoNoDia::Terminou));
@@ -470,4 +472,66 @@ fn arquivo_de_outro_dono_com_este_numero_nao_aparece_nem_conta() {
     let mut titulos: Vec<_> = dia.iter().filter_map(|s| s.titulo.as_deref()).collect();
     titulos.sort_unstable();
     assert_eq!(titulos, ["Da 1001", "Dela"]);
+}
+
+/// O pedido da fila que a sessão faz: vai o id, nunca o texto, e nunca na pessoal.
+#[test]
+fn a_sessao_diz_de_que_pedido_e() {
+    const PEDIDO: &str = "11111111-2222-4333-8444-555555555555";
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    let comeca = format!(
+        r#"{{"id":"n1","estado":"rodando","titulo":"Textos","pessoal":false,"pedido":"{PEDIDO}"}}"#
+    );
+    diz(p, AGORA, &comeca);
+    // Quem termina não precisa dizer de novo.
+    diz(p, AGORA + 60, r#"{"id":"n1","estado":"terminou"}"#);
+    assert_eq!(ler(p, AGORA + 60, BOOT)[0].pedido.as_deref(), Some(PEDIDO));
+    diz(
+        p,
+        AGORA + 70,
+        r#"{"id":"n1","estado":"terminou","pessoal":true}"#,
+    );
+    assert_eq!(ler(p, AGORA + 70, BOOT)[0].pedido, None);
+    assert!(!no_disco(p).contains(PEDIDO));
+    // Outra sessão com o mesmo id, depois de acabada, não herda o pedido.
+    diz(p, AGORA + 80, &comeca);
+    diz(p, AGORA + 90, r#"{"id":"n1","estado":"terminou"}"#);
+    diz(
+        p,
+        AGORA + 99,
+        r#"{"id":"n1","estado":"rodando","pessoal":false}"#,
+    );
+    assert_eq!(ler(p, AGORA + 99, BOOT)[0].pedido, None);
+
+    for ruim in [
+        "o texto inteiro",
+        "",
+        "11111111-2222-4333-8444-55555555555G",
+        "../x",
+    ] {
+        let aviso: Aviso = serde_json::from_value(
+            serde_json::json!({"id": "n2", "estado": "rodando", "pedido": ruim}),
+        )
+        .unwrap();
+        assert!(anotar(p, eu(), aviso, AGORA, BOOT).is_err(), "{ruim}");
+    }
+}
+
+/// Sem pedido, o relato é o de antes, e a anotação de uma versão anterior continua valendo.
+#[test]
+fn sem_pedido_o_relato_nao_muda() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path();
+    diz(
+        p,
+        AGORA,
+        r#"{"id":"n1","estado":"rodando","pessoal":false}"#,
+    );
+    let relato = serde_json::to_value(ler(p, AGORA, BOOT)).unwrap();
+    assert!(relato[0].get("pedido").is_none(), "{relato}");
+    let antiga = no_disco(p).replace(r#","pedido":null"#, "");
+    assert!(!antiga.contains("pedido"));
+    std::fs::write(p.join(format!("{}-n1.json", eu())), antiga).unwrap();
+    assert_eq!(ler(p, AGORA, BOOT).len(), 1);
 }
