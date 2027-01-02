@@ -5,6 +5,10 @@
 #   sudo bash instalador/gerar.sh [as-duas|nvidia|padrao]
 # Sai em /var/lib/novasce-instalador/: o ISO, o .sha256 e um .txt com a versão e o digest.
 #
+# Só até o manifesto (a lista do que entra no ISO): baixa e confere a imagem e para antes de montar.
+# Leva poucos minutos e é o que o CI roda. Usa as mesmas funções do caminho inteiro:
+#   sudo bash instalador/gerar.sh --ate-manifesto [as-duas|nvidia|padrao]
+#
 # Só escreve a configuração do builder, sem root e sem podman (é o que o teste usa):
 #   bash instalador/gerar.sh --so-config <pasta> <nvidia|padrao>
 #
@@ -24,6 +28,8 @@ SAIDA=${NOVASCE_SAIDA:-/var/lib/novasce-instalador}
 CHAVE=/usr/lib/pki/containers/novasce-os.pub
 ANEXOS=/etc/containers/registries.d/novasce-os.yaml
 LIVRE_MIN_GB=45
+# Até o manifesto não nasce ISO: basta caber a imagem.
+LIVRE_MIN_MANIFESTO_GB=20
 
 variantes() {
   case "${1:-as-duas}" in
@@ -89,6 +95,7 @@ escrever_politica() {
 }
 
 conferir_maquina() {
+  local minimo=$1
   [ "$(id -u)" -eq 0 ] || { echo "Rode como root: sudo bash $0" >&2; exit 1; }
   [ "$(uname -m)" = x86_64 ] || { echo "O instalador é x86_64; esta máquina é $(uname -m)." >&2; exit 1; }
   local falta=""
@@ -103,7 +110,7 @@ conferir_maquina() {
   local raiz
   raiz=$(df -BG --output=avail /var/lib/containers 2>/dev/null | tail -n 1 | tr -dc 0-9)
   echo "Espaço livre: ${livre} GB em $SAIDA, ${raiz:-?} GB em /var/lib/containers."
-  [ "$livre" -ge "$LIVRE_MIN_GB" ] || { echo "Precisa de ${LIVRE_MIN_GB} GB livres." >&2; exit 1; }
+  [ "$livre" -ge "$minimo" ] || { echo "Precisa de ${minimo} GB livres." >&2; exit 1; }
 }
 
 baixar() {
@@ -112,20 +119,11 @@ baixar() {
   podman pull --signature-policy "$politica" "$ref"
 }
 
-gerar_iso() {
-  local variante=$1 trabalho=$2
-  local ref="${IMAGEM}:stable-${variante}"
-  local pasta="$trabalho/$variante"
-  escrever_config "$variante" "$pasta"
-  baixar "$ref" "$trabalho/politica.json"
-
-  local digest versao
-  digest=$(podman image inspect --format '{{.Digest}}' "$ref")
-  versao=$(podman image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "$ref")
-  echo "== $variante: versão $versao, digest $digest"
-
+# Uma chamada do builder. A ação é "manifest" (escreve a lista do que entra, na saída padrão)
+# ou "build" (o ISO); o resto é igual nas duas, para a prova do manifesto valer para o ISO.
+construtor() {
+  local acao=$1 variante=$2 pasta=$3
   mkdir -p "$pasta/saida" "$SAIDA/cache" "$SAIDA/rpmmd"
-  echo "== gerando o ISO $variante ($(date +%T))"
   podman run --rm --privileged --pull=never \
     --security-opt label=type:unconfined_t \
     -v "$pasta/config.toml:/config.toml:ro" \
@@ -133,10 +131,36 @@ gerar_iso() {
     -v "$SAIDA/cache:/store" \
     -v "$SAIDA/rpmmd:/rpmmd" \
     -v /var/lib/containers/storage:/var/lib/containers/storage \
-    "$BIB" \
+    "$BIB" "$acao" \
     --type anaconda-iso \
     --rootfs btrfs \
-    "$ref"
+    "${IMAGEM}:stable-${variante}"
+}
+
+# Baixa a imagem da casa conferindo a assinatura e escreve o que o builder precisa.
+preparar() {
+  local variante=$1 trabalho=$2
+  escrever_config "$variante" "$trabalho/$variante"
+  baixar "${IMAGEM}:stable-${variante}" "$trabalho/politica.json"
+}
+
+gerar_manifesto() {
+  local variante=$1 pasta=$2
+  echo "== manifesto $variante ($(date +%T))"
+  construtor manifest "$variante" "$pasta" >"$pasta/manifesto.json"
+  echo "== manifesto $variante pronto ($(date +%T))"
+}
+
+gerar_iso() {
+  local variante=$1 pasta=$2
+  local ref="${IMAGEM}:stable-${variante}"
+  local digest versao
+  digest=$(podman image inspect --format '{{.Digest}}' "$ref")
+  versao=$(podman image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "$ref")
+  echo "== $variante: versão $versao, digest $digest"
+
+  echo "== gerando o ISO $variante ($(date +%T))"
+  construtor build "$variante" "$pasta"
   echo "== ISO $variante pronto ($(date +%T))"
 
   local feito
@@ -170,9 +194,16 @@ main() {
     return 0
   fi
 
+  local so_manifesto="" minimo=$LIVRE_MIN_GB
+  if [ "${1:-}" = --ate-manifesto ]; then
+    so_manifesto=sim
+    minimo=$LIVRE_MIN_MANIFESTO_GB
+    shift
+  fi
+
   local lista
   lista=$(variantes "${1:-as-duas}")
-  conferir_maquina
+  conferir_maquina "$minimo"
 
   # Global, não local: o trap roda depois que o main retorna.
   TRABALHO=$(mktemp -d "$SAIDA/trabalho-XXXXXX")
@@ -182,9 +213,15 @@ main() {
 
   local v
   for v in $lista; do
-    gerar_iso "$v" "$TRABALHO"
+    preparar "$v" "$TRABALHO"
+    gerar_manifesto "$v" "$TRABALHO/$v"
+    [ -n "$so_manifesto" ] || gerar_iso "$v" "$TRABALHO/$v"
   done
   echo
+  if [ -n "$so_manifesto" ]; then
+    echo "Pronto: o manifesto fechou ($lista). Nenhum ISO foi gerado."
+    return 0
+  fi
   echo "Pronto. Os instaladores estão em $SAIDA:"
   ls -lh "$SAIDA"/*.iso
   echo "Para gravar o pendrive: sudo bash instalador/gravar-pendrive.sh"

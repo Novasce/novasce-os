@@ -1,0 +1,58 @@
+name: instalador
+
+# Prova o gerador do instalador contra a imagem publicada no GHCR, com o mesmo gerar.sh da máquina.
+# Só lê: não usa segredo, não publica e não guarda o ISO.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "instalador/**"
+      - ".github/workflows/instalador.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gerador:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Liberar espaço
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: A chave da casa, como na máquina
+        run: |
+          sudo install -Dm0644 cosign.pub /usr/lib/pki/containers/novasce-os.pub
+          sudo install -Dm0644 system_files/etc/containers/registries.d/novasce-os.yaml \
+            /etc/containers/registries.d/novasce-os.yaml
+
+      - name: Até o manifesto, com o construtor de hoje
+        run: sudo bash instalador/gerar.sh --ate-manifesto padrao
+
+      - name: Até o manifesto, com o construtor de outubro
+        if: ${{ !cancelled() }}
+        run: |
+          sudo NOVASCE_BIB=quay.io/centos-bootc/bootc-image-builder@sha256:b1673f20b9ea9326fd28a6afb487675fa0761685e6dc9afb8bb311245d22df66 \
+            bash instalador/gerar.sh --ate-manifesto padrao
+
+      - name: O que a imagem publicada traz de repositório
+        if: ${{ !cancelled() }}
+        run: |
+          sudo podman run --rm --network none --entrypoint /usr/bin/bash ghcr.io/novasce/novasce-os:stable-padrao -c '
+            grep -E "^(ID|ID_LIKE|VERSION_ID)=" /usr/lib/os-release
+            rpm -q fedora-repos fedora-gpg-keys dnf5
+            for d in /etc/yum.repos.d /usr/share/dnf5/repos.d /etc/dnf/repos.override.d; do
+              echo "== $d"; ls -l "$d" 2>&1
+              grep -HE "^(\[|enabled=|gpgcheck=|gpgkey=)" "$d"/*.repo 2>/dev/null
+            done
+            ls /etc/pki/rpm-gpg /usr/share/pki/rpm-gpg 2>&1 | grep -iE "fedora-4[456]|^/"'
+          sudo podman images --digests
+          df -h /
