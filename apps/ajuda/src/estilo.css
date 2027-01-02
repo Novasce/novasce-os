@@ -88,6 +88,13 @@ body { background: var(--nv-papel); color: var(--ink); font: 400 15px/1.4 var(--
 .pe-da-loja .nv-botao { flex: none; }
 .esqueci { display: flex; gap: 28px; margin: auto; width: 620px; max-width: 100%; box-sizing: border-box; }
 .qr { width: 156px; height: 156px; flex: none; outline: 1px solid var(--line); background: var(--nv-papel); }
-.esqueci-texto { display: flex; flex-direction: column; gap: 12px; }
+.esqueci-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+/* A frase do código chega depois: as quatro linhas dela já estão guardadas, e nada abaixo se mexe. */
+.esqueci-texto .resumo { min-height: 4lh; }
+.tres { margin: 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.35; }
+.tres div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tres dt { color: var(--muted); }
+.tres dd { margin: 0; }
+.sem-celular { margin: 0; font-size: 15px; color: var(--muted); }
 .nao-abriu { box-sizing: border-box; height: 100vh; padding: 0 56px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; }
 .nao-abriu .resumo { max-width: 56ch; }

@@ -73,7 +73,7 @@ async function estadosNaoMovem(page: Page) {
   }
 }
 
-for (const tela of ["boas-vindas", "passo1", "passo2", "passo3", "espacos", "de-volta", "fim"])
+for (const tela of ["boas-vindas", "passo1", "passo2", "passo3", "espacos", "de-volta", "de-volta&rede=fora", "fim"])
   test(`Começar, ${tela}: estado não move nada`, async ({ page }) => {
     await page.goto(`http://localhost:4310/?tela=${tela}&parado=1`);
     if (tela === "passo1") await expect(page.getByText("ABCD-EFGH")).toBeVisible();
