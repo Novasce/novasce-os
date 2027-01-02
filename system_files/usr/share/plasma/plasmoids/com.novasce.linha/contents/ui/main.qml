@@ -19,10 +19,13 @@ PlasmoidItem {
 
     // [arquivo .desktop, nome na linha, ícone]. Uma lista de arquivos vale o primeiro que existir:
     // o Tenancy instalado (com.novasce.Tenancy, do Flatpak) passa na frente do Tenancy da web, e os Ajustes da casa, do
-    // painel do KDE, que fica a um toque dentro deles.
-    readonly property var apps: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], ["md.obsidian.Obsidian", "Notas", "notas"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"]]
-        .map(a => [[].concat(a[0]).find(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== "") || "", a[1], a[2]])
+    // painel do KDE, que fica a um toque dentro deles. Com uma lista de nomes, cada arquivo tem o seu: com o Tenancy
+    // instalado, IA e Notas são portas dele; sem ele, são o Claude e o Obsidian, como antes.
+    readonly property var apps: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["novasce-whatsapp", "WhatsApp", "conversas"], [["com.novasce.Tenancy", "novasce-claude"], ["IA", "Claude"], "ia"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], [["com.novasce.Tenancy", "md.obsidian.Obsidian"], "Notas", "notas"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"]]
+        .map(a => { const ids = [].concat(a[0]), n = ids.findIndex(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== ""); return [ids[n] || "", Array.isArray(a[1]) ? a[1][n] : a[1], a[2]] })
         .filter(a => a[0])
+    // As portas: os lugares que abrem um programa que já mora antes na linha. A janela dele aparece só no lugar dele.
+    readonly property var portas: apps.map((a, i) => i).filter(i => apps.findIndex(a => a[0] === apps[i][0]) < i)
     readonly property int lugares: apps.length + 1
     // O lugar de uma janela na linha, ou -1: essa fica em "Tudo".
     function lugar(url) { const f = String(url).split(/[\/:]/).pop(); return apps.findIndex(a => f === a[0] + ".desktop") }
@@ -30,7 +33,7 @@ PlasmoidItem {
 
     TaskManager.TasksModel {
         id: tarefas
-        launcherList: raiz.apps.map(a => "applications:" + a[0] + ".desktop")
+        launcherList: raiz.apps.filter((a, i) => !raiz.portas.includes(i)).map(a => "applications:" + a[0] + ".desktop")
         sortMode: TaskManager.TasksModel.SortManual
         launchInPlace: true
         groupMode: TaskManager.TasksModel.GroupApplications
@@ -63,8 +66,14 @@ PlasmoidItem {
     fullRepresentation: Item {
         Rectangle { x: 24; width: parent.width - 48; height: 1; color: "#3A4245"; opacity: .2 }
         Item {
+            id: fila
             x: 10; width: parent.width - 20; height: parent.height
+            // Abre o programa da porta, ou traz a janela dele à frente. Nunca minimiza: quem toca em Notas quer ver o Tenancy.
+            function abrePorta(vez) {
+                for (let i = 0; i < moram.count; i++) if (moram.itemAt(i).vez === raiz.lugar(raiz.apps[vez][0] + ".desktop")) return tarefas.requestActivate(tarefas.makeModelIndex(i))
+            }
             Repeater {
+                id: moram
                 model: tarefas
                 Lugar {
                     id: um
@@ -77,6 +86,14 @@ PlasmoidItem {
                     aberto: model.IsWindow === true || model.IsGroupParent === true
                     naFrente: model.IsActive === true
                     onClicado: { tudo.fecha(); const i = tarefas.makeModelIndex(index); model.IsActive ? tarefas.requestToggleMinimized(i) : tarefas.requestActivate(i) }
+                }
+            }
+            Repeater {
+                model: raiz.portas
+                Lugar {
+                    required property int modelData
+                    vez: modelData; nome: raiz.apps[vez][1]; desenho: raiz.figura(raiz.apps[vez][2])
+                    onClicado: { tudo.fecha(); fila.abrePorta(vez) }
                 }
             }
             Lugar { vez: raiz.apps.length; nome: "Tudo"; conta: tudo.quantas ? String(tudo.quantas) : ""; desenho: raiz.figura("tudo"); aberto: tudo.quantas > 0; naFrente: tudo.naFrente; onClicado: tudo.troca() }
