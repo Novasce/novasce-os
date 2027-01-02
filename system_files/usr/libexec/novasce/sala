@@ -20,6 +20,9 @@ na_sede || exit 0
 
 APP=com.google.Chrome
 PERFIL="$HOME/.var/app/$APP/sala"
+# O que o novasce-cara guarda ao ligar. Direto no arquivo: perguntar a ele espera o painel do
+# KDE, e a Sala não pode esperar por isso ao ligar a máquina.
+CARA_NOVA="${XDG_STATE_HOME:-$HOME/.local/state}/novasce/cara/antes/guardado.json"
 CHROME=
 
 # O Chrome do Flatpak não enxerga o /usr/share da máquina ("Não foi possível acessar seu
@@ -50,9 +53,7 @@ sala() {
   url=$(/usr/bin/novasce-sinal url sala)
   case $url in
     *tela=*) ;;
-    *) case $(/usr/bin/novasce-cara estado 2>/dev/null) in
-      *"Cara nova: ligada"*) [[ $url = *\?* ]] && url+="&tela=nova" || url+="?tela=nova" ;;
-    esac ;;
+    *) [ -e "$CARA_NOVA" ] && { [[ $url = *\?* ]] && url+="&tela=nova" || url+="?tela=nova"; } ;;
   esac
   echo "$url"
 }

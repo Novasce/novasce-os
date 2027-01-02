@@ -794,7 +794,6 @@ class Sala(unittest.TestCase):
         # O minuto de espera passa depressa.
         "timeout": 'shift; exec /usr/bin/timeout 0.2 "$@"',
         "novasce-sinal": 'case $1 in url) cat "$T/url";; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
-        "novasce-cara": 'cat "$T/cara"',
         # Os mesmos códigos do serviço: 1 sem rede nenhuma, 3 com rede e sem resposta.
         "novasce-internet": """case $1 in
             agora) cat "$T/estado"; case $(cat "$T/estado") in *'"tem":true'*) exit 0;; *sem-rede*) exit 1;; *) exit 3;; esac;;
@@ -802,7 +801,7 @@ class Sala(unittest.TestCase):
     }
 
     @contextlib.contextmanager
-    def rodando(self, estado, tenancy=True, cara="Cara nova: desligada", url="https://exemplo.invalid/sala", guardada=None):
+    def rodando(self, estado, tenancy=True, cara=False, url="https://exemplo.invalid/sala", guardada=None):
         """A Sala de pé; devolve a pasta, o diário e quem espera uma linha aparecer nele."""
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
@@ -814,7 +813,11 @@ class Sala(unittest.TestCase):
             if tenancy:
                 (t / "tenancy").touch()
             (t / "papel").write_text("sede\n")
-            (t / "cara").write_text(cara + "\n")
+            if cara:
+                # Onde o novasce-cara anota que está ligada (`ligada()`, lá).
+                self.assertIn('ESTADO / "antes/guardado.json"', (RAIZ / "system_files/usr/bin/novasce-cara").read_text(encoding="utf-8"))
+                (t / ".local/state/novasce/cara/antes").mkdir(parents=True)
+                (t / ".local/state/novasce/cara/antes/guardado.json").write_text("{}")
             (t / "url").write_text(url + "\n")
             if guardada:
                 # O índice do Chrome, com os nomes e o endereço em claro (lido de um perfil de verdade).
@@ -822,7 +825,7 @@ class Sala(unittest.TestCase):
                 indice.parent.mkdir(parents=True)
                 indice.write_bytes(guardada)
             script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
-            for de, para in (("/usr/bin/novasce-sinal", t / "novasce-sinal"), ("/usr/bin/novasce-cara", t / "novasce-cara"), ("/usr/libexec/novasce/novasce-internet", t / "novasce-internet"), ("/etc/novasce/papel", t / "papel"), ("/usr/share/novasce", SHARE / "novasce")):
+            for de, para in (("/usr/bin/novasce-sinal", t / "novasce-sinal"), ("/usr/libexec/novasce/novasce-internet", t / "novasce-internet"), ("/etc/novasce/papel", t / "papel"), ("/usr/share/novasce", SHARE / "novasce")):
                 self.assertIn(de, script)
                 script = script.replace(de, str(para))
             diario = lambda: (t / "diario").read_text().split("\n") if (t / "diario").exists() else []
@@ -842,7 +845,6 @@ class Sala(unittest.TestCase):
     RESERVA = "file://{}/.var/app/com.google.Chrome/sala-reserva/index.html"
     SALA = "abre https://exemplo.invalid/sala"
     NOVA = SALA + "?tela=nova"
-    LIGADA = "Cara nova: ligada desde 01/01/2027 às 10:00"
     INDICE = ".var/app/com.google.Chrome/sala/Default/Service Worker/CacheStorage/96d7fc51/index.txt"
     GUARDADA = b"\n6\n\x0csala-pecas-1\x12$8fdad4d8\n8\n\x0fsala-guardada-1\x12$013fdb75\x12\x1chttps://exemplo.invalid/\x18\x01"
 
@@ -869,19 +871,19 @@ class Sala(unittest.TestCase):
     def test_a_cara_da_sala_segue_a_da_conta_e_a_config_manda(self):
         com = {"tem": True}
         for cara, url, abre in (
-            ("Cara nova: desligada", "https://exemplo.invalid/sala", self.SALA),
-            (self.LIGADA, "https://exemplo.invalid/sala", self.NOVA),
-            (self.LIGADA, "https://exemplo.invalid/sala?claro=7-19", self.SALA + "?claro=7-19&tela=nova"),
+            (False, "https://exemplo.invalid/sala", self.SALA),
+            (True, "https://exemplo.invalid/sala", self.NOVA),
+            (True, "https://exemplo.invalid/sala?claro=7-19", self.SALA + "?claro=7-19&tela=nova"),
             # A máquina que pede a Sala nova sem a mesa nova, e a que pede a de hoje com a mesa nova.
-            ("Cara nova: desligada", "https://exemplo.invalid/sala?tela=nova", self.NOVA),
-            (self.LIGADA, "https://exemplo.invalid/sala?tela=hoje", self.SALA + "?tela=hoje"),
+            (False, "https://exemplo.invalid/sala?tela=nova", self.NOVA),
+            (True, "https://exemplo.invalid/sala?tela=hoje", self.SALA + "?tela=hoje"),
         ):
             with self.subTest(cara=cara, url=url), self.rodando(com, cara=cara, url=url) as (_, _, ate):
                 ate(abre)
 
     def test_sem_rede_a_cara_nova_abre_a_sala_guardada(self):
         sem = {"tem": False, "porque": "sem-rede", "desde": 1}
-        with self.rodando(sem, tenancy=False, cara=self.LIGADA, guardada=self.GUARDADA) as (_, diario, ate):
+        with self.rodando(sem, tenancy=False, cara=True, guardada=self.GUARDADA) as (_, diario, ate):
             ate(self.NOVA)
             self.assertEqual([x for x in diario() if x], [self.NOVA], "passou pela reserva ou bateu na rede")
 
@@ -889,10 +891,10 @@ class Sala(unittest.TestCase):
         sem = {"tem": False, "porque": "sem-rede", "desde": None}
         # Nada guardado; guardada pela metade; guardada de outro endereço; e a cara de hoje, que não guarda.
         for cara, guardada, pedaco in (
-            (self.LIGADA, None, "cara=nova&"),
-            (self.LIGADA, self.GUARDADA.replace(b"sala-guardada-1", b"sala-outra-cois"), "cara=nova&"),
-            (self.LIGADA, self.GUARDADA.replace(b"exemplo.invalid", b"outrolu.invalid"), "cara=nova&"),
-            ("Cara nova: desligada", self.GUARDADA, ""),
+            (True, None, "cara=nova&"),
+            (True, self.GUARDADA.replace(b"sala-guardada-1", b"sala-outra-cois"), "cara=nova&"),
+            (True, self.GUARDADA.replace(b"exemplo.invalid", b"outrolu.invalid"), "cara=nova&"),
+            (False, self.GUARDADA, ""),
         ):
             with self.subTest(cara=cara, guardada=guardada), self.rodando(sem, tenancy=False, cara=cara, guardada=guardada) as (t, _, ate):
                 ate(f"abre {self.RESERVA.format(t)}?{pedaco}sem-internet=")
