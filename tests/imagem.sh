@@ -181,7 +181,7 @@ conferir "uma conta não prende o dia de outra" sh -c "r=/tmp/dia-de-duas && mkd
   && echo '{\"id\":\"n\",\"estado\":\"rodando\"}' | setpriv --reuid 1001 --regid 1001 --clear-groups /usr/bin/novasce-sinal dia --raiz \$r \
   && grep -qx plantado \$r/var/lib/novasce-dia/1001-n.json && test \"\$(stat -c %u \$r/var/lib/novasce-dia/1001-n~1.json)\" = 1001"
 conferir "a fila de pedidos nasce desligada" test "$(systemctl --root=/ is-enabled novasce-pedidos.timer 2>/dev/null)" = disabled
-conferir "a fila de pedidos só na que trabalha sozinha" grep -qx 'ExecCondition=/usr/bin/grep -qx autonoma /etc/novasce/papel' /usr/lib/systemd/system/novasce-pedidos.service
+conferir "a fila de pedidos só na que trabalha sozinha, e sai de quem mudou de papel" sh -c "r=/tmp/pedidos && mkdir -p \$r/etc/novasce \$r/var/lib/novasce-pedidos && echo sede >\$r/etc/novasce/papel && echo '{}' >\$r/var/lib/novasce-pedidos/11111111-2222-4333-8444-555555555555.json && /usr/bin/novasce-sinal pedidos --raiz \$r && test \"\$(ls \$r/var/lib/novasce-pedidos)\" = estado.json"
 conferir "as unidades da fila de pedidos são válidas" systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/novasce-pedidos.service /usr/lib/systemd/system/novasce-pedidos.timer
 conferir "a pasta dos pedidos não vem na imagem" test ! -e /var/lib/novasce-pedidos
 conferir "a máquina não nasce com o sem-coletor" test ! -e /etc/novasce/sem-coletor

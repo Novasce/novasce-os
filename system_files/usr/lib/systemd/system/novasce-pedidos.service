@@ -7,7 +7,8 @@ ConditionPathExists=/var/lib/novasce-agentes
 
 [Service]
 Type=oneshot
-ExecCondition=/usr/bin/grep -qx autonoma /etc/novasce/papel
+# Quem confere o papel é o programa: fora da que trabalha sozinha ele não pergunta nada e esvazia a pasta. Uma condição
+# aqui o impediria de limpar o que ficou quando o papel muda.
 ExecStart=/usr/bin/novasce-sinal pedidos
 TimeoutStartSec=1min
 # A pasta é do root, e só a conta agentes lê: o texto é de quem pediu.

@@ -291,7 +291,8 @@ fn do_repositorio(caminho: &str) -> String {
 fn nada_liga_os_pedidos_sozinho() {
     let servico = do_repositorio("system_files/usr/lib/systemd/system/novasce-pedidos.service");
     assert!(!servico.contains("[Install]"));
-    assert!(servico.contains("\nExecCondition=/usr/bin/grep -qx autonoma /etc/novasce/papel\n"));
+    // Com uma condição, a máquina que mudou de papel ficaria com os pedidos no disco: quem confere é o programa.
+    assert!(!servico.contains("\nExecCondition="));
     assert!(servico.contains("\nStateDirectory=novasce-pedidos\nStateDirectoryMode=0750\n"));
     assert!(servico.contains("\nGroup=agentes\n"));
     let montagem = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../build_files");
