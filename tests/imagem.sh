@@ -160,6 +160,8 @@ conferir "sinal de minuto em minuto ligado" test "$(systemctl --root=/ is-enable
 conferir "sinal de minuto em minuto só na sede e na que trabalha sozinha" grep -qx 'ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel' /usr/lib/systemd/system/novasce-sinal-minuto.service
 conferir "a unidade do sinal de minuto em minuto é válida" systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/novasce-sinal-minuto.service
 conferir "o sinal de minuto em minuto sai sem mandar nada onde não há papel" /usr/bin/novasce-sinal minuto
+conferir "anotar o dia dela sai bem onde não há papel" sh -c "echo '{}' | /usr/bin/novasce-sinal dia"
+conferir "o caderno do dia nasce com a regra dele" sh -c "mkdir -p /tmp/dia && systemd-tmpfiles --root=/tmp/dia --create - </usr/lib/tmpfiles.d/novasce-dia.conf && test \"\$(stat -c %a /tmp/dia/var/lib/novasce-dia)\" = 3733"
 conferir "a máquina não nasce com o sem-coletor" test ! -e /etc/novasce/sem-coletor
 conferir "executor desligado até o doctor" test "$(systemctl --root=/ is-enabled novasce-assistente.timer 2>/dev/null)" != enabled
 conferir "Sala com página de reserva" grep -q 'A Sala chega com o Tenancy' /usr/share/novasce/sala-reserva/index.html
