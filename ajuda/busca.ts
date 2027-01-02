@@ -8,6 +8,22 @@ export function normalizar(s: string): string {
   return s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+export type ItemTexto = { titulo: string; texto: string };
+
+/** A ajuda por extenso, com acento e maiúscula: é o que a pergunta à IA lê (docs/pedir-pela-busca.md). */
+export function montarTextos(): ItemTexto[] {
+  const frase = (...partes: string[]) => partes.filter(Boolean).join(" ");
+  return [
+    ...GUIAS.flatMap((g) => [
+      { titulo: g.titulo, texto: g.resumo },
+      ...g.passos.map((p) => ({ titulo: `${g.titulo}: ${p.titulo}`, texto: frase(p.oQueFazer, p.ondeClicar, p.oQueDeveAparecer) })),
+      ...(g.problemas ?? []).map((p) => ({ titulo: p.oQueAparece, texto: p.oQueFazer })),
+    ]),
+    ...FICHAS.map((f) => ({ titulo: f.nome, texto: frase(f.oQueE, f.paraQueServe, f.comoFunciona) })),
+    ...TELAS.flatMap((t) => [{ titulo: t.nome, texto: frase(t.titulo, t.resumo) }, ...t.perguntas.map((p) => ({ titulo: p.titulo, texto: p.resposta }))]),
+  ];
+}
+
 export function montarIndice(): ItemIndice[] {
   const itens: ItemIndice[] = [];
   for (const g of GUIAS) {

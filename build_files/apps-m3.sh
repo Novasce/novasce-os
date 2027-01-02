@@ -16,6 +16,7 @@ install -Dm0755 /tmp/whisper/build/bin/whisper-cli /out/usr/libexec/novasce/whis
 # Ajuda: índice para a busca e a IA (a mesma fonte da Central e do Guia).
 npm run guia -w ajuda -- --versao v1 --data "$(date +%d/%m/%Y)"
 install -Dm0644 ajuda/saida/indice.json /out/usr/share/novasce/ajuda/indice.json
+install -Dm0644 ajuda/saida/textos.json /out/usr/share/novasce/ajuda/textos.json
 
 # Binários Rust sem tela.
 cargo build --release --locked --manifest-path rust/Cargo.toml \

@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=com.novasce.Pergunta
+Exec=/usr/bin/python3 -I /usr/share/plasma/plasmoids/com.novasce.topo/contents/code/perguntar.py
+SystemdService=novasce-pergunta.service
