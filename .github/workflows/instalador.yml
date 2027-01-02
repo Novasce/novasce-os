@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "instalador/**"
+      - "tests/instalador*"
       - ".github/workflows/instalador.yml"
 
 permissions:
@@ -19,7 +20,11 @@ concurrency:
 jobs:
   gerador:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [padrao, nvidia]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -34,25 +39,30 @@ jobs:
           sudo install -Dm0644 system_files/etc/containers/registries.d/novasce-os.yaml \
             /etc/containers/registries.d/novasce-os.yaml
 
-      - name: Até o manifesto, com o construtor de hoje
-        run: sudo bash instalador/gerar.sh --ate-manifesto padrao
+      # O mesmo arranjo da máquina: sem regra própria, nada entra.
+      - name: A política que recusa por padrão
+        run: echo '{"default":[{"type":"reject"}]}' | sudo tee /etc/containers/policy.json
 
-      - name: Até o manifesto, com o construtor de outubro
-        if: ${{ !cancelled() }}
-        run: |
-          sudo NOVASCE_BIB=quay.io/centos-bootc/bootc-image-builder@sha256:b1673f20b9ea9326fd28a6afb487675fa0761685e6dc9afb8bb311245d22df66 \
-            bash instalador/gerar.sh --ate-manifesto padrao
+      - name: Até o manifesto
+        run: sudo bash instalador/gerar.sh --ate-manifesto ${{ matrix.variante }}
 
-      - name: O que a imagem publicada traz de repositório
-        if: ${{ !cancelled() }}
+      # A linha que o dono cola, igual à do PR, com a saída de uma rodada anterior de outro dono no lugar.
+      - name: O ISO inteiro, pelo comando do PR
+        if: matrix.variante == 'padrao'
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
-          sudo podman run --rm --network none --entrypoint /usr/bin/bash ghcr.io/novasce/novasce-os:stable-padrao -c '
-            grep -E "^(ID|ID_LIKE|VERSION_ID)=" /usr/lib/os-release
-            rpm -q fedora-repos fedora-gpg-keys dnf5
-            for d in /etc/yum.repos.d /usr/share/dnf5/repos.d /etc/dnf/repos.override.d; do
-              echo "== $d"; ls -l "$d" 2>&1
-              grep -HE "^(\[|enabled=|gpgcheck=|gpgkey=)" "$d"/*.repo 2>/dev/null
-            done
-            ls /etc/pki/rpm-gpg /usr/share/pki/rpm-gpg 2>&1 | grep -iE "fedora-4[456]|^/"'
-          sudo podman images --digests
-          df -h /
+          echo "rodada anterior" >/tmp/gerar-instalador.txt
+          sudo bash -c 'rm -f /tmp/gerar-instalador.txt; set -o pipefail; { curl -fsSL https://raw.githubusercontent.com/Novasce/novasce-os/'"$COMMIT"'/instalador/gerar.sh -o /root/gerar-instalador.sh && bash /root/gerar-instalador.sh padrao; } 2>&1 | tee /tmp/gerar-instalador.txt'
+          tail -n 1 /tmp/gerar-instalador.txt | grep '^GEROU: novasce-os-.*-padrao\.iso$'
+
+      - name: O que tem dentro do ISO
+        if: matrix.variante == 'padrao'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xorriso
+          ID=$(sudo podman image inspect --format '{{.Id}}' ghcr.io/novasce/novasce-os:stable-padrao)
+          bash tests/instalador-iso.sh "$(ls /var/lib/novasce-instalador/*.iso)" padrao "$ID"
+
+      - name: Espaço que sobrou
+        if: ${{ !cancelled() }}
+        run: df -h /
