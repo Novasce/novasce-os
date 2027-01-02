@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -29,9 +29,12 @@ pub const LETRAS_DO_RESULTADO: usize = 200;
 const MAIOR_ID: usize = 48;
 const MAIOR_ARQUIVO: u64 = 8 * 1024;
 /// Por conta, para uma que encha a pasta não esconder as sessões das outras. Cabe um mês de trabalho.
-const MAIS_ARQUIVOS: usize = 3000;
-/// Ao todo, para a pasta cheia não prender o sinal.
-const MAIS_NOMES: usize = 100_000;
+pub const MAIS_ARQUIVOS: usize = 3000;
+/// Ao todo, para a pasta cheia não prender o sinal. Abrir e conferir o dono de tudo isto leva segundos.
+const MAIS_NOMES: usize = 1_000_000;
+/// Quantos nomes uma sessão pode ter. Quase sempre é o primeiro; os outros são para quando outra conta já pôs um
+/// arquivo no lugar dele, que a pasta não deixa tirar.
+pub const MAIS_LUGARES: usize = 256;
 
 /// O que quem roda a sessão diz, em JSON, pela entrada padrão. Campo desconhecido é recusado: é o que impede
 /// alguém de mandar o texto do pedido por engano.
@@ -93,7 +96,8 @@ pub fn anotar(
     if aviso.processo.is_some_and(|p| p <= 1) {
         return Err("O processo é o número de quem roda a sessão.".into());
     }
-    let onde = caderno.join(format!("{conta}-{}.json", aviso.id));
+    let onde = lugar(caderno, conta, &aviso.id)
+        .ok_or("Outras contas desta máquina ocuparam todos os nomes desta sessão. Use outro id.")?;
     // A que abre depois de ter acabado ou caído é outra sessão com o mesmo id: nada da de antes vale para ela.
     let antes = ler_uma(&onde, conta)
         .filter(|a| !aviso.estado.aberta() || (a.estado.aberta() && !caida(a, boot.trim())));
@@ -130,6 +134,27 @@ pub fn anotar(
     };
     let texto = serde_json::to_vec(&nova).map_err(|e| e.to_string())?;
     trocar(&onde, &texto).map_err(|e| format!("Não anotei em {}: {e}", caderno.display()))
+}
+
+/// Onde fica a anotação: a que já é desta conta ou, sem nenhuma, o primeiro nome livre. O nome que outra conta ocupou
+/// não serve (a pasta só deixa cada uma trocar o que é dela), e não pode prender a dona do número.
+fn lugar(caderno: &Path, conta: u32, id: &str) -> Option<PathBuf> {
+    let mut livre = None;
+    for n in 0..MAIS_LUGARES {
+        let fim = if n == 0 {
+            String::new()
+        } else {
+            format!("~{n}")
+        };
+        let onde = caderno.join(format!("{conta}-{id}{fim}.json"));
+        // Sem seguir atalho: o dono que vale é o do que está na pasta.
+        match fs::symlink_metadata(&onde) {
+            Ok(m) if m.uid() == conta => return Some(onde),
+            Ok(_) => {}
+            Err(_) => livre = livre.or(Some(onde)),
+        }
+    }
+    livre
 }
 
 /// Como o `gravar::de_uma_vez`, sem seguir atalho: a pasta é de todas as contas, e uma delas poderia pôr ali um
@@ -169,12 +194,16 @@ pub fn ler(caderno: &Path, agora: i64, boot: &str) -> Vec<SessaoDoDia> {
         let Some((conta, resto)) = de_quem(&e.file_name()) else {
             continue;
         };
+        // O dono antes de tudo: o arquivo que outra conta pôs com este número não conta para ela nem gasta o lugar dela.
+        let Some(aberto) = abrir(&e.path(), conta) else {
+            continue;
+        };
         let (arquivos, sessoes) = por_conta.entry(conta).or_default();
         *arquivos += 1;
         if *arquivos > MAIS_ARQUIVOS {
             continue;
         }
-        sessoes.extend(ler_uma(&e.path(), conta).and_then(|a| {
+        sessoes.extend(anotacao(aberto).and_then(|a| {
             // O começo entra na conta: o mesmo id, noutro dia, é outra sessão.
             let marca = impressao(&format!("{resto}@{}", a.comecou));
             contar(format!("{conta}-{marca:016x}"), a, agora, boot.trim())
@@ -202,10 +231,14 @@ pub fn dividir(contas: Vec<Vec<SessaoDoDia>>) -> Vec<SessaoDoDia> {
     lista
 }
 
-/// "1001-noite-3.json": a conta e o id.
+/// "1001-noite-3.json" ou "1001-noite-3~2.json" (`lugar`): a conta e o id. O til não cabe num id.
 fn de_quem(arquivo: &OsStr) -> Option<(u32, String)> {
     let (conta, id) = arquivo.to_str()?.strip_suffix(".json")?.split_once('-')?;
     let conta = conta.parse().ok()?;
+    let id = match id.split_once('~') {
+        Some((id, n)) => n.parse::<usize>().ok().map(|_| id)?,
+        None => id,
+    };
     id_serve(id).then(|| (conta, id.to_string()))
 }
 
@@ -242,8 +275,13 @@ fn contar(id: String, a: Anotacao, agora: i64, boot: &str) -> Option<SessaoDoDia
     })
 }
 
-/// `None` para o que não é uma anotação desta conta: atalho, cano, arquivo grande, de outra pessoa ou estragado.
 fn ler_uma(onde: &Path, conta: u32) -> Option<Anotacao> {
+    anotacao(abrir(onde, conta)?)
+}
+
+/// `None` para o que não é um arquivo desta conta: atalho, cano, pasta, arquivo grande ou de outro dono. Quem responde é
+/// o arquivo já aberto, e não o nome: entre olhar e abrir, outra conta poderia trocar um pelo outro.
+fn abrir(onde: &Path, conta: u32) -> Option<File> {
     // Sem seguir atalho, e sem esperar por um cano: quem lê é o root, e a pasta é de todos.
     let f = OpenOptions::new()
         .read(true)
@@ -251,9 +289,11 @@ fn ler_uma(onde: &Path, conta: u32) -> Option<Anotacao> {
         .open(onde)
         .ok()?;
     let meta = f.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAIOR_ARQUIVO || meta.uid() != conta {
-        return None;
-    }
+    (meta.is_file() && meta.len() <= MAIOR_ARQUIVO && meta.uid() == conta).then_some(f)
+}
+
+/// `None` para o que está estragado.
+fn anotacao(f: File) -> Option<Anotacao> {
     let mut texto = Vec::new();
     f.take(MAIOR_ARQUIVO).read_to_end(&mut texto).ok()?;
     serde_json::from_slice(&texto).ok()

@@ -162,6 +162,11 @@ conferir "a unidade do sinal de minuto em minuto é válida" systemd-analyze ver
 conferir "o sinal de minuto em minuto sai sem mandar nada onde não há papel" /usr/bin/novasce-sinal minuto
 conferir "anotar o dia dela sai bem onde não há papel" sh -c "echo '{}' | /usr/bin/novasce-sinal dia"
 conferir "o caderno do dia nasce com a regra dele" sh -c "mkdir -p /tmp/dia && systemd-tmpfiles --root=/tmp/dia --create - </usr/lib/tmpfiles.d/novasce-dia.conf && test \"\$(stat -c %a /tmp/dia/var/lib/novasce-dia)\" = 3733"
+# Duas contas de verdade: a 1002 ocupa antes o nome da anotação da 1001, e a 1001 anota do mesmo jeito.
+conferir "uma conta não prende o dia de outra" sh -c "r=/tmp/dia-de-duas && mkdir -p \$r/etc/novasce \$r/var/lib && echo sede >\$r/etc/novasce/papel && install -d -m 3733 \$r/var/lib/novasce-dia \
+  && setpriv --reuid 1002 --regid 1002 --clear-groups sh -c 'echo plantado >'\$r'/var/lib/novasce-dia/1001-n.json' \
+  && echo '{\"id\":\"n\",\"estado\":\"rodando\"}' | setpriv --reuid 1001 --regid 1001 --clear-groups /usr/bin/novasce-sinal dia --raiz \$r \
+  && grep -qx plantado \$r/var/lib/novasce-dia/1001-n.json && test \"\$(stat -c %u \$r/var/lib/novasce-dia/1001-n~1.json)\" = 1001"
 conferir "a máquina não nasce com o sem-coletor" test ! -e /etc/novasce/sem-coletor
 conferir "executor desligado até o doctor" test "$(systemctl --root=/ is-enabled novasce-assistente.timer 2>/dev/null)" != enabled
 conferir "Sala com página de reserva" grep -q 'A Sala chega com o Tenancy' /usr/share/novasce/sala-reserva/index.html

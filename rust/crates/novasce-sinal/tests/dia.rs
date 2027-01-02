@@ -1,6 +1,10 @@
 //! O caderno do dia dela: o que entra, o que se guarda e o que sai.
 use novasce_core::contrato::{EstadoNoDia, SessaoDoDia};
-use novasce_sinal::dia::{anotar, dividir, ler, uma_linha, Aviso, MAIS_SESSOES};
+use novasce_sinal::dia::{
+    anotar, dividir, ler, uma_linha, Aviso, LETRAS_DE_QUEM, MAIS_ARQUIVOS, MAIS_LUGARES,
+    MAIS_SESSOES,
+};
+use std::os::unix::fs::{symlink, MetadataExt};
 use std::path::Path;
 
 const HORA: i64 = 3600;
@@ -341,4 +345,129 @@ fn o_texto_vira_uma_linha_sem_o_que_nao_pode_sair() {
         uma_linha(&"é".repeat(130), 120).unwrap().chars().count(),
         120
     );
+}
+
+/// `quem` é o único texto que sai também na pessoal: passa pela mesma limpeza do título, na entrada e na saída.
+#[test]
+fn quem_mandou_passa_pela_mesma_limpeza_do_titulo() {
+    let sujo = "Ana\n/var/home/ana/x.md ana@exemplo.com\u{202e} nvos_m_0123456789abcdef";
+    let limpo = "Ana (caminho) (e-mail) (oculto)";
+    let d = tempfile::tempdir().unwrap();
+    for pessoal in [true, false] {
+        let texto =
+            serde_json::json!({"id": "n", "estado": "rodando", "quem": sujo, "pessoal": pessoal});
+        diz(d.path(), AGORA, &texto.to_string());
+        assert_eq!(ler(d.path(), AGORA, BOOT)[0].quem.as_deref(), Some(limpo));
+        let no_disco = no_disco(d.path());
+        assert!(!no_disco.contains("exemplo") && !no_disco.contains("/home"));
+    }
+    // Escrito à mão, sem passar pelo programa.
+    let texto = serde_json::json!({
+        "titulo": null, "quem": format!("{sujo} {}", "a ".repeat(99)), "pessoal": true, "estado": "rodando",
+        "comecou": AGORA, "mudou": AGORA, "resultado": null, "processo": null, "boot": "boot-a"
+    });
+    let nome = d.path().join(format!("{}-n.json", eu()));
+    std::fs::write(nome, texto.to_string()).unwrap();
+    let quem = ler(d.path(), AGORA, BOOT)[0].quem.clone().unwrap();
+    assert!(quem.starts_with(limpo), "{quem}");
+    assert_eq!(quem.chars().count(), LETRAS_DE_QUEM);
+}
+
+/// Outra conta criou antes o arquivo com o nome da anotação desta. A pasta não deixa tirar o dela, e a anotação vai
+/// para o nome seguinte. Aqui a dona é a conta ao lado, e quem plantou é quem roda o teste; com duas contas de verdade,
+/// a prova é o `processo.rs` (só como root) e o `tests/imagem.sh`.
+#[test]
+fn o_nome_ocupado_por_outra_conta_nao_prende_a_anotacao() {
+    let d = tempfile::tempdir().unwrap();
+    let dona = eu() + 1;
+    let nome = |fim: &str| d.path().join(format!("{dona}-n1{fim}.json"));
+    let fora = d.path().join("fora");
+    std::fs::write(&fora, "de alguém").unwrap();
+    std::fs::write(nome(""), "plantado").unwrap();
+    symlink(&fora, nome("~1")).unwrap();
+    std::fs::create_dir(nome("~2")).unwrap();
+    let aviso = || serde_json::from_str(r#"{"id":"n1","estado":"rodando"}"#).unwrap();
+    anotar(d.path(), dona, aviso(), AGORA, BOOT).unwrap();
+    assert!(std::fs::read_to_string(nome("~3"))
+        .unwrap()
+        .contains("rodando"));
+    assert_eq!(std::fs::read_to_string(nome("")).unwrap(), "plantado");
+    assert_eq!(std::fs::read_to_string(&fora).unwrap(), "de alguém");
+    // Com todos os nomes tomados, quem chamou fica sabendo.
+    for n in 4..MAIS_LUGARES {
+        std::fs::write(nome(&format!("~{n}")), "plantado").unwrap();
+    }
+    assert!(anotar(d.path(), dona, aviso(), AGORA, BOOT).is_err());
+}
+
+/// A que já está num nome seguinte continua nele, mesmo que o primeiro fique livre depois: é a mesma sessão.
+#[test]
+fn a_anotacao_no_nome_seguinte_continua_sendo_a_mesma_sessao() {
+    let d = tempfile::tempdir().unwrap();
+    diz(d.path(), AGORA, r#"{"id":"n1","estado":"rodando"}"#);
+    let antes = ler(d.path(), AGORA, BOOT);
+    let nome = |fim: &str| d.path().join(format!("{}-n1{fim}.json", eu()));
+    std::fs::rename(nome(""), nome("~7")).unwrap();
+    assert_eq!(ler(d.path(), AGORA, BOOT), antes);
+    diz(d.path(), AGORA + 60, r#"{"id":"n1","estado":"terminou"}"#);
+    let depois = ler(d.path(), AGORA + 60, BOOT);
+    assert_eq!((depois.len(), &depois[0].id), (1, &antes[0].id));
+    assert_eq!(depois[0].estado, EstadoNoDia::Terminou);
+    assert!(nome("~7").exists() && !nome("").exists());
+}
+
+/// O que não é um arquivo desta conta nem entra na conta: milhares de nomes plantados não escondem a sessão dela.
+#[test]
+fn o_plantado_nao_gasta_o_lugar_da_conta() {
+    let d = tempfile::tempdir().unwrap();
+    // Fora da pasta, com uma anotação boa: o atalho para ele não vale.
+    let fora = tempfile::tempdir().unwrap();
+    diz(
+        fora.path(),
+        AGORA,
+        r#"{"id":"fora","titulo":"SEGREDO","pessoal":false,"estado":"rodando"}"#,
+    );
+    let alvo = fora.path().join(format!("{}-fora.json", eu()));
+    assert!(alvo.exists());
+    for i in 0..MAIS_ARQUIVOS * 2 {
+        symlink(&alvo, d.path().join(format!("{}-a{i}.json", eu()))).unwrap();
+    }
+    let tomada = d.path().join(format!("{}-tomada.json", eu()));
+    let _porta = std::os::unix::net::UnixListener::bind(tomada).unwrap();
+    // Dez, porque a ordem da pasta é ao acaso: contando os nomes, alguma ficaria de fora.
+    for i in 0..10 {
+        let texto =
+            format!(r#"{{"id":"n{i}","titulo":"Dela","pessoal":false,"estado":"rodando"}}"#);
+        diz(d.path(), AGORA, &texto);
+    }
+    let dia = ler(d.path(), AGORA, BOOT);
+    assert_eq!(dia.len(), 10);
+    assert!(dia.iter().all(|s| s.titulo.as_deref() == Some("Dela")));
+}
+
+/// Com o dono trocado de verdade, que só o root consegue. Fora dele, o teste diz que não provou.
+#[test]
+fn arquivo_de_outro_dono_com_este_numero_nao_aparece_nem_conta() {
+    if eu() != 0 {
+        eprintln!("pulado: trocar o dono de um arquivo pede root");
+        return;
+    }
+    let d = tempfile::tempdir().unwrap();
+    let boa = r#"{"id":"n1","titulo":"Dela","pessoal":false,"estado":"rodando"}"#;
+    diz(d.path(), AGORA, boa);
+    let molde = std::fs::read_to_string(d.path().join("0-n1.json")).unwrap();
+    let escrever = |nome: String, titulo: &str, dono: u32| {
+        let onde = d.path().join(nome);
+        std::fs::write(&onde, molde.replace("Dela", titulo)).unwrap();
+        std::os::unix::fs::chown(&onde, Some(dono), None).unwrap();
+        assert_eq!(std::fs::metadata(&onde).unwrap().uid(), dono);
+    };
+    for i in 0..=MAIS_ARQUIVOS {
+        escrever(format!("1001-p{i}.json"), "Plantado", 1002);
+    }
+    escrever("1001-n1~1.json".into(), "Da 1001", 1001);
+    let dia = ler(d.path(), AGORA, BOOT);
+    let mut titulos: Vec<_> = dia.iter().filter_map(|s| s.titulo.as_deref()).collect();
+    titulos.sort_unstable();
+    assert_eq!(titulos, ["Da 1001", "Dela"]);
 }

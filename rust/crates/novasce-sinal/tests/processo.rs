@@ -346,6 +346,60 @@ fn o_dia_vai_logo_depois_da_foto_e_o_titulo_da_pessoal_nao_sai() {
     ate("o estado", || m.estado()["dia"] == "mandando");
 }
 
+/// Duas contas de verdade na pasta como ela nasce na máquina (3733). Trocar de conta pede root: fora dele, o teste diz
+/// que não provou, e quem prova é o `tests/imagem.sh`.
+#[test]
+fn uma_conta_nao_prende_a_anotacao_da_outra() {
+    use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+    // SAFETY: geteuid não tem efeito colateral.
+    if unsafe { libc::geteuid() } != 0 {
+        eprintln!("pulado: trocar de conta pede root");
+        return;
+    }
+    let t = Tenancy::novo();
+    let m = Maquina::nova("autonoma", &t.api);
+    let abrir = |p: &Path, modo| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(modo)).unwrap()
+    };
+    let caderno = m.caminho().join("var/lib/novasce-dia");
+    std::fs::create_dir_all(&caderno).unwrap();
+    for p in ["", "etc", "etc/novasce", "var", "var/lib"] {
+        abrir(&m.caminho().join(p), 0o755);
+    }
+    abrir(&caderno, 0o3733);
+    // O programa, fora da pasta de quem compilou, que as contas não leem.
+    let programa = m.caminho().join("novasce-sinal");
+    std::fs::copy(env!("CARGO_BIN_EXE_novasce-sinal"), &programa).unwrap();
+    let como = |conta: u32, linha: &str| {
+        let feito = Command::new("sh")
+            .args(["-c", linha])
+            .current_dir(m.caminho())
+            .uid(conta)
+            .gid(conta)
+            .output()
+            .unwrap();
+        (feito.status.success(), format!("{feito:?}"))
+    };
+    let (foi, saida) = como(1002, "echo plantado > var/lib/novasce-dia/1001-n.json");
+    assert!(foi, "{saida}");
+    assert!(
+        !como(1001, "rm -f var/lib/novasce-dia/1001-n.json").0,
+        "a pasta não deixa tirar o da outra"
+    );
+    for estado in ["rodando", "terminou"] {
+        let linha = format!(
+            r#"echo '{{"id":"n","estado":"{estado}","titulo":"Da 1001","pessoal":false}}' | ./novasce-sinal dia --raiz ."#
+        );
+        let (foi, saida) = como(1001, &linha);
+        assert!(foi, "{saida}");
+    }
+    let agora = novasce_sinal::minuto::segundos_de_1970();
+    let dia = novasce_sinal::dia::ler(&caderno, agora, "");
+    assert_eq!(dia.len(), 1, "{dia:?}");
+    assert_eq!(dia[0].titulo.as_deref(), Some("Da 1001"));
+    assert_eq!(std::fs::read_dir(&caderno).unwrap().count(), 2);
+}
+
 /// Sem ninguém anotar, a lista vazia vai: é ela que diz ao Tenancy que esta máquina conta o dia.
 #[test]
 fn sem_caderno_vai_a_lista_vazia() {

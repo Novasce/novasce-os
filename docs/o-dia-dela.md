@@ -36,9 +36,10 @@ Com o token da máquina. Responde `204`. A máquina manda a lista inteira a cada
 - **`id`:** o número da conta nesta máquina e uma impressão do nome que quem roda a sessão deu, porque o nome pode dizer do que se trata. O mesmo `id` é a mesma sessão; o nome usado de novo noutro dia ganha outro.
 - **`estado`:** `rodando`, `espera` (parou esperando um sim), `terminou` ou `caiu`.
 - **`comecouEm` e `mudouEm`:** segundos de 1970. `mudouEm` é quando ela chegou a este estado. Na que caiu vai `null`, porque ninguém viu a hora: vale a hora em que o Tenancy ficou sabendo.
-- **`titulo`, `quem` e `resultado`:** uma linha, com teto de 120, 60 e 200 letras. `null` quando não há.
+- **`titulo`, `quem` e `resultado`:** uma linha, com teto de 120, 60 e 200 letras. `null` quando não há. Os três passam pela mesma limpeza, aqui e de novo no Tenancy.
 - **`pessoal`:** sessão do espaço pessoal de alguém. O título e o resultado dela não saem da máquina: vão como `null`, e a página diz "uma sessão pessoal de Ana".
 - **Quantas:** até 60. As abertas primeiro, depois as que acabaram nos últimos 7 dias, da mais nova para a mais antiga. Passando de 60, as contas da máquina dividem o lugar.
+- **Sessões demais:** o Tenancy guarda até 200 sessões novas de cada máquina em 24 horas. O que passa disso é recusado com `422`; as que ele já tinha continuam a mudar de estado, e nada do que está guardado sai.
 - **Lista vazia** também vai: é como o Tenancy sabe que esta máquina conta o dia, e que hoje ele está vazio.
 - **Nunca vai:** o texto do pedido, a conversa, caminho de arquivo nem saída de comando.
 
@@ -60,11 +61,13 @@ echo '{"id":"noite-3","estado":"terminou","resultado":"12 textos conferidos, 2 p
 - **Numa fila com `set -e`,** pôr `|| true` no fim: uma anotação que falha não para a sessão.
 - **Na máquina de uma pessoa** não anota nada e sai bem.
 
-A fila que roda de noite não vem nesta imagem. Enquanto ela não chamar estas linhas, a página abre e diz que não há nada no dia.
+A fila que roda de noite não vem nesta imagem, e ainda não chama estas linhas. Até lá a lista vai vazia, e a página diz que nenhuma sessão desta máquina chegou.
 
 ## Onde fica, e quem lê
 
 - `/var/lib/novasce-dia`, um arquivo por sessão. Cada conta escreve os dela; nenhuma lista a pasta nem lê o de outra, e anotar não segue atalho. Quem lê tudo é o sinal. O que ninguém mexe há 30 dias sai.
+- O número no nome do arquivo não prova nada: qualquer conta pode criar um arquivo com o número de outra. Vale o dono do arquivo aberto. O que não é da conta do número, e o que não é um arquivo comum (atalho, cano, pasta), é ignorado antes de qualquer conta.
+- Se outra conta já ocupou o nome, a anotação vai para o seguinte (`1001-noite-3~1.json`), até 256 nomes por sessão. Com todos ocupados, o comando recusa e diz por quê.
 - O título da sessão pessoal não chega nem a esse arquivo.
 - O texto é de uma IA, e vale como texto de fora: uma linha, com teto, sem letra invisível. O que parece caminho, endereço, e-mail ou chave vira `(caminho)`, `(endereço)`, `(e-mail)` ou `(oculto)`. É uma rede de segurança: quem escreve o título é que não deve pôr isso nele.
 - Quem confere é a saída, e não só a entrada: um arquivo escrito à mão passa pela mesma regra.
@@ -80,10 +83,10 @@ cat /run/novasce-sinal-minuto/estado.json
 | `mandando` | foi, mesmo vazio |
 | `ainda-nao` | nenhuma foto saiu desde que o serviço ligou |
 | `tenancy-sem-a-pagina` | o Tenancy no ar ainda não tem a rota; tenta de dez em dez minutos |
-| `recusado` | o Tenancy não aceitou a lista; tenta de dez em dez minutos |
+| `recusado` | o Tenancy não aceitou a lista, ou parte dela (sessões demais em 24 horas); tenta de dez em dez minutos |
 | `sem-resposta` | tenta no minuto seguinte |
 
-Com o `/etc/novasce/sem-coletor`, o serviço não roda e o dia não vai: a página diz que esta máquina ainda não conta o dia.
+Com o `/etc/novasce/sem-coletor`, o serviço não roda e o dia não vai. A página separa os três motivos de estar vazia: a versão ainda não conta, a máquina manda sinal e o dia não chegou (é o caso do `sem-coletor`, com o programa instalado à mão mandando a foto), e a máquina não manda sinal.
 
 ## A prova na máquina
 
