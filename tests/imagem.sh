@@ -116,7 +116,8 @@ conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs -e com.novasce.f
 
 # A pergunta à IA, pela busca (docs/pedir-pela-busca.md): vem desligada, e nasce só no toque da pessoa.
 conferir "a pergunta à IA vem desligada" sh -c "! grep -rqs perguntaIa /etc/skel /etc/xdg $PERFIL"
-conferir "a unidade da pergunta à IA é válida" systemd-analyze verify --user --man=no --recursive-errors=no /usr/lib/systemd/user/novasce-pergunta.service
+# O --user pede a pasta da sessão, que na montagem não existe.
+conferir "a unidade da pergunta à IA é válida" env XDG_RUNTIME_DIR=/tmp systemd-analyze verify --user --man=no --recursive-errors=no /usr/lib/systemd/user/novasce-pergunta.service
 conferir "nada liga a pergunta à IA sozinha" sh -c "! find /etc/systemd /usr/lib/systemd -name 'novasce-pergunta.service' -path '*.wants/*' | grep -q ."
 conferir "a pergunta à IA acha o que usa do sistema" sh -c "test -x /usr/bin/setpriv && setpriv --help | grep -e --pdeathsig && python3 -I -c 'from gi.repository import Gio, GLib'"
 
