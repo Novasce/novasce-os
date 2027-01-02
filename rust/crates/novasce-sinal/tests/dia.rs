@@ -1,6 +1,6 @@
 //! O caderno do dia dela: o que entra, o que se guarda e o que sai.
 use novasce_core::contrato::{EstadoNoDia, SessaoDoDia};
-use novasce_sinal::dia::{anotar, ler, uma_linha, Aviso, MAIS_SESSOES};
+use novasce_sinal::dia::{anotar, dividir, ler, uma_linha, Aviso, MAIS_SESSOES};
 use std::path::Path;
 
 const HORA: i64 = 3600;
@@ -105,13 +105,94 @@ fn a_que_vira_pessoal_perde_o_titulo_que_tinha() {
     assert!(!no_disco(d.path()).contains("SEGREDO"));
 }
 
+/// A pasta é de todas as contas: uma delas poderia pôr um atalho com o nome da anotação de outra.
+#[test]
+fn anotar_nao_escreve_por_dentro_de_um_atalho() {
+    let d = tempfile::tempdir().unwrap();
+    let alheio = d.path().join("alheio");
+    std::fs::write(&alheio, "de alguém").unwrap();
+    let nome = d.path().join(format!("{}-n1.json", eu()));
+    std::os::unix::fs::symlink(&alheio, &nome).unwrap();
+    diz(d.path(), AGORA, r#"{"id":"n1","estado":"rodando"}"#);
+    assert_eq!(std::fs::read_to_string(&alheio).unwrap(), "de alguém");
+    assert!(std::fs::symlink_metadata(&nome).unwrap().is_file());
+    assert_eq!(ler(d.path(), AGORA, BOOT).len(), 1);
+}
+
+/// O mesmo id depois do fim, ou depois de a máquina religar, é outra sessão: não herda que a de antes não era
+/// pessoal, nem a hora, nem o lugar dela no Tenancy.
+#[test]
+fn o_id_reusado_comeca_do_zero() {
+    for fim in [Some(r#"{"id":"n","estado":"terminou"}"#), None] {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path();
+        let antes = r#"{"id":"n","estado":"rodando","titulo":"De ontem","pessoal":false}"#;
+        diz(p, AGORA - 24 * HORA, antes);
+        if let Some(fim) = fim {
+            diz(p, AGORA - 23 * HORA, fim);
+        }
+        let de_ontem = ler(p, AGORA, BOOT)[0].clone();
+        let aviso = serde_json::from_str(r#"{"id":"n","estado":"rodando","quem":"Ana"}"#).unwrap();
+        anotar(p, eu(), aviso, AGORA, "boot-b").unwrap();
+        let hoje = &ler(p, AGORA, "boot-b")[0];
+        assert_eq!((hoje.pessoal, &hoje.titulo), (true, &None));
+        assert_eq!(hoje.comecou_em, AGORA);
+        assert_ne!(hoje.id, de_ontem.id);
+    }
+}
+
+/// No meio da sessão também: o título novo precisa dizer de novo que não é pessoal.
+#[test]
+fn titulo_novo_sem_dizer_se_e_pessoal_nao_aparece() {
+    let d = tempfile::tempdir().unwrap();
+    for texto in [
+        r#"{"id":"n","estado":"rodando","titulo":"Aberto","pessoal":false}"#,
+        r#"{"id":"n","estado":"rodando","titulo":"SEGREDO"}"#,
+    ] {
+        diz(d.path(), AGORA, texto);
+    }
+    assert_eq!(ler(d.path(), AGORA, BOOT)[0].titulo, None);
+    assert!(!no_disco(d.path()).contains("SEGREDO"));
+}
+
+#[test]
+fn a_que_volta_depois_do_sim_noutro_processo_nao_aparece_caida() {
+    let d = tempfile::tempdir().unwrap();
+    let mut foi = std::process::Command::new("true").spawn().unwrap();
+    let texto = format!(r#"{{"id":"n","estado":"espera","processo":{}}}"#, foi.id());
+    diz(d.path(), AGORA, &texto);
+    foi.wait().unwrap();
+    diz(d.path(), AGORA, r#"{"id":"n","estado":"rodando"}"#);
+    assert_eq!(ler(d.path(), AGORA, BOOT)[0].estado, EstadoNoDia::Rodando);
+}
+
+/// Cem sessões esquecidas de uma conta não escondem as três da outra.
+#[test]
+fn passando_do_teto_as_contas_dividem_o_lugar() {
+    let uma = |id: String, estado| SessaoDoDia {
+        id,
+        titulo: None,
+        quem: None,
+        pessoal: true,
+        estado,
+        comecou_em: AGORA,
+        mudou_em: Some(AGORA),
+        resultado: None,
+    };
+    let cheia = (0..100).map(|i| uma(format!("1-{i}"), EstadoNoDia::Espera));
+    let outra = (0..3).map(|i| uma(format!("2-{i}"), EstadoNoDia::Terminou));
+    let dia = dividir(vec![cheia.collect(), outra.collect()]);
+    assert_eq!(dia.len(), MAIS_SESSOES);
+    assert_eq!(dia.iter().filter(|s| s.id.starts_with("2-")).count(), 3);
+}
+
 /// O nome que quem roda a sessão deu pode dizer do que se trata: a máquina manda uma impressão dele.
 #[test]
 fn o_id_que_sai_nao_diz_do_que_se_trata_e_nao_muda() {
     let d = tempfile::tempdir().unwrap();
     diz(d.path(), AGORA, r#"{"id":"terapia","estado":"rodando"}"#);
     let id = |quando| ler(d.path(), quando, BOOT)[0].id.clone();
-    assert_eq!(id(AGORA), format!("{}-e1364a0d3f4e2123", eu()));
+    assert_eq!(id(AGORA), format!("{}-0a7e22ebe8ee5ee0", eu()));
     assert_eq!(id(AGORA), id(AGORA + 60));
 }
 
@@ -205,7 +286,7 @@ fn as_abertas_primeiro_as_velhas_fora_e_nunca_mais_que_o_teto() {
     );
     diz(
         d.path(),
-        AGORA - 49 * HORA,
+        AGORA - 169 * HORA,
         r#"{"id":"velha","titulo":"velha","pessoal":false,"estado":"terminou"}"#,
     );
     for i in 0..MAIS_SESSOES as i64 + 5 {

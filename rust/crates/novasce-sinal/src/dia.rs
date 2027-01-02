@@ -5,10 +5,14 @@
 use novasce_core::contrato::{EstadoNoDia, SessaoDoDia};
 use novasce_core::gravar;
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
-use std::io::{self, Read};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Um arquivo por sessão. Cada conta escreve os dela e não lê os das outras (`tmpfiles.d/novasce-dia.conf`).
 pub const CADERNO: &str = "/var/lib/novasce-dia";
@@ -17,15 +21,17 @@ pub const ESTE_BOOT: &str = "/proc/sys/kernel/random/boot_id";
 
 /// O Tenancy recusa a lista inteira se passar disto.
 pub const MAIS_SESSOES: usize = 60;
-/// Até quando a que acabou segue na lista. Dá para a máquina passar um fim de semana curto sem rede.
-const JANELA: i64 = 48 * 60 * 60;
+/// Até quando a que acabou segue na lista. Dá para a máquina passar um feriado sem rede e ainda contar o fim.
+const JANELA: i64 = 7 * 24 * 60 * 60;
 pub const LETRAS_DO_TITULO: usize = 120;
 pub const LETRAS_DE_QUEM: usize = 60;
 pub const LETRAS_DO_RESULTADO: usize = 200;
 const MAIOR_ID: usize = 48;
 const MAIOR_ARQUIVO: u64 = 8 * 1024;
-/// Uma conta que enchesse a pasta não prenderia o sinal.
-const MAIS_ARQUIVOS: usize = 2000;
+/// Por conta, para uma que encha a pasta não esconder as sessões das outras. Cabe um mês de trabalho.
+const MAIS_ARQUIVOS: usize = 3000;
+/// Ao todo, para a pasta cheia não prender o sinal.
+const MAIS_NOMES: usize = 100_000;
 
 /// O que quem roda a sessão diz, em JSON, pela entrada padrão. Campo desconhecido é recusado: é o que impede
 /// alguém de mandar o texto do pedido por engano.
@@ -88,15 +94,18 @@ pub fn anotar(
         return Err("O processo é o número de quem roda a sessão.".into());
     }
     let onde = caderno.join(format!("{conta}-{}.json", aviso.id));
-    let antes = ler_uma(&onde, conta);
+    // A que abre depois de ter acabado ou caído é outra sessão com o mesmo id: nada da de antes vale para ela.
+    let antes = ler_uma(&onde, conta)
+        .filter(|a| !aviso.estado.aberta() || (a.estado.aberta() && !caida(a, boot.trim())));
     let veio = |novo: Option<String>, teto, velho: fn(&Anotacao) -> &Option<String>| {
         novo.map(|t| uma_linha(&t, teto))
             .unwrap_or_else(|| antes.as_ref().and_then(|a| velho(a).clone()))
     };
-    // Quem não diz se é pessoal é tratado como pessoal: o esquecimento não mostra o título de ninguém.
+    // Quem não diz se é pessoal é tratado como pessoal: o esquecimento não mostra o título de ninguém. O que se
+    // disse antes vale para o título de antes, e não para um novo.
     let pessoal = aviso
         .pessoal
-        .or(antes.as_ref().map(|a| a.pessoal))
+        .or(antes.as_ref().map(|a| a.pessoal || aviso.titulo.is_some()))
         .unwrap_or(true);
     let titulo = veio(aviso.titulo, LETRAS_DO_TITULO, |a| &a.titulo);
     let resultado = veio(aviso.resultado, LETRAS_DO_RESULTADO, |a| &a.resultado);
@@ -113,13 +122,41 @@ pub fn anotar(
             .as_ref()
             .filter(|a| a.estado == aviso.estado)
             .map_or(agora, |a| a.mudou),
-        processo: aviso.processo.or(antes.as_ref().and_then(|a| a.processo)),
+        // O de antes só vale se ainda existe: a que esperou um sim pode voltar noutro processo sem dizer qual.
+        processo: aviso
+            .processo
+            .or(antes.as_ref().and_then(|a| a.processo).filter(|p| vivo(*p))),
         boot: boot.trim().into(),
     };
     let texto = serde_json::to_vec(&nova).map_err(|e| e.to_string())?;
-    // O grupo da pasta é o root, e é por ele que o sinal lê. As outras contas ficam de fora.
-    gravar::de_uma_vez(&onde, &texto, 0o640)
-        .map_err(|e| format!("Não anotei em {}: {e}", caderno.display()))
+    trocar(&onde, &texto).map_err(|e| format!("Não anotei em {}: {e}", caderno.display()))
+}
+
+/// Como o `gravar::de_uma_vez`, sem seguir atalho: a pasta é de todas as contas, e uma delas poderia pôr ali um
+/// atalho com o nome da anotação de outra, apontando para um arquivo dela.
+fn trocar(onde: &Path, texto: &[u8]) -> io::Result<()> {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let nome = onde.file_name().unwrap_or_default().to_string_lossy();
+    let novo = onde.with_file_name(format!(".{nome}.{}.{nanos}.novo", std::process::id()));
+    // `create_new` não abre o que já existe, nem por um atalho.
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&novo)?;
+    let escrito = (|| {
+        // O grupo da pasta é o root, e é por ele que o sinal lê. As outras contas ficam de fora.
+        f.set_permissions(fs::Permissions::from_mode(0o640))?;
+        f.write_all(texto)?;
+        // Trocar o nome troca o atalho, e não o que ele aponta. O arquivo de outra conta não se troca.
+        gravar::por_no_lugar(&novo, onde)
+    })();
+    if escrito.is_err() {
+        let _ = fs::remove_file(&novo);
+    }
+    escrito
 }
 
 /// O dia, como ele vai ao Tenancy: as abertas primeiro, depois as que acabaram, da mais nova para a mais antiga.
@@ -127,37 +164,60 @@ pub fn ler(caderno: &Path, agora: i64, boot: &str) -> Vec<SessaoDoDia> {
     let Ok(pasta) = fs::read_dir(caderno) else {
         return Vec::new();
     };
-    let mut lidas: Vec<SessaoDoDia> = pasta
-        .flatten()
-        .take(MAIS_ARQUIVOS)
-        .filter_map(|e| {
-            let nome = e.file_name().into_string().ok()?;
-            let id = nome.strip_suffix(".json")?;
-            let (conta, resto) = id.split_once('-')?;
-            let conta = conta.parse().ok().filter(|_| id_serve(resto))?;
-            let a = ler_uma(&e.path(), conta)?;
-            contar(
-                format!("{conta}-{:016x}", impressao(resto)),
-                a,
-                agora,
-                boot.trim(),
-            )
-        })
-        .collect();
-    lidas.sort_by_key(|s| {
+    let mut por_conta: BTreeMap<u32, (usize, Vec<SessaoDoDia>)> = BTreeMap::new();
+    for e in pasta.flatten().take(MAIS_NOMES) {
+        let Some((conta, resto)) = de_quem(&e.file_name()) else {
+            continue;
+        };
+        let (arquivos, sessoes) = por_conta.entry(conta).or_default();
+        *arquivos += 1;
+        if *arquivos > MAIS_ARQUIVOS {
+            continue;
+        }
+        sessoes.extend(ler_uma(&e.path(), conta).and_then(|a| {
+            // O começo entra na conta: o mesmo id, noutro dia, é outra sessão.
+            let marca = impressao(&format!("{resto}@{}", a.comecou));
+            contar(format!("{conta}-{marca:016x}"), a, agora, boot.trim())
+        }));
+    }
+    dividir(por_conta.into_values().map(|(_, s)| s).collect())
+}
+
+/// As abertas primeiro, depois as que acabaram, da mais nova para a mais antiga. Passando do teto, as contas dividem o
+/// lugar, uma de cada vez: a que está cheia de sessões esquecidas não tira as das outras.
+pub fn dividir(contas: Vec<Vec<SessaoDoDia>>) -> Vec<SessaoDoDia> {
+    let ordem = |s: &SessaoDoDia| {
         let quando = s.mudou_em.unwrap_or(s.comecou_em);
-        (!s.estado.aberta(), std::cmp::Reverse(quando), s.id.clone())
-    });
-    lidas.truncate(MAIS_SESSOES);
-    lidas
+        (!s.estado.aberta(), Reverse(quando), s.id.clone())
+    };
+    let mut vez: Vec<(usize, SessaoDoDia)> = Vec::new();
+    for mut sessoes in contas {
+        sessoes.sort_by_key(ordem);
+        vez.extend(sessoes.into_iter().enumerate());
+    }
+    vez.sort_by_key(|(lugar, _)| *lugar);
+    vez.truncate(MAIS_SESSOES);
+    let mut lista: Vec<SessaoDoDia> = vez.into_iter().map(|(_, s)| s).collect();
+    lista.sort_by_key(ordem);
+    lista
+}
+
+/// "1001-noite-3.json": a conta e o id.
+fn de_quem(arquivo: &OsStr) -> Option<(u32, String)> {
+    let (conta, id) = arquivo.to_str()?.strip_suffix(".json")?.split_once('-')?;
+    let conta = conta.parse().ok()?;
+    id_serve(id).then(|| (conta, id.to_string()))
+}
+
+/// Rodava, e a máquina religou ou o programa morreu. A que espera um sim não cai: continua esperando.
+fn caida(a: &Anotacao, boot: &str) -> bool {
+    a.estado == EstadoDito::Rodando && (a.boot != boot || a.processo.is_some_and(|p| !vivo(p)))
 }
 
 /// O arquivo pode ter sido escrito à mão por qualquer conta da máquina: tudo se confere de novo na saída.
 fn contar(id: String, a: Anotacao, agora: i64, boot: &str) -> Option<SessaoDoDia> {
     let (comecou, mudou) = (a.comecou.min(agora), a.mudou.min(agora));
-    // Só cai quem rodava. A que espera um sim continua esperando, mesmo com o programa fechado ou a máquina religada.
-    let caiu =
-        a.estado == EstadoDito::Rodando && (a.boot != boot || a.processo.is_some_and(|p| !vivo(p)));
+    let caiu = caida(&a, boot);
     let estado = match a.estado {
         _ if caiu => EstadoNoDia::Caiu,
         EstadoDito::Rodando => EstadoNoDia::Rodando,
@@ -274,11 +334,8 @@ fn palavra(p: &str) -> &str {
 }
 
 fn parece_segredo(p: &str) -> bool {
-    const COMECOS: [&str; 12] = [
+    const COMECOS: [&str; 9] = [
         "nvos_",
-        "nvat_",
-        "nvas_",
-        "nvpub_",
         "ghp_",
         "gho_",
         "ghs_",
