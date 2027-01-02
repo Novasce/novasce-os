@@ -60,7 +60,7 @@ sala() {
 nova() { [[ $(sala) = *tela=nova* ]]; }
 
 # A página guarda este nome no perfil só depois de ter tudo o que precisa para abrir sem rede
-# (public/sala-sw.js, no Tenancy). Sem ele, quem aparece é a reserva.
+# (o sala-sw.js que o Tenancy serve). Sem ele, quem aparece é a reserva.
 guardada() {
   local url indice
   url=$(sala)
