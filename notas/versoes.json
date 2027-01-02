@@ -20,7 +20,7 @@
   {
     "versao": "2027.01.02.2",
     "tipo": "opcional",
-    "linha": "A máquina que trabalha sozinha conta o dia dela ao Tenancy, o Meu dia abre uma vez por dia, e os aplicativos da casa chegam quando a internet volta.",
+    "linha": "A máquina que trabalha sozinha conta o dia dela ao Tenancy, o Meu dia abre uma vez por dia e os aplicativos chegam quando a internet volta.",
     "custo": "Reiniciar leva alguns minutos. Salve o que estiver aberto antes."
   }
 ]
