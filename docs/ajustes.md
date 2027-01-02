@@ -14,6 +14,7 @@ Rede, som, letra, conta e atualização numa janela só. Roda como a pessoa e se
 | Som | `pactl`, que fala com o PipeWire | o WirePlumber guarda volume e aparelho |
 | Letra | `kscreen-doctor`: a escala de cada tela | o KWin guarda a escala |
 | Conta | `id`, `getent` e `preferencias.json` | é a mesma preferência que o Começar grava |
+| Perguntar à IA pela busca, em Conta, só com a cara nova ligada | `preferencias.json` | é por pessoa, e vem desligado (`docs/pedir-pela-busca.md`) |
 | A máquina, só na que trabalha sozinha | `/etc/novasce/conta-da-maquina.json` e o Tenancy; muda pelo `novasce-helper`, com a senha de administrador | o arquivo é da máquina (`docs/conta-da-maquina.md`) |
 | Atualização | `rpm-ostree status` e as notas, como a barra; voltar de versão, pelo `novasce-helper` (`docs/voltar-versao.md`) | reiniciar é o mesmo pedido da barra; a troca de versão fica na ordem do bootc |
 

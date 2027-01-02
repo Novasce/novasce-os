@@ -47,11 +47,11 @@ export function Conta({ semRede }: { semRede: boolean }) {
             <span className="nota-linha">{c.daSala ? "Só na conta de uma pessoa" : "Uma vez por dia, na primeira entrada"}</span>
           </label>
           {c.perguntaIa === null ? null : (
-            <div>
+            <div className="com-ia">
               <label className="opcao larga">
                 <input type="checkbox" aria-describedby="sobre-a-ia" checked={ia ?? c.perguntaIa} onChange={(e) => void perguntaIa(e.target.checked)} />
                 <span className="nome">Perguntar à IA pela busca</span>
-                <span className="nota-linha">Vem desligado</span>
+                <span className="nota-linha">Só na sua conta</span>
               </label>
               <div id="sobre-a-ia" className="sobre-a-ia">{PERGUNTA_IA.map((t) => <p key={t}>{t}</p>)}</div>
             </div>

@@ -162,7 +162,7 @@ test("Ajustes: a volta ocupa o mesmo lugar em todo estado", async ({ page }) => 
 });
 
 test("Ajustes: o interruptor da pergunta à IA diz o que sai antes de ligar, e ligar não mexe em nada", async ({ page }) => {
-  for (const [largura, altura] of [[1200, 800], [940, 620]]) {
+  for (const [largura, altura] of [[1200, 800], [1000, 576]]) {
     await page.setViewportSize({ width: largura, height: altura });
     await page.goto(`${ABRE}?parte=conta&ia`);
     const caixa = page.getByRole("checkbox", { name: /Perguntar à IA pela busca/ });
@@ -170,6 +170,8 @@ test("Ajustes: o interruptor da pergunta à IA diz o que sai antes de ligar, e l
     await expect(page.getByText(/Vai para a Anthropic/)).toBeVisible();
     const lugar = () => lugares(page, [".topo", ".conteudo", ".quem", ".sobre-a-ia", ".pe"]);
     const antes = await lugar();
+    // No tamanho em que a janela abre, tudo o que sai do computador se lê sem rolar.
+    expect(await page.evaluate(() => { const c = document.querySelector(".conteudo")!; return c.scrollHeight - c.clientHeight; })).toBe(0);
     await caixa.click();
     await expect(page.getByText(/próxima vez que você abrir a busca/)).toBeVisible();
     await expect(caixa).toBeChecked();

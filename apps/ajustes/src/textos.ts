@@ -11,9 +11,9 @@ export function listasSemInternet(daSala: boolean): { continua: string[]; espera
 
 /** O que o interruptor da pergunta à IA diz, ligado ou não: o que sai, para onde vai e de quem é a conta (docs/pedir-pela-busca.md). */
 export const PERGUNTA_IA = [
-  "Quando a busca não acha, ela oferece perguntar ao Claude. Nada sai antes do seu toque naquela linha.",
-  "Vai para a Anthropic, que faz o Claude: o que você escreveu, trechos da ajuda da casa, a data e a versão do sistema. Se a pergunta falar de arquivos ou de tarefas, vão também o nome, a pasta e o dia dos arquivos, e o título, a situação e o dia das suas tarefas. O que há dentro dos arquivos não vai.",
-  "Usa a sua assinatura do Claude e conta no limite dela.",
+  "Quando a busca não acha, ela oferece perguntar ao Claude, com a sua assinatura dele. Nada sai antes do seu toque naquela linha.",
+  "Vai para a Anthropic, que faz o Claude: o que você escreveu, trechos da ajuda, a data e a versão do sistema.",
+  "Se a pergunta falar deles, vão também o nome, a pasta e o dia de arquivos, e o título, a situação e o dia das suas tarefas. O que há dentro dos arquivos não vai.",
 ];
 
 export const hora = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });

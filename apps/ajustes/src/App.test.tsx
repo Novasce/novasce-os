@@ -259,7 +259,7 @@ describe("Som, Letra, Conta e Atualização", () => {
     act(() => screen.getByRole("button", { name: "Conta" }).click());
     const caixa = await screen.findByRole("checkbox", { name: /Perguntar à IA/ });
     expect(caixa).not.toBeChecked();
-    expect(caixa).toHaveAccessibleDescription(/Nada sai antes do seu toque.*Vai para a Anthropic.*o que você escreveu.*não vai.*sua assinatura do Claude/);
+    expect(caixa).toHaveAccessibleDescription(/a sua assinatura dele.*Nada sai antes do seu toque.*Vai para a Anthropic.*o que você escreveu.*não vai/);
     await userEvent.click(caixa);
     expect(ponte.contaPerguntaIa).toHaveBeenCalledWith(true);
     expect(await within(pe()).findByText(/próxima vez que você abrir a busca/)).toBeInTheDocument();
