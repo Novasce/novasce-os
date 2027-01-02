@@ -115,12 +115,17 @@ pub fn letra_mudar(s: State<Estado>, nivel: Nivel) -> R<EstadoLetra> {
 
 #[tauri::command(async)]
 pub fn conta_ler(s: State<Estado>) -> R<conta::EstadoConta> {
-    conta::ler(&SistemaReal, &s.caminhos, &s.conta, &s.casa.sede.conta)
+    conta::ler(&SistemaReal, &s.caminhos, &s.conta, &s.casa.sede.conta, Path::new("/"))
 }
 
 #[tauri::command(async)]
 pub fn conta_meu_dia(s: State<Estado>, ligado: bool) -> R<()> {
     conta::meu_dia(&s.caminhos, ligado)
+}
+
+#[tauri::command(async)]
+pub fn conta_pergunta_ia(s: State<Estado>, ligado: bool) -> R<()> {
+    conta::pergunta_ia(&s.caminhos, ligado)
 }
 
 /// A parte "A conta da máquina" só existe na que trabalha sozinha.

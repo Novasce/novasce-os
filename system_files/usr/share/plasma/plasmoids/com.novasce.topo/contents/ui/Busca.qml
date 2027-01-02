@@ -22,6 +22,10 @@ Window {
     readonly property int total: termo ? itens.length + tarefas.length : Math.min(4, atalhos.count)
     readonly property int cabem: Math.max(4, Math.floor((height - lista.y) / 58))
     readonly property int dasTarefas: cabem < 8 ? 2 : 3 // o lugar delas fica guardado
+    // A pergunta à IA: desligada de fábrica, por pessoa. Sem ela, o Pergunta.qml nem se carrega.
+    property bool perguntar: false
+    property bool naPergunta: false // a linha dela foi escolhida pela seta; só assim o Enter pergunta
+    readonly property bool quieta: !busca.querying && !relogio.running && !demora.running
     readonly property string codigo: Qt.resolvedUrl("../code/").toString().replace("file://", "")
     readonly property int corpo: Math.max(46, Math.min(width * .066, height * .108, 112))
     // Só o que a pessoa procura pelo nome. Comando de terminal, atalho de site e sair da sessão ficam de fora.
@@ -39,7 +43,7 @@ Window {
     readonly property var reservas: daCasa.reduce((r, a) => r.concat(a[3].filter(id => id !== a[0] && id !== "systemsettings")), [])
 
     function abre() { campo.text = ""; sel = 0; espera = false; visible = true; campo.forceActiveFocus(); executa("arquivos.py"); executa("tarefas.py") }
-    function fecha() { visible = false; for (const t of [relogio, demora, vezDasTarefas, saida]) t.stop(); arquivos = ""; itens = []; tarefas = [] }
+    function fecha() { visible = false; perguntar = false; for (const t of [relogio, demora, vezDasTarefas, saida]) t.stop(); arquivos = ""; itens = []; tarefas = [] }
     function troca() { visible ? fecha() : abre() }
     // Roda um dos dois programas da busca. O termo vai codificado: só letra, número e %.
     function executa(nome, termo) {
@@ -58,7 +62,18 @@ Window {
     }
     // Fechar no mesmo instante cancela a abertura: o KDE pede o passe da janela nova a esta, que já sumiu.
     function abreEndereco(url) { Qt.openUrlExternally(url); saida.start() }
-    function entra() { if (termo && (relogio.running || busca.querying)) espera = true; else roda(sel) }
+    function entra() { if (naPergunta) daIa.item.pergunta(termo); else if (termo && (relogio.running || busca.querying)) espera = true; else roda(sel) }
+    function noCampo() { campo.forceActiveFocus() }
+    onPerguntarChanged: if (perguntar) daIa.setSource("Pergunta.qml", { tela: tela }); else { naPergunta = false; daIa.source = "" }
+    // As setas, com a linha da pergunta depois da última: ela só se escolhe andando até lá.
+    function anda(passo) {
+        const mais = daIa.item?.oferta ? 1 : 0, n = total + mais
+        if (!n) return
+        const de = naPergunta ? total : total ? sel : passo > 0 ? -1 : n
+        const vai = (de + passo + n) % n
+        naPergunta = mais > 0 && vai === total
+        sel = naPergunta ? -1 : vai
+    }
     function liso(s) { return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
     function peso(nome, q) { const n = liso(nome); return n.startsWith(q) ? 0 : n.includes(" " + q) ? 1 : n.includes(q) ? 2 : 3 }
 
@@ -160,7 +175,7 @@ Window {
             if (c.endsWith("arquivos.py'")) { if (saida.trim()) tela.arquivos = saida; if (tela.termo && !relogio.running) tela.arruma(); return }
             let r = { estado: "sem-rede", itens: [] }
             try { r = JSON.parse(saida) } catch (e) {}
-            if (c.endsWith("tarefas.py'")) tela.conta = r.estado
+            if (c.endsWith("tarefas.py'")) { tela.conta = r.estado; tela.perguntar = r.perguntar === true }
             else if (c === vezDasTarefas.pergunta && tela.termo) { tela.conta = r.estado; tela.tarefas = r.itens.slice(0, tela.dasTarefas) }
         }
     }
@@ -201,13 +216,15 @@ Window {
         color: "#060808"; selectionColor: "#DAEAEB"; selectedTextColor: "#060808"
         Accessible.name: "O que você procura?"
         cursorDelegate: Rectangle { width: 3; color: "#00666C"; visible: campo.cursorVisible }
-        onTextChanged: { tela.sel = 0; tela.espera = false; tela.tarefas = []; vezDasTarefas.pergunta = ""
+        onTextChanged: { tela.sel = 0; tela.naPergunta = false; tela.espera = false; tela.tarefas = []; vezDasTarefas.pergunta = ""
             if (tela.termo.length > 2 && tela.conta !== "" && !["sem-conta", "trancado", "venceu", "sem-acesso"].includes(tela.conta)) vezDasTarefas.restart(); else vezDasTarefas.stop()
             if (tela.termo) relogio.restart(); else { relogio.stop(); demora.stop(); busca.queryString = ""; tela.itens = [] }
         }
         Keys.onPressed: e => {
-            if (e.key === Qt.Key_Escape) tela.fecha()
-            else if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) tela.sel = tela.total ? (tela.sel + (e.key === Qt.Key_Down ? 1 : -1) + tela.total) % tela.total : 0
+            const r = daIa.item?.aberta ? daIa.item : null // com a resposta na tela, as teclas são dela
+            if (e.key === Qt.Key_Escape) r ? r.esc() : tela.fecha()
+            else if (e.key === Qt.Key_Down || e.key === Qt.Key_Up) { const passo = e.key === Qt.Key_Down ? 1 : -1; r ? r.rola(passo) : tela.anda(passo) }
+            else if (r && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) {} // o Enter não manda a mesma pergunta duas vezes
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) tela.entra()
             else return
             e.accepted = true
@@ -216,6 +233,7 @@ Window {
     }
     Column {
         id: lista
+        visible: !daIa.item?.aberta
         x: 28; y: Math.round(tela.height * .433); width: tela.width - 56
         Repeater {
             model: tela.termo ? null : atalhos
@@ -237,4 +255,5 @@ Window {
         Linha { visible: tela.termo !== "" && !tela.total && !busca.querying && !relogio.running && !demora.running && !vezDasTarefas.running; nome: "Nada com esse nome"; desenho: "search" }
         Linha { visible: tela.termo !== "" && tela.avisoDaConta !== ""; nome: tela.avisoDaConta; desenho: tela.figura("tenancy") }
     }
+    Loader { id: daIa; x: lista.x; y: lista.y; width: lista.width; height: tela.height - lista.y }
 }

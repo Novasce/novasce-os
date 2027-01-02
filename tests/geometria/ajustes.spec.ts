@@ -160,3 +160,23 @@ test("Ajustes: a volta ocupa o mesmo lugar em todo estado", async ({ page }) => 
   }
   for (const v of visto) expect(v).toEqual(visto[0]);
 });
+
+test("Ajustes: o interruptor da pergunta à IA diz o que sai antes de ligar, e ligar não mexe em nada", async ({ page }) => {
+  for (const [largura, altura] of [[1200, 800], [940, 620]]) {
+    await page.setViewportSize({ width: largura, height: altura });
+    await page.goto(`${ABRE}?parte=conta&ia`);
+    const caixa = page.getByRole("checkbox", { name: /Perguntar à IA pela busca/ });
+    await expect(caixa).not.toBeChecked();
+    await expect(page.getByText(/Vai para a Anthropic/)).toBeVisible();
+    const lugar = () => lugares(page, [".topo", ".conteudo", ".quem", ".sobre-a-ia", ".pe"]);
+    const antes = await lugar();
+    await caixa.click();
+    await expect(page.getByText(/próxima vez que você abrir a busca/)).toBeVisible();
+    await expect(caixa).toBeChecked();
+    expect(await lugar()).toEqual(antes);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  }
+  await page.goto(`${ABRE}?parte=conta`);
+  await expect(page.getByText("Ana Exemplo")).toBeVisible();
+  await expect(page.getByText(/IA/)).toHaveCount(0);
+});

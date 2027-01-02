@@ -114,6 +114,12 @@ conferir "ligar da cara nova vem desligado" sh -c "! grep -q novasce-cara-nova /
 # O que o `novasce-cara entrada ligar` grava: o nome do fundo no plasmalogin.conf e a chave em /etc/novasce.
 conferir "entrar da cara nova vem desligado" sh -c "! grep -rqs -e com.novasce.frequencia -e com.novasce.entrada /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin && test ! -e /etc/novasce/entrada-cara-nova"
 
+# A pergunta à IA, pela busca (docs/pedir-pela-busca.md): vem desligada, e nasce só no toque da pessoa.
+conferir "a pergunta à IA vem desligada" sh -c "! grep -rqs perguntaIa /etc/skel /etc/xdg $PERFIL"
+conferir "a unidade da pergunta à IA é válida" systemd-analyze verify --user --man=no --recursive-errors=no /usr/lib/systemd/user/novasce-pergunta.service
+conferir "nada liga a pergunta à IA sozinha" sh -c "! find /etc/systemd /usr/lib/systemd -name 'novasce-pergunta.service' -path '*.wants/*' | grep -q ."
+conferir "a pergunta à IA acha o que usa do sistema" sh -c "test -x /usr/bin/setpriv && setpriv --help | grep -e --pdeathsig && python3 -I -c 'from gi.repository import Gio, GLib'"
+
 echo "== Apps"
 conferir "novasce-sinal roda" /usr/bin/novasce-sinal --version
 conferir "URL da Sala vem da config" test "$(/usr/bin/novasce-sinal url sala)" = "https://tenancy.novasce.com/sala"

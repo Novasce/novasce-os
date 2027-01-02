@@ -25,6 +25,7 @@ confere "modelos da voz" "test -s /usr/share/novasce/voz/ggml-small-q5_1.bin && 
 confere "vocabulário da voz" "test -s /usr/share/novasce/voz/vocabulario.toml"
 confere "apps.toml" "test -s /usr/share/novasce/apps.toml"
 confere "índice da ajuda" "test \$(jq length /usr/share/novasce/ajuda/indice.json) -gt 30"
+confere "a ajuda por extenso, para a pergunta à IA" "test \$(jq 'map(select(.titulo != \"\" and .texto != \"\")) | length' /usr/share/novasce/ajuda/textos.json) -gt 50"
 confere "notas de versão" "jq -e 'type == \"array\"' /usr/share/novasce/notas/versoes.json"
 confere "socket do sinal local" "systemctl is-enabled novasce-sinal-local.socket | grep -qx enabled"
 confere "serviço que sabe desde quando falta internet" "systemctl is-enabled novasce-internet.service | grep -qx enabled"

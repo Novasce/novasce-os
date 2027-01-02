@@ -215,14 +215,28 @@ mod testes {
     fn nao_abre_em_quem_desligou() {
         let (_t, c) = casa();
         let m = Falsa::default();
-        preferencias::gravar(&c, &preferencias::Preferencias { manha: false }).unwrap();
+        preferencias::gravar(
+            &c,
+            &preferencias::Preferencias {
+                manha: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(
             tentar(&c, &m, d("2026-10-23 08:00"), LOGO),
             Resultado::Feito
         );
         assert!(m.tirar().is_empty(), "nem usa a rede");
         // Ligou de novo no mesmo dia: abre na próxima chegada, como os Ajustes dizem.
-        preferencias::gravar(&c, &preferencias::Preferencias { manha: true }).unwrap();
+        preferencias::gravar(
+            &c,
+            &preferencias::Preferencias {
+                manha: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         tentar(&c, &m, d("2026-10-23 13:00"), LOGO);
         assert_eq!(m.tirar(), ["perguntou", "abriu"]);
     }

@@ -7,11 +7,16 @@ use serde::{Deserialize, Serialize};
 pub struct Preferencias {
     /// "Abrir o Meu dia ao chegar de manhã". Vem marcado.
     pub manha: bool,
+    /// "Perguntar à IA pela busca". Vem desligado (docs/pedir-pela-busca.md). Quem também lê é o `tarefas.py` da busca.
+    pub pergunta_ia: bool,
 }
 
 impl Default for Preferencias {
     fn default() -> Self {
-        Preferencias { manha: true }
+        Preferencias {
+            manha: true,
+            pergunta_ia: false,
+        }
     }
 }
 
@@ -36,7 +41,34 @@ mod testes {
         let d = tempfile::tempdir().unwrap();
         let c = Caminhos::em(d.path());
         assert!(ler(&c).manha);
-        gravar(&c, &Preferencias { manha: false }).unwrap();
+        gravar(
+            &c,
+            &Preferencias {
+                manha: false,
+                ..ler(&c)
+            },
+        )
+        .unwrap();
         assert!(!ler(&c).manha);
+    }
+
+    /// O nome é o que o `tarefas.py` procura, e quem já tinha o arquivo de antes continua sem a IA.
+    #[test]
+    fn a_pergunta_a_ia_vem_desligada_e_tem_o_nome_que_a_busca_le() {
+        let d = tempfile::tempdir().unwrap();
+        let c = Caminhos::em(d.path());
+        std::fs::create_dir_all(c.config_novasce()).unwrap();
+        std::fs::write(caminho(&c), r#"{"manha":false}"#).unwrap();
+        assert!(!ler(&c).pergunta_ia && !ler(&c).manha);
+        gravar(
+            &c,
+            &Preferencias {
+                pergunta_ia: true,
+                ..ler(&c)
+            },
+        )
+        .unwrap();
+        let texto = std::fs::read_to_string(caminho(&c)).unwrap();
+        assert!(texto.contains(r#""perguntaIa": true"#), "{texto}");
     }
 }

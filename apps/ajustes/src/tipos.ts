@@ -32,7 +32,7 @@ export type EstadoSom = {
 export type Nivel = "normal" | "maior" | "bem-maior";
 export type EstadoLetra = { nivel: Nivel; telas: number; atrasadas: number };
 
-export type EstadoConta = { nome: string; usuario: string; administra: boolean; daSala: boolean; meuDia: boolean };
+export type EstadoConta = { nome: string; usuario: string; administra: boolean; daSala: boolean; meuDia: boolean; /** Nulo: nesta conta não existe, e a tela não fala nisso. */ perguntaIa: boolean | null };
 
 /** A máquina que trabalha sozinha. `nome` nulo: ninguém deu um ainda. */
 export type EstadoMaquina = { nome: string | null; email: string | null; numero: string; administra: boolean };

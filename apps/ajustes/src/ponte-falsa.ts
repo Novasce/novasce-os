@@ -94,9 +94,11 @@ export async function letraMudar(nivel: Nivel): Promise<EstadoLetra> {
   return { ...Object.assign(letra, { nivel, atrasadas: 0 }) };
 }
 
-const conta: EstadoConta = { nome: vazio ? "ana" : "Ana Exemplo", usuario: "ana", administra: false, daSala: cena === "sem-permissao", meuDia: true };
+const conta: EstadoConta = { nome: vazio ? "ana" : "Ana Exemplo", usuario: "ana", administra: false, daSala: cena === "sem-permissao", meuDia: true, perguntaIa: q.has("ia") ? q.get("ia") === "ligada" : null };
 export const contaLer = () => ler("conta", conta);
 export const contaMeuDia = async (ligado: boolean) => void (conta.meuDia = ligado);
+/** `?parte=conta&ia` mostra o interruptor desligado, e `&ia=ligada`, ligado. */
+export const contaPerguntaIa = async (ligado: boolean) => void (conta.perguntaIa = ligado);
 
 /** A que trabalha sozinha: `?parte=maquina` ou `?sozinha`. */
 export const trabalhaSozinha = async () => q.get("parte") === "maquina" || q.has("sozinha");
