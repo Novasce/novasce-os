@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   gerador:
-    runs-on: ubuntu-26.04
+    # No ubuntu-26.04 o manifesto fecha, mas o ISO para no osbuild: "mount: /run/osbuild/tree/dev: permission denied".
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -62,6 +63,10 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq xorriso
           ID=$(sudo podman image inspect --format '{{.Id}}' ghcr.io/novasce/novasce-os:stable-padrao)
           bash tests/instalador-iso.sh "$(ls /var/lib/novasce-instalador/*.iso)" padrao "$ID"
+
+      - name: O que o kernel recusou
+        if: failure()
+        run: sudo dmesg | grep -iE 'apparmor=.?DENIED|denied' | tail -n 20 || true
 
       - name: Espaço que sobrou
         if: ${{ !cancelled() }}
