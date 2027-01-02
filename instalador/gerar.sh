@@ -20,10 +20,29 @@
 #   %post vem depois dele e troca para o GHCR com a assinatura obrigatória.
 # - A conta não nasce no instalador: o módulo Users fica desligado e a conta nasce no primeiro
 #   boot, no Plasma Setup, como no Aurora. O MOK da Universal Blue entra como no ISO do Aurora.
+# - Os pacotes do instalador (o Anaconda e o que ele usa) vêm do Fedora, com a assinatura conferida.
+#   O conferir_manifesto para tudo se um pacote só vier sem conferência.
+#
+# O contorno de janeiro de 2027, com o construtor preso numa versão:
+# - Do image-builder 89 em diante (novembro de 2026), o builder procura os repositórios numa lista
+#   dele, pelo ID do os-release, e não conhece "aurora-45": "requested repository not found".
+#   https://github.com/osbuild/image-builder/issues/2866
+# - Antes do 89 ele lê os repositórios de /etc/yum.repos.d da imagem. O Fedora 45 mudou esses
+#   arquivos para /usr/share/dnf5/repos.d, e o builder não olha lá: "There are no enabled repositories".
+#   https://fedoraproject.org/wiki/Changes/RelocateRpmRepoConfigsToUsr
+# - Por isso: o builder de outubro, pelo digest, e uma cópia local da imagem da casa, só para ele ler
+#   os repositórios (--build-container), com os dois arquivos do Fedora no lugar antigo. Essa cópia
+#   não entra no ISO, não sai da máquina e some no fim. O que o ISO instala é a imagem publicada.
+# - Quando sai: com o https://github.com/osbuild/image-builder/pull/2904 publicado no builder, rode
+#     sudo NOVASCE_BIB=quay.io/centos-bootc/bootc-image-builder:latest bash instalador/gerar.sh --ate-manifesto
+#   Se fechar, troque o digest do BIB pelo dessa versão (podman image inspect --format '{{.Digest}}')
+#   e tire o montar_repositorios, o escrever_repositorios e o --build-container.
 set -euo pipefail
 
 IMAGEM=ghcr.io/novasce/novasce-os
-BIB=${NOVASCE_BIB:-quay.io/centos-bootc/bootc-image-builder:latest}
+# O builder de 29/10/2026, sempre pelo digest. Como se troca está no alto.
+BIB=${NOVASCE_BIB:-quay.io/centos-bootc/bootc-image-builder@sha256:b1673f20b9ea9326fd28a6afb487675fa0761685e6dc9afb8bb311245d22df66}
+REPOSITORIOS=localhost/novasce-repositorios
 SAIDA=${NOVASCE_SAIDA:-/var/lib/novasce-instalador}
 CHAVE=/usr/lib/pki/containers/novasce-os.pub
 ANEXOS=/etc/containers/registries.d/novasce-os.yaml
@@ -79,6 +98,26 @@ printf 'universalblue\nuniversalblue\n' | mokutil --import "\$CHAVE_MOK" || :
 EOF
 }
 
+# A receita da cópia local que só serve para o builder ler os repositórios. Entram só os dois do
+# Fedora, como vêm no pacote fedora-repos, e a montagem para se algum estiver sem conferir assinatura.
+escrever_repositorios() {
+  local variante=$1 pasta=$2
+  mkdir -p "$pasta/repositorios"
+  cat >"$pasta/repositorios/Containerfile" <<EOF
+FROM ${IMAGEM}:stable-${variante}
+RUN set -eu; \\
+    cd /usr/share/dnf5/repos.d; \\
+    for r in fedora.repo fedora-updates.repo; do \\
+      grep -qx 'enabled=1' "\$r"; \\
+      grep -qx 'gpgcheck=1' "\$r"; \\
+      if grep '^gpgcheck=' "\$r" | grep -vx 'gpgcheck=1'; then exit 1; fi; \\
+    done; \\
+    rm -f /etc/yum.repos.d/*.repo; \\
+    mkdir -p /etc/yum.repos.d; \\
+    cp fedora.repo fedora-updates.repo /etc/yum.repos.d/
+EOF
+}
+
 # Política só para este pull: a imagem da casa só entra assinada com a chave da casa.
 escrever_politica() {
   local pasta=$1
@@ -92,6 +131,29 @@ escrever_politica() {
       }
     }
   }' >"$pasta/politica.json"
+}
+
+# O que o manifesto precisa dizer antes de virar ISO. Recebe o arquivo, o id da imagem da casa
+# e a variante. Cada pacote entra com a assinatura conferida e com a chave à mão, o que se instala
+# é a imagem da casa (pelo id, não pelo nome) e o kickstart da casa vai junto.
+conferir_manifesto() {
+  local arquivo=$1 id=${2#sha256:} variante=$3
+  local pacotes sem
+  pacotes=$(jq '[.pipelines[].stages[]? | select(.type == "org.osbuild.rpm") | .inputs.packages.references[]] | length' "$arquivo")
+  [ "${pacotes:-0}" -gt 0 ] || { echo "Manifesto sem nenhum pacote: não é o que se esperava do builder." >&2; return 1; }
+  sem=$(jq '[.pipelines[].stages[]? | select(.type == "org.osbuild.rpm") | .inputs.packages.references[]
+    | select(.options.metadata["rpm.check_gpg"] != true)] | length' "$arquivo")
+  [ "$sem" = 0 ] || { echo "Manifesto com $sem de $pacotes pacotes SEM conferir a assinatura. Parou aqui." >&2; return 1; }
+  jq -e '[.pipelines[].stages[]? | select(.type == "org.osbuild.rpm")
+    | (.options.gpgkeys // []) | length > 0 and all(.[]; contains("BEGIN PGP PUBLIC KEY"))] | all' "$arquivo" >/dev/null \
+    || { echo "Manifesto com pacotes e sem a chave para conferir. Parou aqui." >&2; return 1; }
+  jq -e --arg id "sha256:$id" '[.pipelines[].stages[]? | select(.type == "org.osbuild.skopeo")
+    | .inputs.images.references | keys[]] == [$id]' "$arquivo" >/dev/null \
+    || { echo "O manifesto não instala a imagem da casa ($id). Parou aqui." >&2; return 1; }
+  jq -e --arg linha "bootc switch --mutate-in-place --enforce-container-sigpolicy --transport registry ${IMAGEM}:stable-${variante}" \
+    '[.sources["org.osbuild.inline"].items[]? | .data | @base64d | split("\n")[]] | index($linha) != null' "$arquivo" >/dev/null \
+    || { echo "O manifesto não leva o kickstart da casa. Parou aqui." >&2; return 1; }
+  echo "Manifesto conferido: $pacotes pacotes, todos com a assinatura conferida; instala a imagem $id, com o kickstart da casa."
 }
 
 conferir_maquina() {
@@ -113,9 +175,16 @@ conferir_maquina() {
   [ "$livre" -ge "$minimo" ] || { echo "Precisa de ${minimo} GB livres." >&2; exit 1; }
 }
 
+# Diz em que passo está; se parar, a última linha repete o passo.
+PASSO="começar"
+passo() {
+  PASSO=$1
+  echo "== $PASSO ($(date +%T))"
+}
+
 baixar() {
   local ref=$1 politica=$2
-  echo "== baixando $ref"
+  passo "baixar $ref"
   podman pull --signature-policy "$politica" "$ref"
 }
 
@@ -132,9 +201,17 @@ construtor() {
     -v "$SAIDA/rpmmd:/rpmmd" \
     -v /var/lib/containers/storage:/var/lib/containers/storage \
     "$BIB" "$acao" \
+    --build-container "$REPOSITORIOS:$variante" \
     --type anaconda-iso \
     --rootfs btrfs \
     "${IMAGEM}:stable-${variante}"
+}
+
+montar_repositorios() {
+  local variante=$1 pasta=$2
+  passo "a cópia local $variante, para o builder ler os repositórios"
+  escrever_repositorios "$variante" "$pasta"
+  podman build --pull=never --network=none --tag "$REPOSITORIOS:$variante" "$pasta/repositorios"
 }
 
 # Baixa a imagem da casa conferindo a assinatura e escreve o que o builder precisa.
@@ -142,13 +219,16 @@ preparar() {
   local variante=$1 trabalho=$2
   escrever_config "$variante" "$trabalho/$variante"
   baixar "${IMAGEM}:stable-${variante}" "$trabalho/politica.json"
+  montar_repositorios "$variante" "$trabalho/$variante"
 }
+
+id_da_casa() { podman image inspect --format '{{.Id}}' "${IMAGEM}:stable-$1"; }
 
 gerar_manifesto() {
   local variante=$1 pasta=$2
-  echo "== manifesto $variante ($(date +%T))"
+  passo "o manifesto $variante"
   construtor manifest "$variante" "$pasta" >"$pasta/manifesto.json"
-  echo "== manifesto $variante pronto ($(date +%T))"
+  conferir_manifesto "$pasta/manifesto.json" "$(id_da_casa "$variante")" "$variante"
 }
 
 gerar_iso() {
@@ -159,9 +239,11 @@ gerar_iso() {
   versao=$(podman image inspect --format '{{index .Labels "org.opencontainers.image.version"}}' "$ref")
   echo "== $variante: versão $versao, digest $digest"
 
-  echo "== gerando o ISO $variante ($(date +%T))"
+  passo "o ISO $variante"
   construtor build "$variante" "$pasta"
-  echo "== ISO $variante pronto ($(date +%T))"
+  # O build resolve os pacotes de novo: vale o manifesto que ele usou.
+  passo "conferir o que entrou no ISO $variante"
+  conferir_manifesto "$pasta/saida/manifest-anaconda-iso.json" "$(id_da_casa "$variante")" "$variante"
 
   local feito
   feito=$(find "$pasta/saida" -name '*.iso' -type f | head -n 1)
@@ -180,9 +262,22 @@ gerar_iso() {
     echo "maquina=$(hostname)"
   } >"${iso%.iso}.txt"
   chmod 0644 "$iso" "$iso.sha256" "${iso%.iso}.txt"
+  FEITOS="$FEITOS $(basename "$iso")"
   echo "== $iso"
   ls -lh "$iso"
   cat "$iso.sha256" "${iso%.iso}.txt"
+}
+
+# Arruma e, se não terminou, diz isso na última linha. Roda na saída, qualquer que seja.
+TRABALHO=""
+FEITOS=""
+ao_sair() {
+  local codigo=$? v
+  for v in nvidia padrao; do
+    podman rmi "$REPOSITORIOS:$v" >/dev/null 2>&1 || :
+  done
+  [ -z "$TRABALHO" ] || rm -rf "$TRABALHO"
+  [ "$codigo" -eq 0 ] || echo "NÃO GEROU. Parou em: $PASSO (código $codigo). O motivo está nas linhas acima." >&2
 }
 
 main() {
@@ -203,11 +298,11 @@ main() {
 
   local lista
   lista=$(variantes "${1:-as-duas}")
+  trap ao_sair EXIT
+  PASSO="conferir a máquina"
   conferir_maquina "$minimo"
 
-  # Global, não local: o trap roda depois que o main retorna.
   TRABALHO=$(mktemp -d "$SAIDA/trabalho-XXXXXX")
-  trap 'rm -rf "$TRABALHO"' EXIT
   escrever_politica "$TRABALHO"
   baixar "$BIB" "$TRABALHO/politica.json"
 
@@ -219,12 +314,13 @@ main() {
   done
   echo
   if [ -n "$so_manifesto" ]; then
-    echo "Pronto: o manifesto fechou ($lista). Nenhum ISO foi gerado."
+    echo "O MANIFESTO FECHOU: $lista. Nenhum ISO foi gerado."
     return 0
   fi
   echo "Pronto. Os instaladores estão em $SAIDA:"
   ls -lh "$SAIDA"/*.iso
   echo "Para gravar o pendrive: sudo bash instalador/gravar-pendrive.sh"
+  echo "GEROU:$FEITOS"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
