@@ -6,6 +6,9 @@
 # sistema; com rede ligada e sem resposta, tenta a cada minuto do mesmo jeito:
 # o sistema confere um endereço só, e a rede pode barrar esse.
 # Se o Chrome fechar, abre de novo.
+# Cara nova: com a mesa da cara nova ligada nesta conta (ou com ?tela=nova na sala_url),
+# a Sala abre na cara nova. Ela guarda a própria página no perfil do Chrome, e por isso
+# abre também sem rede, com o último dado e a hora dele (docs/sala-na-tv.md).
 # O sistema não guarda token de tela: a página /sala pareia e guarda o token
 # dela. O perfil abaixo persiste entre boots para a TV não pedir código de novo.
 set -uo pipefail
@@ -40,6 +43,35 @@ fechar() {
   wait "$CHROME" 2>/dev/null
 }
 
+# O endereço da Sala, com a cara que esta TV usa. Lido a cada volta: ligar ou desligar a
+# cara nova vale na próxima vez que a Sala abrir.
+sala() {
+  local url
+  url=$(/usr/bin/novasce-sinal url sala)
+  case $url in
+    *tela=*) ;;
+    *) case $(/usr/bin/novasce-cara estado 2>/dev/null) in
+      *"Cara nova: ligada"*) [[ $url = *\?* ]] && url+="&tela=nova" || url+="?tela=nova" ;;
+    esac ;;
+  esac
+  echo "$url"
+}
+
+nova() { [[ $(sala) = *tela=nova* ]]; }
+
+# A página guarda este nome no perfil só depois de ter tudo o que precisa para abrir sem rede
+# (public/sala-sw.js, no Tenancy). Sem ele, quem aparece é a reserva.
+guardada() {
+  local url indice
+  url=$(sala)
+  [[ $url = *tela=nova* ]] || return 1
+  for indice in "$PERFIL/Default/Service Worker/CacheStorage"/*/index.txt; do
+    # Cada endereço tem o seu índice: o que vale é o do Tenancy que esta TV abre.
+    grep -qs "sala-guardada-" "$indice" && grep -qsF "${url%%/sala*}/" "$indice" && return 0
+  done
+  return 1
+}
+
 # O que o serviço da casa diz: 1 é sem rede nenhuma, 3 é com rede e sem resposta. Sem o serviço, segue
 # como se houvesse internet.
 internet() {
@@ -47,13 +79,14 @@ internet() {
   echo $?
 }
 
-# A página da reserva. Sem internet, leva desde quando, e o dia se não for hoje.
+# A página da reserva, na cara desta TV. Sem internet, leva desde quando, e o dia se não for hoje.
 endereco() {
-  local desde formato=+%H:%M
+  local desde formato=+%H:%M cara=
+  nova && cara="cara=nova&"
   case $(internet) in
     1 | 3) ;;
     *)
-      echo "$RESERVA"
+      echo "$RESERVA${cara:+?${cara%&}}"
       return
       ;;
   esac
@@ -62,7 +95,7 @@ endereco() {
     [ "$(date -d "@$desde" +%F)" = "$(date +%F)" ] || formato=+%d/%m,%%20%H:%M
     desde=$(date -d "@$desde" "$formato")
   fi
-  echo "$RESERVA?sem-internet=$desde"
+  echo "$RESERVA?${cara}sem-internet=$desde"
 }
 
 sala_pronta() { [ "$(internet)" != 1 ] && /usr/bin/novasce-sinal sala-pronta; }
@@ -71,8 +104,9 @@ sala_pronta() { [ "$(internet)" != 1 ] && /usr/bin/novasce-sinal sala-pronta; }
 until flatpak info "$APP" >/dev/null 2>&1; do sleep 15; done
 
 while na_sede; do
-  if sala_pronta; then
-    abrir "$(/usr/bin/novasce-sinal url sala)"
+  # A guardada abre sem perguntar à rede: quem espera a volta, com o último dado na tela, é a própria página.
+  if guardada || sala_pronta; then
+    abrir "$(sala)"
     wait "$CHROME"
   else
     pagina=$(endereco)
