@@ -79,7 +79,10 @@ input[type="radio"], input[type="checkbox"] { flex: none; margin: 0; width: 16px
 .quem { display: flex; align-items: baseline; gap: 14px; padding: 4px 10px 0; }
 .nome-grande { font-size: 28px; line-height: 1.15; letter-spacing: -.03em; }
 .papel { padding: 0 10px; max-width: 60ch; color: var(--ink2); font-size: 16px; }
+.sobre-a-ia { display: grid; gap: 8px; padding: 12px 10px 0; font-size: 14px; line-height: 20px; color: var(--ink2); }
 .opcao.larga { margin-top: 10px; height: 52px; border-top: 1px solid var(--line); }
+.com-ia { margin-top: -14px; }
+.com-ia .opcao.larga { margin-top: 0; border-top: 0; }
 
 .maquina { display: flex; flex-direction: column; gap: 18px; padding-bottom: 12px; }
 .dados { display: grid; grid-template-columns: 1fr 1fr 118px; gap: 14px; padding: 0 10px; }

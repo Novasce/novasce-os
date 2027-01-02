@@ -1,0 +1,16 @@
+# A pergunta à IA, pela busca (docs/pedir-pela-busca.md). Nada a liga sozinha: nasce no toque da pessoa e sai com a resposta.
+[Unit]
+Description=Novasce: uma pergunta à IA, pela busca
+CollectMode=inactive-or-failed
+
+[Service]
+Type=dbus
+BusName=com.novasce.Pergunta
+ExecStart=/usr/bin/python3 -I /usr/share/plasma/plasmoids/com.novasce.topo/contents/code/perguntar.py
+# Ao sair, cai tudo o que nasceu dela. O prazo da pergunta é 90 segundos; este é o de segurança.
+KillMode=control-group
+TimeoutStopSec=3
+RuntimeMaxSec=300
+NoNewPrivileges=yes
+MemoryMax=1500M
+LimitCORE=0

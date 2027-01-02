@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscar, montarIndice, normalizar } from "./busca";
+import { buscar, montarIndice, montarTextos, normalizar } from "./busca";
 
 describe("busca da ajuda", () => {
   it("ignora acento e maiúscula", () => {
@@ -18,5 +18,12 @@ describe("busca da ajuda", () => {
   it("termo vazio não traz nada e o índice cobre tudo", () => {
     expect(buscar("   ")).toEqual([]);
     expect(montarIndice().length).toBeGreaterThan(30);
+  });
+
+  it("os textos da pergunta à IA trazem cada passo e cada resposta por extenso", () => {
+    const textos = montarTextos();
+    expect(textos.find((t) => t.titulo === "Como instalo um app")?.texto).toMatch(/Loja/);
+    expect(textos.length).toBeGreaterThan(montarIndice().length);
+    expect(textos.every((t) => t.titulo && t.texto)).toBe(true);
   });
 });

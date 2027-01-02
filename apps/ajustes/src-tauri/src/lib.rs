@@ -61,6 +61,7 @@ pub fn rodar() {
             comandos::letra_mudar,
             comandos::conta_ler,
             comandos::conta_meu_dia,
+            comandos::conta_pergunta_ia,
             comandos::trabalha_sozinha,
             comandos::maquina_ler,
             comandos::maquina_cuida,

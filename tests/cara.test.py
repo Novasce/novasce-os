@@ -630,10 +630,57 @@ class Cara(unittest.TestCase):
         config.write_text(json.dumps({"api": "http://exemplo.invalid/api/v1"}))
         self.assertEqual(m.main(["obra"], casa)["estado"], "sem-conta", "sem https a chave não sai")
 
-    def test_a_tela_nao_promete_pedido_a_ia(self):
-        for f in (SHARE / "plasma/plasmoids/com.novasce.topo").rglob("*"):
-            if f.suffix in (".qml", ".json"):
-                self.assertIsNone(re.search(r"\bpedir\b|à IA", f.read_text(encoding="utf-8"), re.I), f)
+    def test_a_pergunta_a_ia_so_existe_para_quem_ligou(self):
+        """Desligada, a busca é a de sempre: o texto dela mora num arquivo só, que nem se carrega (docs/pedir-pela-busca.md)."""
+        ui = SHARE / "plasma/plasmoids/com.novasce.topo/contents/ui"
+        for f in (SHARE / "plasma").rglob("*"):
+            if f.suffix in (".qml", ".js", ".json") and f.name != "Pergunta.qml":
+                sem_comentario = re.sub(r"(^|\s)//[^\n]*", "", f.read_text(encoding="utf-8"))
+                self.assertIsNone(re.search(r"\bpedir\b|à IA|com\.novasce\.Pergunta", sem_comentario, re.I), f)
+        busca = (ui / "Busca.qml").read_text(encoding="utf-8")
+        self.assertIn("property bool perguntar: false", busca)
+        self.assertEqual(re.findall(r"[^\n]*Pergunta\.qml\"[^\n]*", busca), ['    onPerguntarChanged: if (perguntar) daIa.setSource("Pergunta.qml", { tela: tela }); else { naPergunta = false; daIa.source = "" }'])
+        self.assertNotIn("workspace.dbus", busca, "sem o módulo do barramento a busca continua abrindo")
+        # Um id com o nome de um campo de outro objeto toma o lugar dele: "pergunta" é do relógio das tarefas.
+        self.assertNotRegex(busca, r"\bid: pergunta\b")
+        resposta = (ui / "Pergunta.qml").read_text(encoding="utf-8")
+        self.assertNotRegex(resposta, r"RichText|StyledText|MarkdownText|openUrl|onLinkActivated|connectSource|TextEdit\.AutoText")
+        self.assertEqual(resposta.count("text: p.estado.resposta"), 1)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_o_enter_so_pergunta_na_linha_escolhida_pela_seta(self):
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        r = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [linha % "entra", r"\n    (function anda\(.*?\n    \})\n", r"onNewData: (\(c, d\) => \{.*?\n        \})\n"], """
+            let sel = 0, naPergunta = false, total = 0, oferta = false, espera = false, termo = "x";
+            const relogio = { running: false }, busca = { querying: false }, roda = i => r.push("abre " + i);
+            const daIa = { item: { get oferta() { return oferta }, pergunta: t => r.push("pergunta " + t) } };
+            @0; @1;
+            const para = passos => { sel = 0; naPergunta = false; for (const p of passos) anda(p); return [sel, naPergunta] };
+            total = 3; r.push(para([1, 1, 1]), para([-1]), para([]));              // desligada: as setas de sempre
+            oferta = true; r.push(para([1, 1, 1]), para([1, 1, 1, 1]), para([-1]), para([-1, -1]));
+            total = 0; r.push(para([1]), para([-1]), para([]));
+            entra(); relogio.running = true; para([]); entra(); r.push(espera); para([1]); entra();   // com a linha escolhida, e só assim
+            oferta = false; r.push(para([1]));
+            const vez = { pergunta: "" };
+            const abriu = (tela, saida) => { const disconnectSource = () => {}, vezDasTarefas = vez; (@2)("tarefas.py'", { stdout: saida }); return tela.perguntar };
+            r.push(abriu({ visible: true }, '{"estado":"ok","itens":[]}'), abriu({ visible: true }, '{"estado":"ok","itens":[],"perguntar":true}'), abriu({ visible: true }, 'quebrou'))""")
+        self.assertEqual(r[:3], [[0, False], [2, False], [0, False]])
+        self.assertEqual(r[3:7], [[-1, True], [0, False], [-1, True], [2, False]])
+        self.assertEqual(r[7:10], [[-1, True], [-1, True], [0, False]])
+        self.assertEqual(r[10:13], ["abre 0", True, "pergunta x"])
+        self.assertEqual(r[13:], [[0, False], False, True, False])
+
+    def test_abrir_a_busca_diz_que_pode_perguntar_so_a_quem_ligou(self):
+        """O programa de verdade, com a pasta da pessoa de mentira: sem a escolha, a resposta é a mesma de antes."""
+        programa = SHARE / "plasma/plasmoids/com.novasce.topo/contents/code/tarefas.py"
+        casa = Path(self.tmp.name) / "pessoa"
+        (casa / ".config/novasce").mkdir(parents=True)
+        for escolha in (None, '{"manha": true}', '{"perguntaIa": "true"}', '{"perguntaIa": true}', "[]", "{"):
+            if escolha:
+                (casa / ".config/novasce/preferencias.json").write_text(escolha)
+            p = subprocess.run([sys.executable, "-IB", str(programa)], capture_output=True, text=True, env={"HOME": str(casa)})
+            # Nem ligada: esta máquina de ensaio não tem papel, e sem papel ela não existe.
+            self.assertEqual(json.loads(p.stdout), {"estado": "sem-conta", "itens": []}, p.stderr)
 
     def test_o_lugar_na_linha_nao_depende_do_que_esta_aberto(self):
         texto = (SHARE / "plasma/plasmoids/com.novasce.linha/contents/ui/main.qml").read_text(encoding="utf-8")
@@ -845,13 +892,13 @@ class SemInternet(unittest.TestCase):
         self.assertNotRegex("".join(ditos), "[\u2014\u2013\u00b7]")
 
     def test_erro_na_frase_nao_derruba_a_mesa(self):
-        # O módulo do Plasma que ouve o barramento só entra pelo Internet.qml, e quem o usa fica atrás de um Loader.
+        # O módulo do Plasma que ouve o barramento só entra pelo Internet.qml e pela pergunta à IA, e os dois ficam atrás de um Loader.
         for main in (self.UI / "main.qml", self.TOPO / "main.qml"):
             texto = main.read_text(encoding="utf-8")
             self.assertRegex(texto, r'Loader \{[^\n]*source: "SemInternet\.qml" \}')
             self.assertNotIn("dbus", texto)
-        usam = [f.name for f in SHARE.glob("plasma/**/*.qml") if "workspace.dbus" in f.read_text(encoding="utf-8")]
-        self.assertEqual(usam, ["Internet.qml"])
+        usam = sorted(f.name for f in SHARE.glob("plasma/**/*.qml") if "workspace.dbus" in f.read_text(encoding="utf-8"))
+        self.assertEqual(usam, ["Internet.qml", "Pergunta.qml"])
 
     def test_ninguem_fica_perguntando_se_a_rede_voltou(self):
         for f in (self.UI / "Internet.qml", self.UI / "SemInternet.qml", self.TOPO / "SemInternet.qml"):
@@ -1008,6 +1055,9 @@ class Irmas(unittest.TestCase):
     def roda(self, *cmd):
         p = subprocess.run(cmd, capture_output=True, text=True, cwd=RAIZ)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_pergunta_a_ia(self):
+        self.roda(sys.executable, "-I", "tests/perguntar.test.py")
 
     def test_avisos(self):
         self.roda(sys.executable, "-I", "tests/avisos.test.py")

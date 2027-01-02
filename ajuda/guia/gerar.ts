@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
-import { montarIndice } from "../busca";
+import { montarIndice, montarTextos } from "../busca";
 import { gerarHtml } from "./html";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -20,4 +20,5 @@ const saida = join(aqui, "../saida");
 mkdirSync(saida, { recursive: true });
 writeFileSync(join(saida, `guia-novasce-os-${versao}.html`), gerarHtml({ versao, data, catavento, onda }));
 writeFileSync(join(saida, "indice.json"), JSON.stringify(montarIndice().map(({ texto: _t, ...i }) => i), null, 2));
-console.log(`Guia ${versao} e indice.json gravados em ${saida}`);
+writeFileSync(join(saida, "textos.json"), JSON.stringify(montarTextos()));
+console.log(`Guia ${versao}, textos.json e indice.json gravados em ${saida}`);

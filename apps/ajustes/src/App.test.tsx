@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.mocked(ponte.redeProcurar).mockResolvedValue();
   vi.mocked(ponte.somLer).mockResolvedValue(SOM);
   vi.mocked(ponte.letraLer).mockResolvedValue({ nivel: "normal", telas: 1, atrasadas: 0 });
-  vi.mocked(ponte.contaLer).mockResolvedValue({ nome: "Ana Exemplo", usuario: "ana", administra: false, daSala: false, meuDia: true });
+  vi.mocked(ponte.contaLer).mockResolvedValue({ nome: "Ana Exemplo", usuario: "ana", administra: false, daSala: false, meuDia: true, perguntaIa: null });
   vi.mocked(ponte.atualizacaoLer).mockResolvedValue(VERSAO);
   vi.mocked(ponte.abrirCompletos).mockResolvedValue();
   vi.mocked(ponte.trabalhaSozinha).mockResolvedValue(false);
@@ -249,6 +249,22 @@ describe("Som, Letra, Conta e Atualização", () => {
     expect(ponte.letraMudar).toHaveBeenLastCalledWith("bem-maior");
   });
 
+  it("a pergunta à IA só aparece onde existe, vem desligada e diz o que sai, para onde e de quem é a conta", async () => {
+    await abrir("conta");
+    await screen.findByText("Ana Exemplo");
+    expect(screen.queryByText(/IA/)).toBeNull();
+    act(() => screen.getByRole("button", { name: "Som" }).click());
+    vi.mocked(ponte.contaLer).mockResolvedValue({ nome: "Ana Exemplo", usuario: "ana", administra: false, daSala: false, meuDia: true, perguntaIa: false });
+    vi.mocked(ponte.contaPerguntaIa).mockResolvedValue();
+    act(() => screen.getByRole("button", { name: "Conta" }).click());
+    const caixa = await screen.findByRole("checkbox", { name: /Perguntar à IA/ });
+    expect(caixa).not.toBeChecked();
+    expect(caixa).toHaveAccessibleDescription(/a sua assinatura dele.*Nada sai antes do seu toque.*Vai para a Anthropic.*o que você escreveu.*não vai/);
+    await userEvent.click(caixa);
+    expect(ponte.contaPerguntaIa).toHaveBeenCalledWith(true);
+    expect(await within(pe()).findByText(/próxima vez que você abrir a busca/)).toBeInTheDocument();
+  });
+
   it("o Meu dia desliga na conta da pessoa e não existe na da Sala", async () => {
     vi.mocked(ponte.contaMeuDia).mockResolvedValue();
     const tela = await abrir("conta");
@@ -256,7 +272,7 @@ describe("Som, Letra, Conta e Atualização", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Meu dia/ }));
     expect(ponte.contaMeuDia).toHaveBeenCalledWith(false);
     tela.unmount();
-    vi.mocked(ponte.contaLer).mockResolvedValue({ nome: "Sede", usuario: "sede", administra: false, daSala: true, meuDia: true });
+    vi.mocked(ponte.contaLer).mockResolvedValue({ nome: "Sede", usuario: "sede", administra: false, daSala: true, meuDia: true, perguntaIa: null });
     await abrir("conta");
     expect(await screen.findByRole("checkbox", { name: /Meu dia/ })).toBeDisabled();
   });

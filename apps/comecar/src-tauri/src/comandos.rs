@@ -347,7 +347,7 @@ pub fn voz_testar(s: State<Estado>) -> Result<(), ErroVisao> {
 
 #[tauri::command(async)]
 pub fn manha_definir(s: State<Estado>, ligada: bool) -> Result<(), ErroVisao> {
-    preferencias::gravar(&s.caminhos, &preferencias::Preferencias { manha: ligada }).map_err(|e| ErroVisao::novo("recusado", e.to_string()))
+    preferencias::gravar(&s.caminhos, &preferencias::Preferencias { manha: ligada, ..preferencias::ler(&s.caminhos) }).map_err(|e| ErroVisao::novo("recusado", e.to_string()))
 }
 
 #[tauri::command(async)]

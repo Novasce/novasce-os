@@ -72,7 +72,7 @@ Uma tela só. O que é da máquina aparece primeiro e funciona sem rede; as tare
 - Vale o começo de cada palavra do nome, sem acento, em qualquer ordem. "hoje" e "ontem" também valem: "relat ontem".
 - Ficam de fora: o que é escondido, `node_modules` e parecidos, e pasta de rede, que trava sem internet. A lista para nos 60 mil mais novos e em 3 segundos de leitura.
 - **Tarefa:** o login do Novasce OS (`tenancy-pessoa`) não tem rota que liste tarefas. A busca usa a chave que o aplicativo do Tenancy guardou no cofre da pessoa (`tenancy-sessao`): só lê, manda só ao endereço da configuração, não segue desvio e não a escreve em lugar nenhum. Sem conta, com o cofre trancado, com a entrada vencida ou sem resposta, a tela diz isso numa linha.
-- Pedir à IA ainda não existe, e a tela não fala nisso. Quando existir, o nome e o teste que guarda isso mudam juntos.
+- **Perguntar à IA** vem desligado, e cada pessoa liga nos Ajustes. Ligado, o que a busca não acha vira pergunta, e a resposta aparece no lugar da lista (`docs/pedir-pela-busca.md`). Desligado, nada na tela fala nisso, e o teste guarda.
 
 ## A linha e "Tudo"
 
@@ -230,6 +230,7 @@ A frequência acorda quando a tela abre, e sem placa isso pesa no começo; depoi
 - O KWin leva um instante para mudar o tamanho de uma janela: ler `frameGeometry` logo depois de mandar devolve o tamanho velho.
 - O filtro de histórico do Plasma traz de fábrica o `@other`, que é todo programa sem nome conhecido, inclusive os da casa. A gaveta o tira da lista.
 - O Plasma tira os botões do aviso quando o programa que o mandou fecha: a ação se anota na chegada.
+- Na busca, um `id` com o nome de um campo de outro objeto toma o lugar dele sem erro: `id: pergunta` fez o relógio das tarefas parar de anotar o que perguntou.
 - Na busca, o motor do KDE dá ao aplicativo o código `exec://`, igual ao do comando de terminal, e não o nome do motor (`krunner_services`). O que separa um do outro é o arquivo `.desktop` que só o aplicativo traz.
 - O JavaScript do QML não tem tudo o que o do navegador tem: `flatMap` não existe no Qt 6 desta base, e o erro só aparece no registro do `plasmashell`, com a busca vazia.
 - Barra de cima com 52 px ou mais quebra a bandeja do KDE em duas linhas (Plasma 6.8).

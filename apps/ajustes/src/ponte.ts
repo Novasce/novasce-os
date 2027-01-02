@@ -38,6 +38,7 @@ export const letraMudar = (nivel: Nivel): Promise<EstadoLetra> => (f ? falsa.let
 
 export const contaLer = (): Promise<EstadoConta> => (f ? falsa.contaLer() : i("conta_ler"));
 export const contaMeuDia = (ligado: boolean): Promise<void> => (f ? falsa.contaMeuDia(ligado) : i("conta_meu_dia", { ligado }));
+export const contaPerguntaIa = (ligado: boolean): Promise<void> => (f ? falsa.contaPerguntaIa(ligado) : i("conta_pergunta_ia", { ligado }));
 
 export const trabalhaSozinha = (): Promise<boolean> => (f ? falsa.trabalhaSozinha() : i("trabalha_sozinha"));
 export const maquinaLer = (): Promise<EstadoMaquina> => (f ? falsa.maquinaLer() : i("maquina_ler"));
