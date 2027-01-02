@@ -20,7 +20,7 @@ Com o token da máquina. Responde `204`. A máquina manda a lista inteira a cada
 {
   "sessoes": [
     {
-      "id": "1001-noite-3",
+      "id": "1001-9f2c41d07ab35e18",
       "titulo": "Conferir os textos da ajuda",
       "quem": "Ana",
       "pessoal": false,
@@ -33,7 +33,7 @@ Com o token da máquina. Responde `204`. A máquina manda a lista inteira a cada
 }
 ```
 
-- **`id`:** o número da conta nesta máquina e o nome que quem roda a sessão deu. O mesmo `id` é a mesma sessão.
+- **`id`:** o número da conta nesta máquina e uma impressão do nome que quem roda a sessão deu, porque o nome pode dizer do que se trata. O mesmo `id` é a mesma sessão.
 - **`estado`:** `rodando`, `espera` (parou esperando um sim), `terminou` ou `caiu`.
 - **`comecouEm` e `mudouEm`:** segundos de 1970. `mudouEm` é quando ela chegou a este estado. Na que caiu vai `null`, porque ninguém viu a hora: vale a hora em que o Tenancy ficou sabendo.
 - **`titulo`, `quem` e `resultado`:** uma linha, com teto de 120, 60 e 200 letras. `null` quando não há.

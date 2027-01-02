@@ -136,7 +136,12 @@ pub fn ler(caderno: &Path, agora: i64, boot: &str) -> Vec<SessaoDoDia> {
             let (conta, resto) = id.split_once('-')?;
             let conta = conta.parse().ok().filter(|_| id_serve(resto))?;
             let a = ler_uma(&e.path(), conta)?;
-            contar(id, a, agora, boot.trim())
+            contar(
+                format!("{conta}-{:016x}", impressao(resto)),
+                a,
+                agora,
+                boot.trim(),
+            )
         })
         .collect();
     lidas.sort_by_key(|s| {
@@ -148,7 +153,7 @@ pub fn ler(caderno: &Path, agora: i64, boot: &str) -> Vec<SessaoDoDia> {
 }
 
 /// O arquivo pode ter sido escrito à mão por qualquer conta da máquina: tudo se confere de novo na saída.
-fn contar(id: &str, a: Anotacao, agora: i64, boot: &str) -> Option<SessaoDoDia> {
+fn contar(id: String, a: Anotacao, agora: i64, boot: &str) -> Option<SessaoDoDia> {
     let (comecou, mudou) = (a.comecou.min(agora), a.mudou.min(agora));
     // Só cai quem rodava. A que espera um sim continua esperando, mesmo com o programa fechado ou a máquina religada.
     let caiu =
@@ -165,7 +170,7 @@ fn contar(id: &str, a: Anotacao, agora: i64, boot: &str) -> Option<SessaoDoDia> 
     }
     let linha = |t: Option<String>, teto| t.and_then(|t| uma_linha(&t, teto));
     Some(SessaoDoDia {
-        id: id.into(),
+        id,
         titulo: linha(a.titulo, LETRAS_DO_TITULO).filter(|_| !a.pessoal),
         quem: linha(a.quem, LETRAS_DE_QUEM),
         pessoal: a.pessoal,
@@ -203,6 +208,13 @@ fn vivo(processo: i32) -> bool {
     let ha = unsafe { libc::kill(processo, 0) } == 0;
     // "Não pode" quer dizer que ele existe e é de outra conta.
     ha || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
+/// O id pode dizer do que se trata ("terapia-segunda"): sai só uma impressão dele, igual a cada minuto (FNV-1a).
+fn impressao(id: &str) -> u64 {
+    id.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 fn id_serve(id: &str) -> bool {
