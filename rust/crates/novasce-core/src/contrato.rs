@@ -221,6 +221,44 @@ pub struct Foto {
     pub saude: Saude,
 }
 
+/// O estado de uma sessão no dia da máquina. `Espera`: parou esperando um sim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EstadoNoDia {
+    Rodando,
+    Espera,
+    Terminou,
+    Caiu,
+}
+
+impl EstadoNoDia {
+    pub fn aberta(self) -> bool {
+        matches!(self, EstadoNoDia::Rodando | EstadoNoDia::Espera)
+    }
+}
+
+/// Uma sessão no dia. Na do espaço pessoal, `titulo` e `resultado` vão sempre `null` (`novasce-sinal/src/dia.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessaoDoDia {
+    pub id: String,
+    pub titulo: Option<String>,
+    pub quem: Option<String>,
+    pub pessoal: bool,
+    pub estado: EstadoNoDia,
+    /// Segundos de 1970.
+    pub comecou_em: i64,
+    /// Quando chegou a este estado. `None` na que caiu: ninguém viu a hora.
+    pub mudou_em: Option<i64>,
+    pub resultado: Option<String>,
+}
+
+/// `POST /os/machine/dia`: a lista inteira, a cada vez. Vazia também vai: diz que esta máquina conta o dia.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Dia {
+    pub sessoes: Vec<SessaoDoDia>,
+}
+
 // ---------- Pessoa (Começar e chamados, usados pelo M3) ----------
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

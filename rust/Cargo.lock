@@ -1826,6 +1826,7 @@ dependencies = [
  "libc",
  "novasce-core",
  "novasce-internet",
+ "serde",
  "serde_json",
  "tempfile",
  "zbus 4.4.0",

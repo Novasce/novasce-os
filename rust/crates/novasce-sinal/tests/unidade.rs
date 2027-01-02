@@ -93,8 +93,21 @@ fn as_senhas_ficam_fora_do_alcance_por_todos_os_caminhos() {
 }
 
 /// O pior minuto cabe com folga no prazo do systemd: a pergunta da rede (5 s), a busca do nome (10 s), o
-/// pedido (20 s) e a espera até o seguinte (60 s).
+/// pedido (20 s) e a espera até o seguinte (60 s). O dia dela soma outra busca e outro pedido (30 s): 125 s.
 #[test]
 fn o_systemd_so_mata_quem_travou_mesmo() {
     assert!(unidade().contains("\nWatchdogSec=3min\n"));
+}
+
+/// O caderno é de todas as contas e de ninguém: cada uma escreve o seu, e só o sinal lê a lista.
+#[test]
+fn o_caderno_do_dia_chega_ao_servico_e_ninguem_lista_o_dos_outros() {
+    use novasce_sinal::dia::CADERNO;
+    // Com o `-`: sem a pasta, o sinal de vida liga do mesmo jeito.
+    let linha = format!("\nBindReadOnlyPaths=/var/lib/novasce -{CADERNO}\n");
+    assert!(unidade().contains(&linha), "{linha}");
+    let p = raiz().join("system_files/usr/lib/tmpfiles.d/novasce-dia.conf");
+    let texto = std::fs::read_to_string(p).unwrap();
+    let regras: Vec<&str> = texto.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(regras, [format!("d {CADERNO} 3733 root root m:30d")]);
 }

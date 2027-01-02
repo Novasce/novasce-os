@@ -1,7 +1,7 @@
 //! Cliente do Tenancy para as rotas da máquina (contrato v2, seção 3).
 //! A base já traz o prefixo global da API (`.../api/v1`); as rotas são `/os/...`.
 use crate::contrato::{
-    ErroNest, Foto, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
+    Dia, ErroNest, Foto, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
     RespostaDeRegistro, Sinal,
 };
 use serde::de::DeserializeOwned;
@@ -124,6 +124,11 @@ impl ClienteTenancy {
         tratar(
             com_token(self.agente.post(&self.url("/os/machine/sessoes")), token).send_json(foto),
         )?;
+        Ok(())
+    }
+
+    pub fn enviar_dia(&self, token: &str, dia: &Dia) -> Result<(), ErroTenancy> {
+        tratar(com_token(self.agente.post(&self.url("/os/machine/dia")), token).send_json(dia))?;
         Ok(())
     }
 

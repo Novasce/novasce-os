@@ -17,8 +17,12 @@ pub struct Tenancy {
     responde: Arc<AtomicU16>,
     /// Os segundos do `Retry-After`. Zero: não pede nada.
     espera: Arc<AtomicU64>,
+    /// O que a rota do dia responde. As outras respondem o `responde`.
+    dia_responde: Arc<AtomicU16>,
     chegou: Arc<Mutex<Vec<Pedido>>>,
 }
+
+const DIA: &str = "POST /os/machine/dia ";
 
 impl Tenancy {
     pub fn novo() -> Tenancy {
@@ -27,16 +31,21 @@ impl Tenancy {
         let responde = Arc::new(AtomicU16::new(204));
         let chegou = Arc::new(Mutex::new(Vec::new()));
         let espera = Arc::new(AtomicU64::new(0));
+        let dia_responde = Arc::new(AtomicU16::new(204));
         let (r, e, c) = (responde.clone(), espera.clone(), chegou.clone());
+        let d = dia_responde.clone();
         std::thread::spawn(move || {
             for s in porta.incoming().flatten() {
-                atender(s, r.load(Ordering::SeqCst), e.load(Ordering::SeqCst), &c);
+                let carregar = |a: &AtomicU16| a.load(Ordering::SeqCst);
+                let status = (carregar(&r), carregar(&d));
+                atender(s, status, e.load(Ordering::SeqCst), &c);
             }
         });
         Tenancy {
             api,
             responde,
             espera,
+            dia_responde,
             chegou,
         }
     }
@@ -49,12 +58,30 @@ impl Tenancy {
         self.espera.store(segundos, Ordering::SeqCst);
     }
 
+    pub fn o_dia_responde(&self, status: u16) {
+        self.dia_responde.store(status, Ordering::SeqCst);
+    }
+
+    /// As fotos, que são o sinal de vida.
     pub fn chegou(&self) -> Vec<Pedido> {
-        self.chegou.lock().unwrap().clone()
+        self.da_rota(false)
+    }
+
+    /// O dia dela, que vai logo depois de cada foto.
+    pub fn dias(&self) -> Vec<Pedido> {
+        self.da_rota(true)
+    }
+
+    fn da_rota(&self, dia: bool) -> Vec<Pedido> {
+        let tudo = self.chegou.lock().unwrap();
+        tudo.iter()
+            .filter(|p| p.linha.starts_with(DIA) == dia)
+            .cloned()
+            .collect()
     }
 }
 
-fn atender(mut s: TcpStream, status: u16, espera: u64, chegou: &Mutex<Vec<Pedido>>) {
+fn atender(mut s: TcpStream, (foto, dia): (u16, u16), espera: u64, chegou: &Mutex<Vec<Pedido>>) {
     let mut lido = Vec::new();
     let mut pedaco = [0u8; 4096];
     let (cabeca, tamanho, token) = loop {
@@ -85,8 +112,10 @@ fn atender(mut s: TcpStream, status: u16, espera: u64, chegou: &Mutex<Vec<Pedido
         }
         lido.extend_from_slice(&pedaco[..n]);
     }
+    let linha: String = cabeca.lines().next().unwrap_or_default().into();
+    let status = if linha.starts_with(DIA) { dia } else { foto };
     chegou.lock().unwrap().push(Pedido {
-        linha: cabeca.lines().next().unwrap_or_default().into(),
+        linha,
         token,
         corpo: serde_json::from_slice(&lido).unwrap(),
     });

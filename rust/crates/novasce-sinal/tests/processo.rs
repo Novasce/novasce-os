@@ -306,6 +306,158 @@ fn nada_sai_alem_de_numero_e_do_nome_generico() {
     assert!(p.corpo["saude"]["memTotalMb"].as_u64().unwrap() > 0);
 }
 
+/// Anota como quem roda uma sessão faz: o programa de verdade, com o JSON pela entrada padrão.
+fn anotar(m: &Maquina, texto: &str) -> std::process::Output {
+    let mut p = Command::new(env!("CARGO_BIN_EXE_novasce-sinal"))
+        .args(["dia", "--raiz"])
+        .arg(m.caminho())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut p.stdin.take().unwrap(), texto.as_bytes()).unwrap();
+    p.wait_with_output().unwrap()
+}
+
+#[test]
+fn o_dia_vai_logo_depois_da_foto_e_o_titulo_da_pessoal_nao_sai() {
+    let t = Tenancy::novo();
+    let mut m = Maquina::nova("autonoma", &t.api);
+    std::fs::create_dir_all(m.caminho().join("var/lib/novasce-dia")).unwrap();
+    for texto in [
+        r#"{"id":"n1","estado":"rodando","titulo":"Conferir os textos","quem":"Ana","pessoal":false}"#,
+        r#"{"id":"n2","estado":"terminou","titulo":"SEGREDO-DA-PESSOA","quem":"Bia","pessoal":true,"resultado":"SEGREDO-DO-FIM"}"#,
+    ] {
+        let feito = anotar(&m, texto);
+        assert!(feito.status.success(), "{feito:?}");
+    }
+    m.ligar(None);
+    ate("o dia", || t.dias().len() == 1);
+    assert_eq!(t.chegou().len(), 1, "a foto vai antes, e sozinha");
+    let p = &t.dias()[0];
+    assert_eq!(p.linha, "POST /os/machine/dia HTTP/1.1");
+    assert_eq!(p.token, "Bearer nvos_m_teste");
+    assert_eq!(p.corpo["sessoes"][0]["titulo"], "Conferir os textos");
+    assert_eq!(p.corpo["sessoes"][0]["estado"], "rodando");
+    assert_eq!(p.corpo["sessoes"][1]["quem"], "Bia");
+    assert_eq!(p.corpo["sessoes"][1]["pessoal"], true);
+    assert!(!p.corpo.to_string().contains("SEGREDO"), "{}", p.corpo);
+    ate("o estado", || m.estado()["dia"] == "mandando");
+}
+
+/// Duas contas de verdade na pasta como ela nasce na máquina (3733). Trocar de conta pede root: fora dele, o teste diz
+/// que não provou, e quem prova é o `tests/imagem.sh`.
+#[test]
+fn uma_conta_nao_prende_a_anotacao_da_outra() {
+    use std::os::unix::{fs::PermissionsExt, process::CommandExt};
+    // SAFETY: geteuid não tem efeito colateral.
+    if unsafe { libc::geteuid() } != 0 {
+        eprintln!("pulado: trocar de conta pede root");
+        return;
+    }
+    let t = Tenancy::novo();
+    let m = Maquina::nova("autonoma", &t.api);
+    let abrir = |p: &Path, modo| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(modo)).unwrap()
+    };
+    let caderno = m.caminho().join("var/lib/novasce-dia");
+    std::fs::create_dir_all(&caderno).unwrap();
+    for p in ["", "etc", "etc/novasce", "var", "var/lib"] {
+        abrir(&m.caminho().join(p), 0o755);
+    }
+    abrir(&caderno, 0o3733);
+    // O programa, fora da pasta de quem compilou, que as contas não leem.
+    let programa = m.caminho().join("novasce-sinal");
+    std::fs::copy(env!("CARGO_BIN_EXE_novasce-sinal"), &programa).unwrap();
+    let como = |conta: u32, linha: &str| {
+        let feito = Command::new("sh")
+            .args(["-c", linha])
+            .current_dir(m.caminho())
+            .uid(conta)
+            .gid(conta)
+            .output()
+            .unwrap();
+        (feito.status.success(), format!("{feito:?}"))
+    };
+    let (foi, saida) = como(1002, "echo plantado > var/lib/novasce-dia/1001-n.json");
+    assert!(foi, "{saida}");
+    assert!(
+        !como(1001, "rm -f var/lib/novasce-dia/1001-n.json").0,
+        "a pasta não deixa tirar o da outra"
+    );
+    for estado in ["rodando", "terminou"] {
+        let linha = format!(
+            r#"echo '{{"id":"n","estado":"{estado}","titulo":"Da 1001","pessoal":false}}' | ./novasce-sinal dia --raiz ."#
+        );
+        let (foi, saida) = como(1001, &linha);
+        assert!(foi, "{saida}");
+    }
+    let agora = novasce_sinal::minuto::segundos_de_1970();
+    let dia = novasce_sinal::dia::ler(&caderno, agora, "");
+    assert_eq!(dia.len(), 1, "{dia:?}");
+    assert_eq!(dia[0].titulo.as_deref(), Some("Da 1001"));
+    assert_eq!(std::fs::read_dir(&caderno).unwrap().count(), 2);
+}
+
+/// Sem ninguém anotar, a lista vazia vai: é ela que diz ao Tenancy que esta máquina conta o dia.
+#[test]
+fn sem_caderno_vai_a_lista_vazia() {
+    let t = Tenancy::novo();
+    let mut m = Maquina::nova("sede", &t.api);
+    m.ligar(None);
+    ate("o dia", || t.dias().len() == 1);
+    assert_eq!(t.dias()[0].corpo, serde_json::json!({"sessoes": []}));
+}
+
+/// O Tenancy de antes da página, e o que recusa: o sinal de vida não pode pagar por isso.
+#[test]
+fn o_dia_recusado_nao_mexe_no_sinal() {
+    for (status, como) in [
+        (404, "tenancy-sem-a-pagina"),
+        (400, "recusado"),
+        (401, "recusado"),
+        (500, "sem-resposta"),
+    ] {
+        let t = Tenancy::novo();
+        t.o_dia_responde(status);
+        let mut m = Maquina::nova("sede", &t.api);
+        m.ligar(None);
+        ate("a resposta do dia", || m.estado()["dia"] == como);
+        assert_eq!(m.situacao(), "mandando", "{status}");
+        assert_eq!((t.chegou().len(), t.dias().len()), (1, 1));
+    }
+}
+
+#[test]
+fn na_maquina_de_uma_pessoa_nada_se_anota_e_quem_chama_nao_cai() {
+    let t = Tenancy::novo();
+    let m = Maquina::nova("notebook", &t.api);
+    let caderno = m.caminho().join("var/lib/novasce-dia");
+    std::fs::create_dir_all(&caderno).unwrap();
+    let feito = anotar(&m, r#"{"id":"n1","estado":"rodando"}"#);
+    assert!(feito.status.success());
+    assert_eq!(std::fs::read_dir(caderno).unwrap().count(), 0);
+}
+
+/// Quem mandasse o pedido inteiro por engano leva um erro, e não uma anotação.
+#[test]
+fn campo_que_nao_existe_e_recusado() {
+    let t = Tenancy::novo();
+    let m = Maquina::nova("sede", &t.api);
+    let caderno = m.caminho().join("var/lib/novasce-dia");
+    std::fs::create_dir_all(&caderno).unwrap();
+    for texto in [
+        r#"{"id":"n1","estado":"rodando","pedido":"o texto inteiro"}"#,
+        r#"{"id":"../n1","estado":"rodando"}"#,
+        r#"{"id":"n1","estado":"pensando"}"#,
+        "isto não é JSON",
+    ] {
+        assert!(!anotar(&m, texto).status.success(), "{texto}");
+    }
+    assert_eq!(std::fs::read_dir(caderno).unwrap().count(), 0);
+}
+
 #[test]
 fn na_maquina_de_uma_pessoa_e_com_o_sem_coletor_ele_sai_sem_mandar_nada() {
     let t = Tenancy::novo();
@@ -318,7 +470,7 @@ fn na_maquina_de_uma_pessoa_e_com_o_sem_coletor_ele_sai_sem_mandar_nada() {
         let fim = m.programa.take().unwrap().wait().unwrap();
         assert!(fim.success(), "{papel}");
     }
-    assert!(t.chegou().is_empty());
+    assert!(t.chegou().is_empty() && t.dias().is_empty());
 }
 
 #[test]

@@ -43,11 +43,13 @@ Com o arquivo, o serviço não liga, e se estiver de pé sai em até um minuto. 
 
 ## O que sai da máquina
 
-Números, sim ou não, e três palavras fixas. Os tipos (`Foto`, `Saude` e `SessaoNaFoto`, em `novasce-core/src/contrato.rs`) não têm campo para texto livre, e `tests/processo.rs` confere o que chega do outro lado.
+Na foto: números, sim ou não, e três palavras fixas. Os tipos (`Foto`, `Saude` e `SessaoNaFoto`, em `novasce-core/src/contrato.rs`) não têm campo para texto livre, e `tests/processo.rs` confere o que chega do outro lado.
 
 - **A saúde:** processadores, memória, reserva, espera por processador, memória e disco, temperatura e disco livre. O que não der para ler vai como `null`.
 - **As sessões:** a rodada dos agentes, quando há uma, com o nome genérico "Agentes" e o estado `trabalhando`. Entre uma rodada e outra, a lista vai vazia.
 - **Nunca:** texto de conversa, comando, caminho, nome de rede, endereço, nome da máquina ou conteúdo de tela.
+
+Logo depois da foto vai o dia dela, noutro pedido: o título, quem mandou e uma linha de resultado de cada sessão que alguém anotou ([o dia dela](o-dia-dela.md)). Se esse pedido falha, o sinal segue igual; o campo `dia` do `estado.json` diz como ele foi.
 
 A temperatura da placa NVIDIA vai como `null`: ela só sai pelo programa da NVIDIA, que precisa de acesso à placa. Sessão aberta à mão num terminal não é contada: para lê-la seria preciso entrar na conta da pessoa.
 
@@ -66,4 +68,4 @@ O sinal da volta depende de a máquina chegar até a rede. Três coisas ficam fo
 
 ## O que ele alcança
 
-Roda como root só para ler o token (`/var/lib/novasce/maquina.json`, 0600), sem nenhum poder de root além desse (`CapabilityBoundingSet=` vazio). Lê `/etc/novasce`, a config da imagem e os números de `/proc` e `/sys`. De `/var`, só vê a pasta do token, e só para ler. O `/sysroot` e o `/ostree`, por onde o `/etc` e o `/var` de cada versão também aparecem, ficam fechados. O `shadow` não entra na lista do que se fecha: o SELinux não deixa o systemd cobri-lo, e o serviço não ligaria. A permissão dele (0000) já barra um root sem poder nenhum. Não vê as pastas das pessoas, os processos, as senhas de Wi-Fi nem as chaves de SSH. Só escreve em `/run/novasce-sinal-minuto`.
+Roda como root só para ler o token (`/var/lib/novasce/maquina.json`, 0600), sem nenhum poder de root além desse (`CapabilityBoundingSet=` vazio). Lê `/etc/novasce`, a config da imagem e os números de `/proc` e `/sys`. De `/var`, só vê a pasta do token e a do dia dela, e só para ler. O `/sysroot` e o `/ostree`, por onde o `/etc` e o `/var` de cada versão também aparecem, ficam fechados. O `shadow` não entra na lista do que se fecha: o SELinux não deixa o systemd cobri-lo, e o serviço não ligaria. A permissão dele (0000) já barra um root sem poder nenhum. Não vê as pastas das pessoas, os processos, as senhas de Wi-Fi nem as chaves de SSH. Só escreve em `/run/novasce-sinal-minuto`.

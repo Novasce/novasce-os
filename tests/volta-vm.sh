@@ -281,6 +281,7 @@ na 'echo sede >/etc/novasce/papel; mkdir -p -m 700 /var/lib/novasce
   systemctl --no-pager status novasce-sinal-minuto.service | head -15; journalctl -b --no-pager | grep -i "avc.*denied" | tail -5
   cat /run/novasce-sinal-minuto/estado.json' || true
 confere_na "a foto chega, com a saúde da máquina" "grep '^/os/machine/sessoes ' /run/chegou | sed 's/^[^ ]* //' | jq -es '.[0].saude | .memTotalMb > 0 and .discoLivreGb > 0'"
+confere_na "e o dia dela logo depois, mesmo vazio" "grep -qx '/os/machine/dia {\"sessoes\":\[\]}' /run/chegou"
 # Daqui de fora, a máquina inteira como o serviço a vê.
 VE="/proc/\$(systemctl show novasce-sinal-minuto.service -p MainPID --value)/root"
 confere_na "ele lê o token" "test -s $VE/var/lib/novasce/maquina.json"
