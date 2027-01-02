@@ -102,8 +102,9 @@ export function DeVolta({ estado, atualizar, escolherIa }: Props) {
   if (!estado.googleConectado)
     login.push({ nome: "Google", detalhe: google.esperando ? "entre no navegador que abriu" : google.erro || "traz os seus documentos", tom: google.erro ? "erro" : undefined, botao: google.esperando ? undefined : { texto: google.erro ? "Tentar de novo" : "Entrar", acao: () => void conectarGoogle() } });
   else if (docs?.estado === "salvo") voltou.push({ nome: "Documentos", detalhe: "do seu Google Drive" });
-  else if (docs?.estado === "problema") voltando.push({ nome: "Documentos", detalhe: docs.mensagem ?? "com problema", tom: "alerta" });
+  // Antes do problema: sem internet, o serviço anota a frase de quem já tem os arquivos aqui, e na volta ela é falsa.
   else if (fora) voltando.push({ nome: "Documentos", detalhe: "sem internet. Continua sozinho quando ela voltar", tom: "alerta" });
+  else if (docs?.estado === "problema") voltando.push({ nome: "Documentos", detalhe: docs.mensagem ?? "com problema", tom: "alerta" });
   else if (docs?.estado === "desligado") voltando.push({ nome: "Documentos", detalhe: "ainda não começou. Começa sozinho" });
   else
     voltando.push({

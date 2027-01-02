@@ -89,6 +89,14 @@ describe("de volta", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Sem internet agora. O que já voltou está aqui; o resto espera ela voltar.");
   });
 
+  it("sem internet, não repete a frase do serviço de que os Documentos já estão aqui", () => {
+    const mensagem = "Os Documentos estão neste computador e sobem quando a conexão voltar.";
+    const comProblema = { ...estado, sincronizar: { brain: salvo, documentos: { ...salvo, estado: "problema" as const, mensagem } } };
+    mostrar(comProblema, undefined, FORA);
+    expect(screen.queryByText(mensagem)).toBeNull();
+    expect(grupo("Está voltando").getByText("sem internet. Continua sozinho quando ela voltar")).toBeInTheDocument();
+  });
+
   it("a cópia que ainda não começou não aparece como trazendo", () => {
     mostrar({ ...estado, sincronizar: { brain: salvo, documentos: { ...salvo, estado: "desligado" } } });
     expect(grupo("Está voltando").getByText("ainda não começou. Começa sozinho")).toBeInTheDocument();
