@@ -70,6 +70,72 @@ if bash "$RAIZ/instalador/gerar.sh" --so-config "$TMP/x" outra 2>/dev/null; then
 fi
 ok "variante desconhecida é recusada"
 
+# --- gerar.sh: o builder, os repositórios e o que o manifesto precisa dizer
+
+GERAR="$RAIZ/instalador/gerar.sh"
+# shellcheck disable=SC1090
+[[ "$(unset NOVASCE_BIB; source "$GERAR"; echo "$BIB")" =~ ^quay\.io/centos-bootc/bootc-image-builder@sha256:[0-9a-f]{64}$ ]] \
+  || falha "o builder não está preso pelo digest"
+# shellcheck disable=SC1090
+[ "$(export NOVASCE_BIB=quay.io/x/y:z; source "$GERAR"; echo "$BIB")" = quay.io/x/y:z ] || falha "NOVASCE_BIB não vale"
+ok "o builder vai pelo digest, e NOVASCE_BIB troca"
+
+if grep -vE '^[[:space:]]*#' "$GERAR" | grep -nE -e '--force-repo|gpgcheck=0|nogpgcheck|no-gpg|insecureAcceptAnything.*IMAGEM|--tls-verify=false'; then
+  falha "gerar.sh desliga uma conferência (linha acima)"
+fi
+ok "nada no gerar.sh desliga conferência de assinatura"
+
+for v in nvidia padrao; do
+  # shellcheck disable=SC1090
+  (source "$GERAR"; escrever_repositorios "$v" "$TMP/$v")
+  C="$TMP/$v/repositorios/Containerfile"
+  [ "$(head -n 1 "$C")" = "FROM ghcr.io/novasce/novasce-os:stable-$v" ] || falha "$v: a cópia dos repositórios não parte da imagem da casa"
+  # Roda o RUN da receita numa pasta de mentira: aceita os do Fedora e recusa um sem conferência.
+  sed -n 's/^RUN //;2,$p' "$C" | sed 's/ \\$//' >"$TMP/$v/run.sh"
+  F="$TMP/$v/raiz"
+  sed -i "s#/usr/share/dnf5#$F/usr/share/dnf5#g; s#/etc/yum#$F/etc/yum#g" "$TMP/$v/run.sh"
+  mkdir -p "$F/usr/share/dnf5/repos.d" "$F/etc/yum.repos.d"
+  printf '[fedora]\nenabled=1\ngpgcheck=1\n[fedora-source]\nenabled=0\ngpgcheck=1\n' >"$F/usr/share/dnf5/repos.d/fedora.repo"
+  printf '[updates]\nenabled=1\ngpgcheck=1\n' >"$F/usr/share/dnf5/repos.d/fedora-updates.repo"
+  printf '[terra]\nenabled=1\ngpgcheck=0\n' | tee "$F/usr/share/dnf5/repos.d/terra.repo" >"$F/etc/yum.repos.d/terra.repo"
+  sh "$TMP/$v/run.sh" || falha "$v: a receita dos repositórios não roda"
+  [ "$(ls "$F/etc/yum.repos.d")" = "$(printf 'fedora-updates.repo\nfedora.repo')" ] || falha "$v: entrou repositório que não é do Fedora"
+  printf '[updates]\nenabled=1\ngpgcheck=1\n[outro]\ngpgcheck=0\n' >"$F/usr/share/dnf5/repos.d/fedora-updates.repo"
+  if sh "$TMP/$v/run.sh" >/dev/null 2>&1; then falha "$v: aceitou repositório sem conferir assinatura"; fi
+  ok "$v: o builder lê só os repositórios do Fedora, com a assinatura conferida"
+done
+
+ID=$(printf 'a%.0s' {1..64})
+LINHA="bootc switch --mutate-in-place --enforce-container-sigpolicy --transport registry ghcr.io/novasce/novasce-os:stable-padrao"
+jq -n --arg id "sha256:$ID" --arg ks "$(printf 'set -e\n%s\n' "$LINHA" | base64 -w0)" '
+  {id: "sha256:b", options: {metadata: {"rpm.check_gpg": true}}} as $p
+  | {
+    pipelines: [
+      {name: "build", stages: [{type: "org.osbuild.rpm", options: {gpgkeys: ["-----BEGIN PGP PUBLIC KEY BLOCK-----"]}, inputs: {packages: {references: [$p, $p]}}}]},
+      {name: "bootiso-tree", stages: [{type: "org.osbuild.skopeo", inputs: {images: {references: {($id): {name: "x"}}}}}]}
+    ],
+    sources: {"org.osbuild.inline": {items: {"sha256:c": {encoding: "base64", data: $ks}}}}
+  }' >"$TMP/bom.json"
+# shellcheck disable=SC1090
+manifesto() { (source "$GERAR"; set -e; conferir_manifesto "$1" "$2" "$3") >/dev/null 2>&1; }
+manifesto "$TMP/bom.json" "$ID" padrao || falha "manifesto bom recusado"
+ok "aceita o manifesto com tudo conferido"
+recusa_manifesto() {
+  jq "$2" "$TMP/bom.json" >"$TMP/ruim.json"
+  if manifesto "$TMP/ruim.json" "$ID" padrao; then falha "aceitou manifesto: $1"; fi
+  ok "recusa manifesto: $1"
+}
+recusa_manifesto "um pacote sem conferir assinatura" 'del(.pipelines[0].stages[0].inputs.packages.references[1].options)'
+recusa_manifesto "conferência desligada num pacote" '.pipelines[0].stages[0].inputs.packages.references[0].options.metadata["rpm.check_gpg"] = false'
+recusa_manifesto "sem a chave do Fedora" 'del(.pipelines[0].stages[0].options.gpgkeys)'
+recusa_manifesto "sem pacote nenhum" '.pipelines[0].stages = []'
+recusa_manifesto "sem imagem para instalar" '.pipelines[1].stages = []'
+recusa_manifesto "sem o kickstart da casa" '.sources["org.osbuild.inline"].items = {}'
+if manifesto "$TMP/bom.json" "${ID/a/b}" padrao; then falha "aceitou outra imagem no lugar da casa"; fi
+ok "recusa manifesto: instala outra imagem"
+if manifesto "$TMP/bom.json" "$ID" nvidia; then falha "aceitou o kickstart da outra variante"; fi
+ok "recusa manifesto: kickstart da outra variante"
+
 # --- gravar-pendrive.sh: quem pode ser apagado
 
 # shellcheck disable=SC1091

@@ -1,0 +1,73 @@
+name: instalador
+
+# Prova o gerador do instalador contra a imagem publicada no GHCR, com o mesmo gerar.sh da máquina.
+# Só lê: não usa segredo, não publica e não guarda o ISO.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "instalador/**"
+      - "tests/instalador*"
+      - ".github/workflows/instalador.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gerador:
+    # No ubuntu-26.04 o manifesto fecha, mas o ISO para no osbuild: "mount: /run/osbuild/tree/dev: permission denied".
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variante: [padrao, nvidia]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Liberar espaço
+        uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+
+      - name: A chave da casa, como na máquina
+        run: |
+          sudo install -Dm0644 cosign.pub /usr/lib/pki/containers/novasce-os.pub
+          sudo install -Dm0644 system_files/etc/containers/registries.d/novasce-os.yaml \
+            /etc/containers/registries.d/novasce-os.yaml
+
+      # O mesmo arranjo da máquina: sem regra própria, nada entra.
+      - name: A política que recusa por padrão
+        run: echo '{"default":[{"type":"reject"}]}' | sudo tee /etc/containers/policy.json
+
+      - name: Até o manifesto
+        run: sudo bash instalador/gerar.sh --ate-manifesto ${{ matrix.variante }}
+
+      # A linha que o dono cola, igual à do PR, com a saída de uma rodada anterior de outro dono no lugar.
+      - name: O ISO inteiro, pelo comando do PR
+        if: matrix.variante == 'padrao'
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          echo "rodada anterior" >/tmp/gerar-instalador.txt
+          sudo bash -c 'rm -f /tmp/gerar-instalador.txt; set -o pipefail; { curl -fsSL https://raw.githubusercontent.com/Novasce/novasce-os/'"$COMMIT"'/instalador/gerar.sh -o /root/gerar-instalador.sh && bash /root/gerar-instalador.sh padrao; } 2>&1 | tee /tmp/gerar-instalador.txt'
+          tail -n 1 /tmp/gerar-instalador.txt | grep '^GEROU: novasce-os-.*-padrao\.iso$'
+
+      - name: O que tem dentro do ISO
+        if: matrix.variante == 'padrao'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xorriso
+          ID=$(sudo podman image inspect --format '{{.Id}}' ghcr.io/novasce/novasce-os:stable-padrao)
+          bash tests/instalador-iso.sh "$(ls /var/lib/novasce-instalador/*.iso)" padrao "$ID"
+
+      - name: O que o kernel recusou
+        if: failure()
+        run: sudo dmesg | grep -iE 'apparmor=.?DENIED|denied' | tail -n 20 || true
+
+      - name: Espaço que sobrou
+        if: ${{ !cancelled() }}
+        run: df -h /

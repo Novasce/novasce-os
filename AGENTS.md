@@ -34,6 +34,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 
 - **Estado em 17/11/2026: `build` e `checks` ligados.** O CI é o único lugar onde a imagem monta, se confere, se publica e se assina. Com o `build` desligado, nenhuma versão sai, nem a semanal. Ligar, desligar ou rodar à mão (`gh workflow run build.yml -R Novasce/novasce-os`) é de quem administra o repositório.
 - `checks.yml` (todo PR e push na `main`): `shell` (shellcheck, versão, instalador), `rust` (fmt, clippy `-D warnings`, testes), `web` (tipos e testes), `preparar-tauri`, `m3-tauri` (Começar, Ajuda, Voz, Sede, Ajustes e Nuvem) e `m3-extra` (guia, travessão, geometria).
+- `instalador.yml` (só em PR que mexe no instalador): roda o `gerar.sh` contra a imagem publicada, até o manifesto nas duas variantes e o ISO inteiro na padrão. Não publica nem guarda o ISO.
 - `build.yml` em PR: monta as duas imagens e roda as conferências, sem publicar. Em push na `main`, no sábado às 06:00 UTC (pega o Aurora novo da semana) ou à mão: monta, confere, publica `stable-<variante>` e `AAAA.MM.DD.N-<variante>` no GHCR, assina pelo digest e confere a assinatura com o `cosign.pub` da raiz.
 - A versão sai de `.github/scripts/proxima-versao.sh`: lê as tags do GHCR e soma 1 ao N do dia (UTC).
 - Push que só muda `**/*.md`, `docs/`, `notas/` ou `instalador/` não monta imagem (`paths-ignore`); PR monta sempre.
@@ -90,6 +91,7 @@ Vale para Claude, Codex, agy e para quem escreve à mão. O `CLAUDE.md` só impo
 
 ### Instalador e testes
 - O `anaconda-iso` do bootc-image-builder, sem kickstart próprio, apaga todos os discos (`clearpart --all` e `autopart`, sem cifra). O kickstart da casa vai sempre e não tem linha de disco; `tests/instalador.test.sh` recusa `clearpart`, `autopart`, `part`, `zerombr` e `ignoredisk`.
+- O builder vai preso pelo digest, e não por etiqueta: o de novembro de 2026 em diante não conhece `aurora-45`, e o de antes procura os repositórios no `/etc/yum.repos.d`, que o Fedora 45 esvaziou. O contorno, e quando ele sai, está no alto do `instalador/gerar.sh`. `--force-repo` não serve: desliga a conferência de assinatura dos pacotes.
 - O builder faz o `bootc switch` sem conferir assinatura; o `%post` da casa vem depois e troca para `--enforce-container-sigpolicy`.
 - Pacote novo no GHCR nasce privado: sem "Public", a máquina não baixa (roteiro, item 0.3).
 - Token falso de teste se gera na hora: repetido tem entropia baixa e o gitleaks não dispara; escrito no repositório, a proteção de push do GitHub o toma por real (`tests/imagem-m3.sh`).
