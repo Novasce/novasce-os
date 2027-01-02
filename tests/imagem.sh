@@ -135,6 +135,19 @@ done
 for app in com.google.Chrome md.obsidian.Obsidian com.bitwarden.desktop; do
   conferir "pré-instala $app" grep -q "\[Flatpak Preinstall $app\]" /usr/share/flatpak/preinstall.d/novasce-*.preinstall
 done
+# O Tenancy instalado (docs/tenancy-instalado.md). Enquanto o canal dele não tem o aplicativo, os dois arquivos ficam fora.
+conferir "o Flatpak da imagem instala os da casa ao ligar" sh -c "flatpak preinstall --help && systemctl --root=/ is-enabled flatpak-preinstall.service"
+conferir "sem rede ao ligar, os aplicativos chegam na volta" test "$(systemctl --root=/ is-enabled novasce-aplicativos.service 2>/dev/null)" = enabled
+conferir "a unidade dos aplicativos é válida" systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/novasce-aplicativos.service
+CANAL=/usr/share/flatpak/remotes.d/novasce.flatpakrepo PRE=/usr/share/flatpak/preinstall.d/novasce-tenancy.preinstall
+if [ -e "$CANAL" ] || [ -e "$PRE" ]; then
+  conferir "pré-instala o Tenancy" grep -q '\[Flatpak Preinstall com.novasce.Tenancy\]' "$PRE"
+  conferir "o canal do Tenancy é https" grep -q '^Url=https://' "$CANAL"
+  # O próprio Flatpak lê o arquivo e diz se confere a assinatura do que vier de lá.
+  conferir "o Flatpak confere a assinatura do canal do Tenancy" sh -c "flatpak remotes --system --columns=name,options | grep '^novasce' | grep -v no-gpg-verify"
+else
+  echo "aviso o Tenancy instalado ainda não vem na imagem: o ícone abre a página (docs/tenancy-instalado.md)"
+fi
 conferir "Chrome é o navegador do KDE" grep -qx 'BrowserApplication=com.google.Chrome.desktop' "$PERFIL/kdeglobals"
 for lista in /etc/xdg/mimeapps.list "$PERFIL/mimeapps.list" "$PERFIL/kde-mimeapps.list"; do
   conferir "Chrome abre https em ${lista}" grep -qx 'x-scheme-handler/https=com.google.Chrome.desktop;' "$lista"
@@ -160,6 +173,13 @@ conferir "sinal de minuto em minuto ligado" test "$(systemctl --root=/ is-enable
 conferir "sinal de minuto em minuto só na sede e na que trabalha sozinha" grep -qx 'ExecCondition=/usr/bin/grep -qx -e sede -e autonoma /etc/novasce/papel' /usr/lib/systemd/system/novasce-sinal-minuto.service
 conferir "a unidade do sinal de minuto em minuto é válida" systemd-analyze verify --man=no --recursive-errors=no /usr/lib/systemd/system/novasce-sinal-minuto.service
 conferir "o sinal de minuto em minuto sai sem mandar nada onde não há papel" /usr/bin/novasce-sinal minuto
+conferir "anotar o dia dela sai bem onde não há papel" sh -c "echo '{}' | /usr/bin/novasce-sinal dia"
+conferir "o caderno do dia nasce com a regra dele" sh -c "mkdir -p /tmp/dia && systemd-tmpfiles --root=/tmp/dia --create - </usr/lib/tmpfiles.d/novasce-dia.conf && test \"\$(stat -c %a /tmp/dia/var/lib/novasce-dia)\" = 3733"
+# Duas contas de verdade: a 1002 ocupa antes o nome da anotação da 1001, e a 1001 anota do mesmo jeito.
+conferir "uma conta não prende o dia de outra" sh -c "r=/tmp/dia-de-duas && mkdir -p \$r/etc/novasce \$r/var/lib && echo sede >\$r/etc/novasce/papel && install -d -m 3733 \$r/var/lib/novasce-dia \
+  && setpriv --reuid 1002 --regid 1002 --clear-groups sh -c 'echo plantado >'\$r'/var/lib/novasce-dia/1001-n.json' \
+  && echo '{\"id\":\"n\",\"estado\":\"rodando\"}' | setpriv --reuid 1001 --regid 1001 --clear-groups /usr/bin/novasce-sinal dia --raiz \$r \
+  && grep -qx plantado \$r/var/lib/novasce-dia/1001-n.json && test \"\$(stat -c %u \$r/var/lib/novasce-dia/1001-n~1.json)\" = 1001"
 conferir "a máquina não nasce com o sem-coletor" test ! -e /etc/novasce/sem-coletor
 conferir "executor desligado até o doctor" test "$(systemctl --root=/ is-enabled novasce-assistente.timer 2>/dev/null)" != enabled
 conferir "Sala com página de reserva" grep -q 'A Sala chega com o Tenancy' /usr/share/novasce/sala-reserva/index.html

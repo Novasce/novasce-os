@@ -52,6 +52,8 @@ A conta da Sala não tem notas nem nuvem, e as duas linhas não aparecem nela.
 ## A volta
 
 - Ninguém bate na rede só para saber se ela voltou: barra, nuvem, Meu dia, Começar, Ajuda e Sala recebem o aviso do serviço, e tentam na hora.
+- O Meu dia só abre a janela se a volta vier em até 10 minutos da chegada da pessoa. Depois, é um aviso com botão (`docs/tenancy-instalado.md`).
+- Os aplicativos que vêm com a casa também chegam na volta: o `novasce-aplicativos.service` refaz o pedido que o Flatpak fez ao ligar.
 - Nas janelas, `useNaVolta` (`ui/src/internet.ts`) refaz o que falhou por falta de internet, uma vez por melhora. Só use em ação que pode repetir sem dobrar nada.
 - "Sem internet" só se diz quando ela falta. Com a internet de pé e o Tenancy, o GitHub ou o Drive fora, a frase diz quem não respondeu.
 

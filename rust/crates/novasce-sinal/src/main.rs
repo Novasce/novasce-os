@@ -11,7 +11,8 @@ use novasce_core::sistema::{
 };
 use novasce_core::tenancy::{responde, ClienteTenancy, ErroTenancy};
 use novasce_core::token::GuardaDoToken;
-use novasce_sinal::minuto;
+use novasce_sinal::{dia, minuto};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Duration;
@@ -34,6 +35,13 @@ enum Comando {
         #[arg(long, hide = true, default_value = "/")]
         raiz: PathBuf,
     },
+    /// Anota uma sessão no dia dela: começou, parou esperando um sim, terminou ou caiu. Lê um JSON da entrada padrão,
+    /// para o título não aparecer na lista de processos. Ver docs/o-dia-dela.md.
+    Dia {
+        /// Só para o teste: outra pasta no lugar de `/`.
+        #[arg(long, hide = true, default_value = "/")]
+        raiz: PathBuf,
+    },
     /// Registra esta máquina no Tenancy pelo terminal (precisa de sudo).
     Pair,
     /// Imprime uma URL da casa: tenancy, material, sala, claude, chatgpt, gemini ou whatsapp.
@@ -44,8 +52,10 @@ enum Comando {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Comando::Minuto { raiz } = &cli.comando {
-        return de_minuto_em_minuto(raiz);
+    match &cli.comando {
+        Comando::Minuto { raiz } => return de_minuto_em_minuto(raiz),
+        Comando::Dia { raiz } => return anotar_no_dia(raiz),
+        _ => {}
     }
     let config = match Config::carregar() {
         Ok(config) => config,
@@ -74,7 +84,7 @@ fn main() -> ExitCode {
         }
         Comando::Heartbeat => heartbeat(&config),
         Comando::Pair => pair(&config),
-        Comando::Minuto { .. } => unreachable!("já saiu lá em cima"),
+        Comando::Minuto { .. } | Comando::Dia { .. } => unreachable!("já saiu lá em cima"),
     }
 }
 
@@ -91,6 +101,36 @@ fn de_minuto_em_minuto(raiz: &Path) -> ExitCode {
         Err(erro) => {
             eprintln!("{erro}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// Uma sessão por vez, da conta que chamou. Na máquina de uma pessoa não anota nada e sai bem: quem chama não
+/// precisa saber o papel.
+fn anotar_no_dia(raiz: &Path) -> ExitCode {
+    let papel = raiz.join(CAMINHO_PAPEL.trim_start_matches('/'));
+    if !ler_papel(&papel).is_some_and(Papel::roda_agentes) {
+        println!("Esta máquina não conta o dia dela: só a sede e a que trabalha sozinha contam.");
+        return ExitCode::SUCCESS;
+    }
+    let mut texto = String::new();
+    let lido = std::io::stdin().take(64 * 1024).read_to_string(&mut texto);
+    let aviso = lido
+        .map_err(|e| e.to_string())
+        .and_then(|_| serde_json::from_str::<dia::Aviso>(&texto).map_err(|e| e.to_string()));
+    let feito = aviso
+        .map_err(|e| format!("Não entendi o que veio pela entrada padrão: {e}"))
+        .and_then(|a| {
+            // SAFETY: geteuid não tem efeito colateral.
+            let conta = unsafe { libc::geteuid() };
+            let agora = minuto::segundos_de_1970();
+            dia::anotar(&dia::caderno_em(raiz), conta, a, agora, &dia::este_boot())
+        });
+    match feito {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(erro) => {
+            eprintln!("{erro}");
+            ExitCode::from(1)
         }
     }
 }

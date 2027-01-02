@@ -30,13 +30,14 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Letras, com a licença ao lado | `fonts/novasce-cara-nova` |
 | Ícones da linha e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
 | Ícones de pastas, arquivos, sinais e aplicativos | `icons/novasce-cara-nova` |
+| A Sala, só na conta da TV (`docs/sala-na-tv.md`) | a página do Tenancy, e a de reserva em `novasce/sala-reserva` |
 
 - `cara-nova/pecas.txt` é a lista única para a montagem, o pacote e a conferência; a do `novasce-cara` (`SHARE`) tem de ser igual, e o teste confere.
 - Os shaders são `cara-nova/fita.vert` e `fita.frag`. `cara-nova/compilar.sh` gera os `.qsb` no estágio `apps`, com o Qt da mesma base: eles não entram no git.
 - Letras: Inter Tight e Instrument Serif, as duas em SIL Open Font License 1.1, que permite redistribuir com o texto da licença junto. A letra do manual não tem licença de distribuição e não entra aqui.
 - A bandeja é a do KDE: os quatro sinais da casa aparecem como na mesa de hoje. O sino dela fica atrás da seta: é ele que mostra o aviso na tela, então não pode sair da bandeja.
 - Na linha e na busca, "Ajustes" abre os Ajustes da casa (`docs/ajustes.md`); o painel completo do KDE está a um toque dentro deles, e na busca se acha por Configurações do Sistema. Sem os Ajustes da casa na imagem, abre o do KDE.
-- Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte.
+- Na linha e na busca, o Tenancy instalado (`com.novasce.Tenancy`, do Flatpak) passa na frente do Tenancy da web. Com ele, IA e Notas são portas do mesmo programa. Sem ele instalado, nada muda; instalado depois, vale na entrada seguinte (`docs/tenancy-instalado.md`).
 
 ## Os ícones da casa
 

@@ -29,7 +29,9 @@ Window {
     readonly property var fontes: ["krunner_systemsettings", "krunner_placesrunner", "krunner_recentdocuments", "baloosearch", "novasce-busca", "locations", "calculator", "unitconverter"]
     // Os da casa: os quatro primeiros aparecem antes de digitar, e todos se acham por este nome.
     // Uma lista de arquivos vale o primeiro que existir: o Tenancy instalado passa na frente do da web, como na linha.
-    readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", "Notas", "notas"]]
+    // Com o Tenancy instalado, "IA" e "Notas" são portas dele, como na linha. O Claude e o Obsidian seguem na busca, pelo nome.
+    readonly property var portas: String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/com.novasce.Tenancy.desktop")) !== "" ? [["IA", "ia"], ["Notas", "notas"]] : []
+    readonly property var daCasa: [[["com.novasce.Tenancy", "novasce-tenancy"], "Tenancy", "tenancy"], ["org.kde.dolphin", "Arquivos", "arquivos"], ["com.google.Chrome", "Internet", "internet"], [["novasce-ajustes", "systemsettings"], "Ajustes", "ajustes"], ["novasce-whatsapp", "WhatsApp", "conversas"], ["novasce-claude", "Claude", "ia"], ["md.obsidian.Obsidian", portas.length ? "Obsidian" : "Notas", "notas"]]
         .map(a => [[].concat(a[0]).find(id => String(StandardPaths.locate(StandardPaths.GenericDataLocation, "applications/" + id + ".desktop")) !== "") || "", a[1], a[2], [].concat(a[0])])
         .filter(a => a[0])
     // O que ficou para trás (o Tenancy da web, com o instalado na frente) também não aparece na busca: um Tenancy só.
@@ -95,6 +97,7 @@ Window {
         for (let i = 0; i < atalhos.count; i++) {
             const a = app(atalhos.data(atalhos.makeModelIndex(i), TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon))
             if (a && liso(a[1]).startsWith(q)) grupos[0].push({ linha: -1, casa: i, id: a[0], nome: a[1], tipo: "Aplicativo", figura: figura(a[2]), peso: -1 })
+            if (a && a[0] === "com.novasce.Tenancy") for (const p of portas) if (liso(p[0]).startsWith(q)) grupos[0].push({ linha: -1, casa: i, id: a[0], nome: p[0], tipo: "Tenancy", figura: figura(p[1]), peso: -1 })
         }
         for (const f of achaArquivos(q, 4 + notas.size)) {
             if ([...notas].some(n => f.caminho.endsWith(n))) continue // já aparece como nota, com o título dela

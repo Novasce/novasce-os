@@ -2,8 +2,9 @@
 //! uns dez minutos, que a máquina sumiu, e a que horas ela voltou. Ler `docs/sumiu-ou-travou.md`.
 //!
 //! Um pedido por vez, num fio só: o que atrasa não empilha, o minuto seguinte manda a foto de agora.
+use crate::dia;
 use novasce_core::config::{Config, ErroConfig, CONFIG_DA_IMAGEM, CONFIG_DA_MAQUINA};
-use novasce_core::contrato::{EstadoDaSessao, SessaoNaFoto};
+use novasce_core::contrato::{Dia, EstadoDaSessao, SessaoNaFoto};
 use novasce_core::sistema::{
     ler_papel, rodada_em_andamento, CAMINHO_PAPEL, SEM_COLETOR, TRAVA_DOS_AGENTES,
 };
@@ -27,6 +28,8 @@ const RESPIRO: Duration = Duration::from_secs(15);
 const MAIOR_ESPERA: Duration = Duration::from_secs(5 * 60);
 /// O máximo que se obedece ao `Retry-After`.
 const MAIOR_PEDIDO: Duration = Duration::from_secs(60 * 60);
+/// O Tenancy de antes do dia dela responde 404. De quanto em quanto tempo se confere se ele já mudou.
+const DIA_DE_NOVO: Duration = Duration::from_secs(10 * 60);
 /// O `novasce-internet` responde em milissegundos. Passou disto, ele congelou.
 const PERGUNTA_DA_REDE: Duration = Duration::from_secs(5);
 
@@ -208,6 +211,9 @@ pub struct Maquina {
     pergunta: RefCell<Option<Receiver<bool>>>,
     desde: i64,
     ultima_foto: Cell<Option<i64>>,
+    /// Como foi o último envio do dia, para o estado. Nada aqui muda a situação do sinal.
+    dia: Cell<&'static str>,
+    dia_de_novo: Cell<Duration>,
 }
 
 impl Maquina {
@@ -228,6 +234,8 @@ impl Maquina {
             pergunta: RefCell::default(),
             desde: 0,
             ultima_foto: Cell::new(None),
+            dia: Cell::new("ainda-nao"),
+            dia_de_novo: Cell::default(),
         })
     }
 
@@ -242,6 +250,29 @@ impl Maquina {
             })
             .into_iter()
             .collect()
+    }
+
+    /// O dia dela vai logo depois da foto. Se não for, o sinal segue igual: é por ele que a casa sabe que a
+    /// máquina está de pé.
+    fn mandar_o_dia(&self, tenancy: &ClienteTenancy, token: &str) {
+        let agora = self.comecou.elapsed();
+        if agora < self.dia_de_novo.get() {
+            return;
+        }
+        let caderno = dia::caderno_em(&self.onde.0);
+        let sessoes = dia::ler(&caderno, segundos_de_1970(), &dia::este_boot());
+        let como = match tenancy.enviar_dia(token, &Dia { sessoes }) {
+            Ok(()) => "mandando",
+            Err(ErroTenancy::SemModulo) => "tenancy-sem-a-pagina",
+            Err(ErroTenancy::Rede(_) | ErroTenancy::Http { status: 500.., .. }) => "sem-resposta",
+            Err(_) => "recusado",
+        };
+        if matches!(como, "tenancy-sem-a-pagina" | "recusado") {
+            self.dia_de_novo.set(agora + DIA_DE_NOVO);
+        }
+        if self.dia.replace(como) != como {
+            println!("O dia dela: {como}.");
+        }
     }
 }
 
@@ -299,8 +330,10 @@ impl Casa for Maquina {
     /// Cliente novo a cada minuto: a conexão guardada já teria caído do outro lado.
     fn mandar(&self, token: &str) -> Result<(), ErroTenancy> {
         let foto = saude::foto(&self.onde.de("/var/lib/novasce"), self.sessoes());
-        ClienteTenancy::com_hora(&self.tenancy).enviar_foto(token, &foto)?;
+        let tenancy = ClienteTenancy::com_hora(&self.tenancy);
+        tenancy.enviar_foto(token, &foto)?;
         self.ultima_foto.set(Some(segundos_de_1970()));
+        self.mandar_o_dia(&tenancy, token);
         Ok(())
     }
 
@@ -313,6 +346,7 @@ impl Casa for Maquina {
             "situacao": situacao.nome(),
             "desde": self.desde,
             "ultimaFoto": self.ultima_foto.get(),
+            "dia": self.dia.get(),
         });
         // Sem o arquivo, o registro do sistema ainda diz; o sinal não para por isso.
         let _ = gravar::de_uma_vez(
@@ -326,7 +360,7 @@ impl Casa for Maquina {
     }
 }
 
-fn segundos_de_1970() -> i64 {
+pub fn segundos_de_1970() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)

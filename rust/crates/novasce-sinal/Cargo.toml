@@ -9,6 +9,7 @@ novasce-core.workspace = true
 novasce-internet = { path = "../novasce-internet" }
 clap.workspace = true
 libc.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

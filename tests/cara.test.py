@@ -112,6 +112,83 @@ class Cara(unittest.TestCase):
             self.assertNotIn('["novasce-tenancy", "Tenancy"', texto, peca)
 
     @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_com_o_tenancy_instalado_ia_e_notas_sao_portas_dele(self):
+        """Sem ele, são o Claude e o Obsidian. Com ele, abrem o programa, e a janela aparece só no lugar do Tenancy."""
+        r = self.no_node("com.novasce.linha/contents/ui/main.qml", [r"readonly property var apps: (\[[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)", r"readonly property var portas: ([^\n]*)",
+            r"\n    (function lugar[^\n]*)", r"\n            (function abrePorta\(.*?\n            \})\n", r"launcherList: ([^\n]*)"], """
+            const base = ["novasce-tenancy", "novasce-whatsapp", "novasce-claude", "org.kde.dolphin", "com.google.Chrome", "md.obsidian.Obsidian", "novasce-ajustes"];
+            for (const temos of [base, base.concat("com.novasce.Tenancy"), ["com.novasce.Tenancy"]]) {
+                const StandardPaths = { locate: (_, a) => temos.includes(a.slice(13, -8)) ? a : "" };
+                const apps = @0, portas = @1, lista = (raiz => @4)({ apps, portas }); @2
+                const raiz = { apps, lugar }, moram = { count: lista.length, itemAt: i => ({ vez: lugar(lista[i]) }) };
+                const tarefas = { makeModelIndex: i => i, requestActivate: i => aberto.push(lista[i]) }, aberto = []; @3
+                portas.forEach(abrePorta);
+                r.push([apps.map(a => a[1]).join(" "), lista.length, aberto, lugar("applications:md.obsidian.Obsidian.desktop")]) }""")
+        tenancy = "applications:com.novasce.Tenancy.desktop"
+        self.assertEqual(r[0], ["Tenancy WhatsApp Claude Arquivos Internet Notas Ajustes", 7, [], 5])
+        self.assertEqual(r[1], ["Tenancy WhatsApp IA Arquivos Internet Notas Ajustes", 5, [tenancy, tenancy], -1])
+        self.assertEqual(r[2], ["Tenancy IA Notas", 1, [tenancy, tenancy], -1], "sem o Claude e o Obsidian as portas continuam")
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
+    def test_na_busca_ia_e_notas_abrem_o_tenancy_e_os_de_antes_seguem_pelo_nome(self):
+        f = r"\n    (function %s\(.*?\n    \})\n"
+        linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
+        r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
+            [f % "arruma", linha % "liso", linha % "peso", r"readonly property var portas: ([^\n]*)", r"readonly property var daCasa: (\[[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)", linha % "app"], """
+            for (const temos of [["novasce-tenancy", "novasce-claude", "md.obsidian.Obsidian"], ["com.novasce.Tenancy", "novasce-tenancy", "novasce-claude", "md.obsidian.Obsidian"]]) {
+                const StandardPaths = { locate: (_, a) => temos.includes(a.slice(13, -8)) ? a : "" }, Milou = { ResultsModel: {} }, Qt = {}, TaskManager = { AbstractTasksModel: {} };
+                const portas = @3, daCasa = @4, atalhos = { count: daCasa.length, makeModelIndex: i => i, data: i => "applications:" + daCasa[i][0] + ".desktop" };
+                let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, figura = n => n, achaArquivos = () => [], busca = { rowCount: () => 0 };
+                @1; @2; @5; @0;
+                for (termo of ["ia", "nota", "obs", "clau", "ten"]) { arruma(); r.push(itens.map(i => i.nome + ", " + i.tipo + ", " + daCasa[i.casa][0])) } }""")
+        self.assertEqual(r[:5], [[], ["Notas, Aplicativo, md.obsidian.Obsidian"], [], ["Claude, Aplicativo, novasce-claude"], ["Tenancy, Aplicativo, novasce-tenancy"]])
+        self.assertEqual(r[5:], [["IA, Tenancy, com.novasce.Tenancy"], ["Notas, Tenancy, com.novasce.Tenancy"], ["Obsidian, Aplicativo, md.obsidian.Obsidian"],
+                                 ["Claude, Aplicativo, novasce-claude"], ["Tenancy, Aplicativo, com.novasce.Tenancy"]])
+
+    def de_mentira(self, **programas):
+        """Uma pasta com programas de mentira na frente do PATH. Cada um anota o que lhe pediram."""
+        pasta = Path(self.tmp.name) / "bin"
+        pasta.mkdir(exist_ok=True)
+        for nome, corpo in programas.items():
+            p = pasta / nome.replace("_", "-")
+            p.write_text(f'#!/bin/bash\necho "{p.name} $*" >>"{pasta}/pedidos"\n{corpo}\n')
+            p.chmod(0o755)
+        (pasta / "pedidos").write_text("")
+        return pasta, lambda: (pasta / "pedidos").read_text().splitlines()
+
+    def test_o_icone_do_tenancy_abre_o_instalado_e_sem_ele_a_pagina(self):
+        programa = (RAIZ / "system_files/usr/libexec/novasce/abrir-web").read_text()
+        for tem, qual, fim in [("com.novasce.Tenancy com.google.Chrome", "tenancy", "flatpak run com.novasce.Tenancy"),
+                               ("com.google.Chrome", "tenancy", "flatpak run com.google.Chrome --no-default-browser-check --app=https://t.exemplo.invalid"),
+                               ("", "tenancy", "xdg-open https://t.exemplo.invalid"),
+                               ("com.novasce.Tenancy com.google.Chrome", "claude", "flatpak run com.google.Chrome --no-default-browser-check --app=https://t.exemplo.invalid")]:
+            pasta, pedidos = self.de_mentira(flatpak=f'[ "$1" != info ] || [[ " {tem} " == *" $2 "* ]]', xdg_open="", novasce_sinal="echo https://t.exemplo.invalid")
+            subprocess.run(["bash", "-c", programa.replace("/usr/bin/novasce-sinal", "novasce-sinal"), "abrir-web", qual], check=True, env={"PATH": f"{pasta}:/usr/bin:/bin"})
+            self.assertEqual(pedidos()[-1], fim, tem)
+
+    def test_sem_rede_ao_ligar_os_aplicativos_chegam_na_volta(self):
+        programa = RAIZ / "system_files/usr/libexec/novasce/aplicativos-na-volta"
+        pasta = Path(self.tmp.name) / "bin"
+        for rede, pede, saida, vezes in [("exit 0", "exit 0", 0, 1),  # a internet voltou e tudo chegou
+                                         (f'[ "$1" = esperar ] || [ "$(grep -c ^flatpak "{pasta}/pedidos")" -ge 2 ]', "exit 0", 0, 2),  # caiu no meio: pede de novo
+                                         ("exit 0", "exit 1", 1, 6)]:  # o Flatpak recusa sempre: desiste e diz
+            pasta, pedidos = self.de_mentira(flatpak=pede, internet=rede)
+            r = subprocess.run(["bash", programa], capture_output=True, text=True, env={"PATH": f"{pasta}:/usr/bin:/bin", "NOVASCE_INTERNET": str(pasta / "internet"), "NOVASCE_ESPERA": "0"})
+            self.assertEqual((r.returncode, pedidos().count("flatpak preinstall --system -y --noninteractive")), (saida, vezes))
+            self.assertEqual(pedidos()[0], "internet esperar", "primeiro espera, depois pede")
+
+    def test_o_canal_do_tenancy_vai_inteiro_ou_nao_vai(self):
+        """Os dois arquivos moram juntos: parados em build_files/tenancy, ou ligados em /usr/share/flatpak."""
+        import base64
+        parados = [RAIZ / "build_files/tenancy" / n for n in ("novasce.flatpakrepo", "novasce-tenancy.preinstall")]
+        ligados = [SHARE / "flatpak/remotes.d/novasce.flatpakrepo", SHARE / "flatpak/preinstall.d/novasce-tenancy.preinstall"]
+        self.assertIn([p.exists() for p in parados + ligados], ([True, True, False, False], [False, False, True, True]))
+        canal, pede = [p.read_text() for p in parados + ligados if p.exists()]
+        self.assertRegex(canal, r"(?m)^Url=https://")
+        self.assertGreater(len(base64.b64decode(re.search(r"(?m)^GPGKey=(.+)$", canal).group(1), validate=True)), 500, "sem a chave, o Flatpak não confere assinatura")
+        self.assertIn("[Flatpak Preinstall com.novasce.Tenancy]\nBranch=", pede)
+
+    @unittest.skipUnless(shutil.which("node"), "sem node")
     def test_ajustes_abre_os_da_casa_e_o_painel_do_kde_continua_na_busca(self):
         base = r"readonly property var %s: (%s[^\n]*\n\s+\.map[^\n]*\n\s+\.filter[^\n]*)"
         js = """for (const temos of [["novasce-ajustes", "systemsettings", "com.novasce.Tenancy", "novasce-tenancy"], ["systemsettings"]]) {
@@ -120,8 +197,8 @@ class Cara(unittest.TestCase):
         linha = self.no_node("com.novasce.linha/contents/ui/main.qml", [base % ("apps", r"\[")], js + 'r.push(@0.filter(a => a[1] === "Ajustes").map(a => a[0])[0]) }')
         # Numa imagem sem os Ajustes da casa, o do KDE continua no lugar.
         self.assertEqual(linha, ["novasce-ajustes", "systemsettings"])
-        busca = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [base % ("daCasa", r"\["), r"readonly property var reservas: ([^\n]*)"],
-            js + 'const daCasa = @0; r.push([daCasa.find(a => a[1] === "Ajustes")[0], @1]) }')
+        busca = self.no_node("com.novasce.topo/contents/ui/Busca.qml", [base % ("daCasa", r"\["), r"readonly property var reservas: ([^\n]*)", r"readonly property var portas: ([^\n]*)"],
+            js + 'const portas = @2, daCasa = @0; r.push([daCasa.find(a => a[1] === "Ajustes")[0], @1]) }')
         # O Tenancy da web some da busca; o painel completo do KDE ainda se acha pelo nome dele.
         self.assertEqual(busca, [["novasce-ajustes", ["novasce-tenancy"]], ["systemsettings", ["novasce-ajustes"]]])
 
@@ -428,7 +505,7 @@ class Cara(unittest.TestCase):
         linha = r"\n    (function %s\([^\n]*\})[^\n]*\n"
         r = self.no_node("com.novasce.topo/contents/ui/Busca.qml",
             [f % "arruma", linha % "liso", linha % "peso", linha % "caminho", r"readonly property var fontes: (\[[^\n]*\])"], f"const tudo = {json.dumps(do_kde)}; let doKde = [];" + """
-            let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, fontes = @4, reservas = ["novasce-tenancy"];
+            let termo = "", itens = [], espera = false; const cabem = 12, dasTarefas = 3, fontes = @4, reservas = ["novasce-tenancy"], portas = [["IA", "ia"], ["Notas", "notas"]];
             const Milou = { ResultsModel: { IdRole: 0, UrlsRole: 2, CategoryRole: 3 } }, Qt = { DisplayRole: 1, DecorationRole: 4 }, TaskManager = { AbstractTasksModel: {} };
             const busca = { rowCount: () => doKde.length, index: i => i, data: (i, papel) => papel === 2 ? (doKde[i][2] ? ["file:///usr/share/applications/" + doKde[i][2] + ".desktop"] : []) : doKde[i][papel] };
             const casa = ["com.novasce.Tenancy", "Tenancy", "tenancy"], atalhos = { count: 1, makeModelIndex: i => i, data: () => casa[0] }, app = () => casa, figura = n => n, achaArquivos = () => [];
@@ -793,15 +870,15 @@ class Sala(unittest.TestCase):
         "sleep": '[ "$1" = 60 ] && { echo espera-60 >>"$T/diario"; exec /usr/bin/sleep 0.05; }; exec /usr/bin/sleep 0.05',
         # O minuto de espera passa depressa.
         "timeout": 'shift; exec /usr/bin/timeout 0.2 "$@"',
-        "novasce-sinal": 'case $1 in url) echo https://exemplo.invalid/sala;; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
+        "novasce-sinal": 'case $1 in url) cat "$T/url";; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
         # Os mesmos códigos do serviço: 1 sem rede nenhuma, 3 com rede e sem resposta.
         "novasce-internet": """case $1 in
             agora) cat "$T/estado"; case $(cat "$T/estado") in *'"tem":true'*) exit 0;; *sem-rede*) exit 1;; *) exit 3;; esac;;
-            esperar) echo esperar >>"$T/diario"; until grep -q '"tem":true' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac""",
+            esperar) echo esperar >>"$T/diario"; until [ ! -e "$T/estado" ] || grep -qs '"tem":true' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac""",
     }
 
     @contextlib.contextmanager
-    def rodando(self, estado, tenancy=True):
+    def rodando(self, estado, tenancy=True, cara=False, url="https://exemplo.invalid/sala", guardada=None):
         """A Sala de pé; devolve a pasta, o diário e quem espera uma linha aparecer nele."""
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
@@ -813,6 +890,17 @@ class Sala(unittest.TestCase):
             if tenancy:
                 (t / "tenancy").touch()
             (t / "papel").write_text("sede\n")
+            if cara:
+                # Onde o novasce-cara anota que está ligada (`ligada()`, lá).
+                self.assertIn('ESTADO / "antes/guardado.json"', (RAIZ / "system_files/usr/bin/novasce-cara").read_text(encoding="utf-8"))
+                (t / ".local/state/novasce/cara/antes").mkdir(parents=True)
+                (t / ".local/state/novasce/cara/antes/guardado.json").write_text("{}")
+            (t / "url").write_text(url + "\n")
+            if guardada:
+                # O índice do Chrome, com os nomes e o endereço em claro (lido de um perfil de verdade).
+                indice = t / self.INDICE
+                indice.parent.mkdir(parents=True)
+                indice.write_bytes(guardada)
             script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
             for de, para in (("/usr/bin/novasce-sinal", t / "novasce-sinal"), ("/usr/libexec/novasce/novasce-internet", t / "novasce-internet"), ("/etc/novasce/papel", t / "papel"), ("/usr/share/novasce", SHARE / "novasce")):
                 self.assertIn(de, script)
@@ -833,6 +921,9 @@ class Sala(unittest.TestCase):
 
     RESERVA = "file://{}/.var/app/com.google.Chrome/sala-reserva/index.html"
     SALA = "abre https://exemplo.invalid/sala"
+    NOVA = SALA + "?tela=nova"
+    INDICE = ".var/app/com.google.Chrome/sala/Default/Service Worker/CacheStorage/96d7fc51/index.txt"
+    GUARDADA = b"\n6\n\x0csala-pecas-1\x12$8fdad4d8\n8\n\x0fsala-guardada-1\x12$013fdb75\x12\x1chttps://exemplo.invalid/\x18\x01"
 
     def test_rede_que_barra_a_conferencia_do_sistema_nao_segura_a_sala(self):
         # O sistema confere um endereço só. O Tenancy responde: a Sala abre, sem esperar o sistema mudar de ideia.
@@ -853,6 +944,63 @@ class Sala(unittest.TestCase):
             (t / "estado").write_text('{"tem":true}')
             ate(self.SALA)
             self.assertNotIn("espera-60", diario(), "esperou o minuto em vez do aviso")
+
+    def test_a_cara_da_sala_segue_a_da_conta_e_a_config_manda(self):
+        com = {"tem": True}
+        for cara, url, abre in (
+            (False, "https://exemplo.invalid/sala", self.SALA),
+            (True, "https://exemplo.invalid/sala", self.NOVA),
+            (True, "https://exemplo.invalid/sala?claro=7-19", self.SALA + "?claro=7-19&tela=nova"),
+            # A máquina que pede a Sala nova sem a mesa nova, e a que pede a de hoje com a mesa nova.
+            (False, "https://exemplo.invalid/sala?tela=nova", self.NOVA),
+            (True, "https://exemplo.invalid/sala?tela=hoje", self.SALA + "?tela=hoje"),
+        ):
+            with self.subTest(cara=cara, url=url), self.rodando(com, cara=cara, url=url) as (_, _, ate):
+                ate(abre)
+
+    def test_sem_rede_a_cara_nova_abre_a_sala_guardada(self):
+        sem = {"tem": False, "porque": "sem-rede", "desde": 1}
+        with self.rodando(sem, tenancy=False, cara=True, guardada=self.GUARDADA) as (_, diario, ate):
+            ate(self.NOVA)
+            self.assertEqual([x for x in diario() if x], [self.NOVA], "passou pela reserva ou bateu na rede")
+
+    def test_sem_a_sala_guardada_quem_aparece_e_a_reserva(self):
+        sem = {"tem": False, "porque": "sem-rede", "desde": None}
+        # Nada guardado; guardada pela metade; guardada de outro endereço; e a cara de hoje, que não guarda.
+        for cara, guardada, pedaco in (
+            (True, None, "cara=nova&"),
+            (True, self.GUARDADA.replace(b"sala-guardada-1", b"sala-outra-cois"), "cara=nova&"),
+            (True, self.GUARDADA.replace(b"exemplo.invalid", b"outrolu.invalid"), "cara=nova&"),
+            (False, self.GUARDADA, ""),
+        ):
+            with self.subTest(cara=cara, guardada=guardada), self.rodando(sem, tenancy=False, cara=cara, guardada=guardada) as (t, _, ate):
+                ate(f"abre {self.RESERVA.format(t)}?{pedaco}sem-internet=")
+
+    def test_a_volta_dos_dez_minutos_acha_a_reserva_pelo_nome(self):
+        # A novasce-sede traz de volta a janela com este nome. O da página no Tenancy tem o teste dele lá.
+        nome = re.search(r'^titulo_sala = "(.+)"$', (SHARE / "novasce/apps.toml").read_text(encoding="utf-8"), re.M)[1]
+        self.assertIn(f"<title>{nome}</title>", (SHARE / "novasce/sala-reserva/index.html").read_text(encoding="utf-8"))
+
+    def test_so_a_conta_da_tv_abre_a_sala(self):
+        script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
+        for quem, papel in (("pessoa", "sede"), ("sede", "notebook"), ("sede", "autonoma")):
+            with self.subTest(quem=quem, papel=papel), tempfile.TemporaryDirectory() as t:
+                (Path(t) / "papel").write_text(papel + "\n")
+                for nome, texto in (("id", f"echo {quem}"), ("flatpak", 'touch "$T/abriu"'), ("sleep", "exit 1")):
+                    (Path(t) / nome).write_text(f"#!/bin/bash\n{texto}\n")
+                    (Path(t) / nome).chmod(0o755)
+                p = subprocess.run(["bash", "-c", script.replace("/etc/novasce/papel", f"{t}/papel")], env={"PATH": f"{t}:/usr/bin:/bin", "HOME": t, "T": t}, timeout=10)
+                self.assertEqual(p.returncode, 0)
+                self.assertEqual(sorted(x.name for x in Path(t).iterdir()), ["flatpak", "id", "papel", "sleep"], "deixou rastro numa conta sem TV")
+
+    def test_quem_nao_tem_tv_nao_ve_a_sala_em_lugar_nenhum(self):
+        # Na linha, na busca, no menu e nos Ajustes não há entrada da Sala: quem a abre é só o início da conta da TV.
+        entrada = (RAIZ / "system_files/etc/xdg/autostart/novasce-sala.desktop").read_text(encoding="utf-8")
+        self.assertIn("NoDisplay=true", entrada)
+        menus = [*(SHARE / "applications").glob("*.desktop"), *(SHARE / "plasma/plasmoids").rglob("*.qml"), *(SHARE / "plasma/plasmoids").rglob("*.js"), SHARE / "novasce/cara-nova/mesa.js"]
+        self.assertGreater(len(menus), 10)
+        for f in menus:
+            self.assertNotRegex(f.read_text(encoding="utf-8"), r"tela=nova|libexec/novasce/sala\b|url sala|Sala da Novasce", str(f))
 
 
 class Irmas(unittest.TestCase):
