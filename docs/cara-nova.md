@@ -30,6 +30,7 @@ Sem mesa na tela, entre por um terminal (Ctrl + Alt + F3), rode `novasce-cara de
 | Letras, com a licença ao lado | `fonts/novasce-cara-nova` |
 | Ícones da linha e o desenho da mesa (`mesa.js`) | `novasce/cara-nova` |
 | Ícones de pastas, arquivos, sinais e aplicativos | `icons/novasce-cara-nova` |
+| A Sala, só na conta da TV (`docs/sala-na-tv.md`) | a página do Tenancy, e a de reserva em `novasce/sala-reserva` |
 
 - `cara-nova/pecas.txt` é a lista única para a montagem, o pacote e a conferência; a do `novasce-cara` (`SHARE`) tem de ser igual, e o teste confere.
 - Os shaders são `cara-nova/fita.vert` e `fita.frag`. `cara-nova/compilar.sh` gera os `.qsb` no estágio `apps`, com o Qt da mesma base: eles não entram no git.

@@ -870,15 +870,15 @@ class Sala(unittest.TestCase):
         "sleep": '[ "$1" = 60 ] && { echo espera-60 >>"$T/diario"; exec /usr/bin/sleep 0.05; }; exec /usr/bin/sleep 0.05',
         # O minuto de espera passa depressa.
         "timeout": 'shift; exec /usr/bin/timeout 0.2 "$@"',
-        "novasce-sinal": 'case $1 in url) echo https://exemplo.invalid/sala;; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
+        "novasce-sinal": 'case $1 in url) cat "$T/url";; sala-pronta) echo rede >>"$T/diario"; [ -e "$T/tenancy" ];; esac',
         # Os mesmos códigos do serviço: 1 sem rede nenhuma, 3 com rede e sem resposta.
         "novasce-internet": """case $1 in
             agora) cat "$T/estado"; case $(cat "$T/estado") in *'"tem":true'*) exit 0;; *sem-rede*) exit 1;; *) exit 3;; esac;;
-            esperar) echo esperar >>"$T/diario"; until grep -q '"tem":true' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac""",
+            esperar) echo esperar >>"$T/diario"; until [ ! -e "$T/estado" ] || grep -qs '"tem":true' "$T/estado"; do /usr/bin/sleep 0.02; done;; esac""",
     }
 
     @contextlib.contextmanager
-    def rodando(self, estado, tenancy=True):
+    def rodando(self, estado, tenancy=True, cara=False, url="https://exemplo.invalid/sala", guardada=None):
         """A Sala de pé; devolve a pasta, o diário e quem espera uma linha aparecer nele."""
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
@@ -890,6 +890,17 @@ class Sala(unittest.TestCase):
             if tenancy:
                 (t / "tenancy").touch()
             (t / "papel").write_text("sede\n")
+            if cara:
+                # Onde o novasce-cara anota que está ligada (`ligada()`, lá).
+                self.assertIn('ESTADO / "antes/guardado.json"', (RAIZ / "system_files/usr/bin/novasce-cara").read_text(encoding="utf-8"))
+                (t / ".local/state/novasce/cara/antes").mkdir(parents=True)
+                (t / ".local/state/novasce/cara/antes/guardado.json").write_text("{}")
+            (t / "url").write_text(url + "\n")
+            if guardada:
+                # O índice do Chrome, com os nomes e o endereço em claro (lido de um perfil de verdade).
+                indice = t / self.INDICE
+                indice.parent.mkdir(parents=True)
+                indice.write_bytes(guardada)
             script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
             for de, para in (("/usr/bin/novasce-sinal", t / "novasce-sinal"), ("/usr/libexec/novasce/novasce-internet", t / "novasce-internet"), ("/etc/novasce/papel", t / "papel"), ("/usr/share/novasce", SHARE / "novasce")):
                 self.assertIn(de, script)
@@ -910,6 +921,9 @@ class Sala(unittest.TestCase):
 
     RESERVA = "file://{}/.var/app/com.google.Chrome/sala-reserva/index.html"
     SALA = "abre https://exemplo.invalid/sala"
+    NOVA = SALA + "?tela=nova"
+    INDICE = ".var/app/com.google.Chrome/sala/Default/Service Worker/CacheStorage/96d7fc51/index.txt"
+    GUARDADA = b"\n6\n\x0csala-pecas-1\x12$8fdad4d8\n8\n\x0fsala-guardada-1\x12$013fdb75\x12\x1chttps://exemplo.invalid/\x18\x01"
 
     def test_rede_que_barra_a_conferencia_do_sistema_nao_segura_a_sala(self):
         # O sistema confere um endereço só. O Tenancy responde: a Sala abre, sem esperar o sistema mudar de ideia.
@@ -930,6 +944,63 @@ class Sala(unittest.TestCase):
             (t / "estado").write_text('{"tem":true}')
             ate(self.SALA)
             self.assertNotIn("espera-60", diario(), "esperou o minuto em vez do aviso")
+
+    def test_a_cara_da_sala_segue_a_da_conta_e_a_config_manda(self):
+        com = {"tem": True}
+        for cara, url, abre in (
+            (False, "https://exemplo.invalid/sala", self.SALA),
+            (True, "https://exemplo.invalid/sala", self.NOVA),
+            (True, "https://exemplo.invalid/sala?claro=7-19", self.SALA + "?claro=7-19&tela=nova"),
+            # A máquina que pede a Sala nova sem a mesa nova, e a que pede a de hoje com a mesa nova.
+            (False, "https://exemplo.invalid/sala?tela=nova", self.NOVA),
+            (True, "https://exemplo.invalid/sala?tela=hoje", self.SALA + "?tela=hoje"),
+        ):
+            with self.subTest(cara=cara, url=url), self.rodando(com, cara=cara, url=url) as (_, _, ate):
+                ate(abre)
+
+    def test_sem_rede_a_cara_nova_abre_a_sala_guardada(self):
+        sem = {"tem": False, "porque": "sem-rede", "desde": 1}
+        with self.rodando(sem, tenancy=False, cara=True, guardada=self.GUARDADA) as (_, diario, ate):
+            ate(self.NOVA)
+            self.assertEqual([x for x in diario() if x], [self.NOVA], "passou pela reserva ou bateu na rede")
+
+    def test_sem_a_sala_guardada_quem_aparece_e_a_reserva(self):
+        sem = {"tem": False, "porque": "sem-rede", "desde": None}
+        # Nada guardado; guardada pela metade; guardada de outro endereço; e a cara de hoje, que não guarda.
+        for cara, guardada, pedaco in (
+            (True, None, "cara=nova&"),
+            (True, self.GUARDADA.replace(b"sala-guardada-1", b"sala-outra-cois"), "cara=nova&"),
+            (True, self.GUARDADA.replace(b"exemplo.invalid", b"outrolu.invalid"), "cara=nova&"),
+            (False, self.GUARDADA, ""),
+        ):
+            with self.subTest(cara=cara, guardada=guardada), self.rodando(sem, tenancy=False, cara=cara, guardada=guardada) as (t, _, ate):
+                ate(f"abre {self.RESERVA.format(t)}?{pedaco}sem-internet=")
+
+    def test_a_volta_dos_dez_minutos_acha_a_reserva_pelo_nome(self):
+        # A novasce-sede traz de volta a janela com este nome. O da página no Tenancy tem o teste dele lá.
+        nome = re.search(r'^titulo_sala = "(.+)"$', (SHARE / "novasce/apps.toml").read_text(encoding="utf-8"), re.M)[1]
+        self.assertIn(f"<title>{nome}</title>", (SHARE / "novasce/sala-reserva/index.html").read_text(encoding="utf-8"))
+
+    def test_so_a_conta_da_tv_abre_a_sala(self):
+        script = (RAIZ / "system_files/usr/libexec/novasce/sala").read_text(encoding="utf-8")
+        for quem, papel in (("pessoa", "sede"), ("sede", "notebook"), ("sede", "autonoma")):
+            with self.subTest(quem=quem, papel=papel), tempfile.TemporaryDirectory() as t:
+                (Path(t) / "papel").write_text(papel + "\n")
+                for nome, texto in (("id", f"echo {quem}"), ("flatpak", 'touch "$T/abriu"'), ("sleep", "exit 1")):
+                    (Path(t) / nome).write_text(f"#!/bin/bash\n{texto}\n")
+                    (Path(t) / nome).chmod(0o755)
+                p = subprocess.run(["bash", "-c", script.replace("/etc/novasce/papel", f"{t}/papel")], env={"PATH": f"{t}:/usr/bin:/bin", "HOME": t, "T": t}, timeout=10)
+                self.assertEqual(p.returncode, 0)
+                self.assertEqual(sorted(x.name for x in Path(t).iterdir()), ["flatpak", "id", "papel", "sleep"], "deixou rastro numa conta sem TV")
+
+    def test_quem_nao_tem_tv_nao_ve_a_sala_em_lugar_nenhum(self):
+        # Na linha, na busca, no menu e nos Ajustes não há entrada da Sala: quem a abre é só o início da conta da TV.
+        entrada = (RAIZ / "system_files/etc/xdg/autostart/novasce-sala.desktop").read_text(encoding="utf-8")
+        self.assertIn("NoDisplay=true", entrada)
+        menus = [*(SHARE / "applications").glob("*.desktop"), *(SHARE / "plasma/plasmoids").rglob("*.qml"), *(SHARE / "plasma/plasmoids").rglob("*.js"), SHARE / "novasce/cara-nova/mesa.js"]
+        self.assertGreater(len(menus), 10)
+        for f in menus:
+            self.assertNotRegex(f.read_text(encoding="utf-8"), r"tela=nova|libexec/novasce/sala\b|url sala|Sala da Novasce", str(f))
 
 
 class Irmas(unittest.TestCase):
