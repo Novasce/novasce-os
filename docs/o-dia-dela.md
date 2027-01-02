@@ -36,6 +36,7 @@ Com o token da máquina. Responde `204`. A máquina manda a lista inteira a cada
 - **`id`:** o número da conta nesta máquina e uma impressão do nome que quem roda a sessão deu, porque o nome pode dizer do que se trata. O mesmo `id` é a mesma sessão; o nome usado de novo noutro dia ganha outro.
 - **`estado`:** `rodando`, `espera` (parou esperando um sim), `terminou` ou `caiu`.
 - **`comecouEm` e `mudouEm`:** segundos de 1970. `mudouEm` é quando ela chegou a este estado. Na que caiu vai `null`, porque ninguém viu a hora: vale a hora em que o Tenancy ficou sabendo.
+- **`pedido`** (opcional): o id do cartão da fila que a sessão faz ([pedir algo a ela](pedir-algo-a-ela.md)). Sem pedido, o campo não vai. Na pessoal, nunca.
 - **`titulo`, `quem` e `resultado`:** uma linha, com teto de 120, 60 e 200 letras. `null` quando não há. Os três passam pela mesma limpeza, aqui e de novo no Tenancy.
 - **`pessoal`:** sessão do espaço pessoal de alguém. O título e o resultado dela não saem da máquina: vão como `null`, e a página diz "uma sessão pessoal de Ana".
 - **Quantas:** até 60. As abertas primeiro, depois as que acabaram nos últimos 7 dias, da mais nova para a mais antiga. Passando de 60, as contas da máquina dividem o lugar.
@@ -57,6 +58,7 @@ echo '{"id":"noite-3","estado":"terminou","resultado":"12 textos conferidos, 2 p
 - **`pessoal`:** quem não diz é tratado como pessoal. O esquecimento esconde o título, nunca mostra. Título novo sem dizer de novo também.
 - **`processo`:** o número de quem roda a sessão do começo ao fim (o do script, e não o de um passo dele). Com ele, a que morre sem avisar aparece como caída. Sem ele, só se sabe quando a máquina religa. A que espera um sim não cai: continua esperando.
 - **Usar o mesmo `id` outra vez**, depois que a sessão acabou ou caiu, começa outra do zero: a hora, o título e o `pessoal`.
+- **`pedido`:** o id que veio na fila, uma vez só. Qualquer outro texto é recusado.
 - **Campo que não existe é recusado**, para o texto do pedido não ir por engano.
 - **Numa fila com `set -e`,** pôr `|| true` no fim: uma anotação que falha não para a sessão.
 - **Na máquina de uma pessoa** não anota nada e sai bem.

@@ -251,12 +251,36 @@ pub struct SessaoDoDia {
     /// Quando chegou a este estado. `None` na que caiu: ninguém viu a hora.
     pub mudou_em: Option<i64>,
     pub resultado: Option<String>,
+    /// O pedido da fila que ela faz (`CartaoDaFila::id`). Sem pedido, o campo nem vai: o relato é o de antes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pedido: Option<String>,
 }
 
 /// `POST /os/machine/dia`: a lista inteira, a cada vez. Vazia também vai: diz que esta máquina conta o dia.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Dia {
     pub sessoes: Vec<SessaoDoDia>,
+}
+
+/// `GET /os/machine/fila`. Esta rota responde dentro de `data`, como as do site.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RespostaDaFila {
+    pub data: Vec<CartaoDaFila>,
+}
+
+/// Em `RespostaDaFila`: um cartão "Para a máquina" que ainda não acabou. Só o que se usa aqui.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CartaoDaFila {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `BACKLOG` é o que espera a vez; nos outros alguém já mexeu.
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub assignee_name: Option<String>,
 }
 
 // ---------- Pessoa (Começar e chamados, usados pelo M3) ----------

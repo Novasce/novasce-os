@@ -1,8 +1,8 @@
 //! Cliente do Tenancy para as rotas da máquina (contrato v2, seção 3).
 //! A base já traz o prefixo global da API (`.../api/v1`); as rotas são `/os/...`.
 use crate::contrato::{
-    Dia, ErroNest, Foto, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro, RespostaDaEspera,
-    RespostaDeRegistro, Sinal,
+    CartaoDaFila, Dia, ErroNest, Foto, Maquina, MembroDoTime, PedidoDeDono, PedidoDeRegistro,
+    RespostaDaEspera, RespostaDaFila, RespostaDeRegistro, Sinal,
 };
 use serde::de::DeserializeOwned;
 use std::io;
@@ -130,6 +130,14 @@ impl ClienteTenancy {
     pub fn enviar_dia(&self, token: &str, dia: &Dia) -> Result<(), ErroTenancy> {
         tratar(com_token(self.agente.post(&self.url("/os/machine/dia")), token).send_json(dia))?;
         Ok(())
+    }
+
+    /// A fila desta máquina: os cartões que as pessoas puseram para ela.
+    pub fn fila(&self, token: &str) -> Result<Vec<CartaoDaFila>, ErroTenancy> {
+        let resposta: RespostaDaFila = json(tratar(
+            com_token(self.agente.get(&self.url("/os/machine/fila")), token).call(),
+        )?)?;
+        Ok(resposta.data)
     }
 
     fn url(&self, caminho: &str) -> String {

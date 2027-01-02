@@ -1,0 +1,11 @@
+# Nasce desligado, e nenhum script da casa o liga: docs/pedir-algo-a-ela.md
+[Unit]
+Description=Novasce OS: a fila de pedidos desta máquina, de minuto em minuto
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

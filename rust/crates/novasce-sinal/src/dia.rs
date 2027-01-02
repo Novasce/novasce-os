@@ -49,6 +49,8 @@ pub struct Aviso {
     /// O processo que roda a sessão. Com ele, a que morre sem avisar aparece como caída.
     pub processo: Option<i32>,
     pub resultado: Option<String>,
+    /// O id do pedido da fila que esta sessão faz. Só o id: o texto do pedido não entra aqui.
+    pub pedido: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +80,9 @@ struct Anotacao {
     resultado: Option<String>,
     processo: Option<i32>,
     boot: String,
+    /// Falta na anotação feita por uma versão anterior.
+    #[serde(default)]
+    pedido: Option<String>,
 }
 
 /// Anota uma sessão que começou, parou, terminou ou caiu. O que não veio agora fica como estava.
@@ -95,6 +100,9 @@ pub fn anotar(
     }
     if aviso.processo.is_some_and(|p| p <= 1) {
         return Err("O processo é o número de quem roda a sessão.".into());
+    }
+    if aviso.pedido.as_deref().is_some_and(|p| !id_de_pedido(p)) {
+        return Err("O pedido é o id que veio na fila, e não o texto dele.".into());
     }
     let onde = lugar(caderno, conta, &aviso.id)
         .ok_or("Outras contas desta máquina ocuparam todos os nomes desta sessão. Use outro id.")?;
@@ -131,6 +139,11 @@ pub fn anotar(
             .processo
             .or(antes.as_ref().and_then(|a| a.processo).filter(|p| vivo(*p))),
         boot: boot.trim().into(),
+        // Ligar a pessoal a um pedido diria do que ela trata.
+        pedido: aviso
+            .pedido
+            .or(antes.as_ref().and_then(|a| a.pedido.clone()))
+            .filter(|_| !pessoal),
     };
     let texto = serde_json::to_vec(&nova).map_err(|e| e.to_string())?;
     trocar(&onde, &texto).map_err(|e| format!("Não anotei em {}: {e}", caderno.display()))
@@ -272,6 +285,7 @@ fn contar(id: String, a: Anotacao, agora: i64, boot: &str) -> Option<SessaoDoDia
         mudou_em: (!caiu).then_some(mudou),
         resultado: linha(a.resultado, LETRAS_DO_RESULTADO)
             .filter(|_| !a.pessoal && !estado.aberta()),
+        pedido: a.pedido.filter(|p| !a.pessoal && id_de_pedido(p)),
     })
 }
 
@@ -323,6 +337,15 @@ fn id_serve(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+/// O id de um cartão, como o Tenancy o escreve: 8-4-4-4-12, em minúsculas. Serve de nome de arquivo sem susto.
+pub fn id_de_pedido(id: &str) -> bool {
+    let partes: Vec<&str> = id.split('-').collect();
+    partes.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12])
+        && id
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'-'))
 }
 
 /// Uma linha só, sem letra invisível, sem caminho, endereço nem segredo à vista, e dentro do teto.
