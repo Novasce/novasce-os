@@ -10,5 +10,11 @@
     "tipo": "opcional",
     "linha": "Ajustes da casa numa janela só, o pedido de ajuda mostra a resposta, e o Começar explica cada passo.",
     "custo": "Reiniciar leva alguns minutos. Salve o que estiver aberto antes."
+  },
+  {
+    "versao": "2027.01.01.2",
+    "tipo": "opcional",
+    "linha": "Voltar à versão de antes pelos Ajustes, a Loja da casa, o Preparar em quatro perguntas e o aviso quando falta internet.",
+    "custo": "Reiniciar leva alguns minutos. Salve o que estiver aberto antes."
   }
 ]
