@@ -338,6 +338,7 @@ mod testes {
     use crate::acoes::{definir_papel, Executor, ExecutorReal};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
+    use std::io::ErrorKind;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -381,14 +382,25 @@ mod testes {
                     }
                 })
                 .collect();
-            let saida = Command::new(&argv[0])
+            let mut comando = Command::new(&argv[0]);
+            comando
                 .args(&argv[1..])
                 .env_clear()
                 .env("PATH", std::env::var_os("PATH").unwrap())
                 .env("HOME", self.em(CASA_DOS_AGENTES))
-                .current_dir(self.em(CASA_DOS_AGENTES))
-                .output()
-                .unwrap();
+                .current_dir(self.em(CASA_DOS_AGENTES));
+            // Outro teste que abre um programa no instante em que este script é escrito leva junto o arquivo
+            // aberto, e o Linux recusa rodá-lo até lá ("Text file busy"). Passa em milissegundos.
+            let mut tentativas = 0;
+            let saida = loop {
+                match comando.output() {
+                    Err(e) if e.kind() == ErrorKind::ExecutableFileBusy && tentativas < 100 => {
+                        tentativas += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    saida => break saida.unwrap(),
+                }
+            };
             crate::acoes::resultado(programa, saida)
         }
 
